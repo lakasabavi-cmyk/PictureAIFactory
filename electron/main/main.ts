@@ -353,6 +353,22 @@ ipcMain.handle('jobs:refresh', async (): Promise<JobRecord[]> => {
         continue
       const h = historyById.get(job.promptId)
       if (h) {
+        // Lỗi lúc chạy (status_str 'error'): ComfyUI ghi entry vào history
+        // với messages, KHÔNG có outputs — trước đây app ghi nhầm thành
+        // "xong (không có ảnh)" nên lỗi thật bị giấu (vụ job 0.09s 21:47).
+        if (h.status?.status_str === 'error') {
+          const msg =
+            (h.status.messages ?? []).join('\n').trim() ||
+            'ComfyUI báo lỗi lúc chạy — xem console ComfyUI'
+          job.status = 'failed'
+          job.error = msg.slice(0, 2000)
+          changed = true
+          log('error', 'Job lỗi lúc chạy', {
+            promptId: job.promptId,
+            error: job.error,
+          })
+          continue
+        }
         const files: OutputFileInfo[] = []
         for (const out of Object.values(h.outputs ?? {})) {
           for (const img of out.images ?? []) {

@@ -52,6 +52,13 @@ export type HistoryEntry = {
   prompt_id: string
   prompt: unknown
   outputs: Record<string, { images?: HistoryOutputFile[] }>
+  // ComfyUI ghi status vào entry khi prompt xong (execution.py task_done):
+  // status_str 'success' | 'error', messages = lỗi lúc chạy (nếu có).
+  status?: {
+    status_str: 'success' | 'error'
+    completed: boolean
+    messages: string[]
+  }
 }
 
 export type ObjectInfo = Record<
@@ -160,11 +167,12 @@ export async function getHistory(
 ): Promise<HistoryEntry[]> {
   const h = (await fetchJson(
     `${base(comfyUrl)}/history?max_items=${maxItems}`
-  )) as Record<string, { prompt: unknown; outputs: HistoryEntry['outputs'] }>
+  )) as Record<string, { prompt: unknown; outputs: HistoryEntry['outputs']; status?: HistoryEntry['status'] }>
   return Object.entries(h).map(([prompt_id, v]) => ({
     prompt_id,
     prompt: v.prompt,
     outputs: v.outputs ?? {},
+    status: v.status,
   }))
 }
 
@@ -175,10 +183,10 @@ export async function getHistoryOne(
   try {
     const h = (await fetchJson(
       `${base(comfyUrl)}/history/${promptId}`
-    )) as Record<string, { prompt: unknown; outputs: HistoryEntry['outputs'] }>
+    )) as Record<string, { prompt: unknown; outputs: HistoryEntry['outputs']; status?: HistoryEntry['status'] }>
     const v = h[promptId]
     if (!v) return null
-    return { prompt_id: promptId, prompt: v.prompt, outputs: v.outputs ?? {} }
+    return { prompt_id: promptId, prompt: v.prompt, outputs: v.outputs ?? {}, status: v.status }
   } catch {
     return null
   }
