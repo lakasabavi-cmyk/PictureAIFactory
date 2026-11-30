@@ -187,6 +187,13 @@ export function agentStyleBrief(
   const ideaText = idea.trim()
   if (ideaText) lines.push(`Ý tưởng: ${ideaText}`)
   lines.push(
+    // Dạng prompt chuẩn (Hung chốt 01/12/2026): "tạo một bức ảnh <chủ đề>,
+    // với <phong cách>, <nội dung mẫu>..." — áp cho cả agent mẫu cố định
+    // lẫn agent thật. Prompt viết ra tiếng Anh cho H3 theo dạng:
+    // "a <chủ đề> image in <phong cách> style, <nội dung>".
+    'Dạng prompt bắt buộc: "tạo một bức ảnh <chủ đề>, với <phong cách>, <nội dung mẫu>" — viết ra tiếng Anh cho H3 theo dạng "a <chủ đề> image in <phong cách> style, <nội dung>" (chủ đề và phong cách lấy đúng từ mục trên, nội dung là ý tưởng đã diễn đạt lại).'
+  )
+  lines.push(
     'Viết 1 prompt tạo ảnh đầy đủ theo đúng chất style và đúng chủ đề trên (diễn đạt lại ý tưởng bằng ngôn ngữ của style và chủ đề, không chỉ gắn hậu tố vào cuối).'
   )
   lines.push(

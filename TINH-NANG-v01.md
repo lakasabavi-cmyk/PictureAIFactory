@@ -576,3 +576,17 @@ Mỗi style lưu thêm 1 trường **mô tả** (bằng tiếng Việt, ngắn g
 - **Lưu ý trung thực:** Status token hiện "Chưa có số liệu" vì app chưa gọi API thật — số liệu chỉ có sau khi agent dùng key (v0.3). Language và Appearance lưu được lựa chọn nhưng giao diện tiếng Anh / giao diện sáng chưa áp dụng ngay — hiện app vẫn hiển thị tiếng Việt, giao diện tối; đó là việc riêng cần làm sau, không gắn chung vào lần này.
 - Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS.
 - Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — mở Cài đặt, bấm lần lượt 5 mục menu trái: API (nhập key Gemini nếu có, xem Status), General (System/Language/Appearance), Output setting, Nhật ký, About.
+
+## v0.1.29 (01/12/2026) — Dạng prompt chuẩn cho agent: "tạo một bức ảnh <chủ đề>, với <phong cách>, <nội dung mẫu>"
+
+### Hung chốt (01:28)
+- Prompt mẫu cố định hay khi có agent thật cũng phải có dạng: tạo một bức ảnh <chủ đề>, với <phong cách>, <nội dung mẫu>...
+
+### Sửa
+- Dạng chuẩn render ra tiếng Anh cho H3: `a <chủ đề> image in <phong cách> style, <nội dung>` (vd "a portrait image in Realistic style, cô gái mặc áo dài trắng, highly detailed, natural lighting, sharp focus"). Áp cho cả agent mẫu cố định lẫn agent thật (Gemini, v0.3).
+- `src/pages/Workshop.tsx`: thêm `TOPIC_EN` (13 chủ đề Việt → tên tiếng Anh: Chân dung→portrait, Thể thao→sports, Thời trang→fashion, Nghệ thuật→art, Sự kiện→event, Phong cảnh→landscape, Kiến trúc→architecture, Nội Thất→interior, Macro→macro, Sản phẩm→product, Poster→poster, Ẩm thực→food, Phóng sự→documentary) + hàm `buildAgentPrompt(topic, style, content)` ghép theo dạng chuẩn + hàm `stripAgentForm(text)` bóc tiền tố dạng chuẩn và hậu tố chi tiết cũ (để bấm star lại không lồng dạng 2 lần; đổi Style/Chủ đề rồi bấm lại thì soạn lại theo Style/Chủ đề mới).
+- Nút star tạo ảnh đơn (`onStarClick`): ý tưởng thô trong ô Prompt được soạn thành dạng chuẩn + hậu tố chi tiết rồi điền vào ô. Nút star batch (`onBatchStarClick`): mỗi prompt trong batch 10 cũng theo dạng chuẩn (chủ thể theo chủ đề + biến thể bối cảnh/thời gian làm nội dung mẫu).
+- `src/lib/styles.ts`: `agentStyleBrief` (hướng dẫn gửi cho agent thật) thêm dòng bắt buộc dạng prompt chuẩn — để khi nối Gemini (v0.3), agent thật cũng viết đúng dạng này.
+- Lưu ý: tên style ghi vào ô (theo dạng chuẩn), khác hậu tố style — hậu tố vẫn KHÔNG ghi vào ô, applyStyle gắn lúc submit như cũ. Nếu đổi Style/Chủ đề sau khi đã bấm star mà không bấm lại, tên style/chủ đề trong ô sẽ cũ — bấm star lại để soạn lại.
+- Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS; test bằng node: prompt đơn ra đúng dạng, bấm lại không lồng 2 lần, đổi style rồi bấm lại soạn đúng style mới, nội dung trống → chỉ còn dạng "a food image in Realistic style".
+- Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — gõ ý tưởng vào ô Prompt, bấm "Sử dụng AI soạn prompt ✨", prompt trong ô giờ có dạng "a <chủ đề> image in <phong cách> style, <nội dung>"; thử batch: bấm ✨ trong popup batch, 10 prompt đều theo dạng chuẩn.
