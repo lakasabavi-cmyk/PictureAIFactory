@@ -29,6 +29,17 @@ const DEFAULTS: AppSettings = {
 export const DEFAULT_GEMINI_API_URL =
   'https://generativelanguage.googleapis.com/v1beta'
 
+/** Model text mặc định để soạn prompt (v0.1.33): Gemini 3.8 Flash —
+ *  model chính của connector Gemini (chat). Đổi trong form agent
+ *  (Cài đặt → API). */
+export const DEFAULT_AGENT_MODEL = 'gemini-3.8-flash'
+
+/** Model dự phòng khi model chính trả 404 (không có cho key này — vd
+ *  gemini-2.5-flash) hoặc 503 (quá tải — vd gemini-3.8-flash lúc cao
+ *  điểm): gọi lại 1 lần bằng model này. Đã kiểm chứng 01/12/2026:
+ *  2.5-flash 404, 3.8-flash 503, 3.5-flash-lite chạy được. */
+export const FALLBACK_AGENT_MODEL = 'gemini-3.5-flash-lite'
+
 /**
  * Thư mục output mặc định của Comfy Desktop trên Windows:
  * %LOCALAPPDATA%\Comfy-Desktop\ComfyUI-Shared\output (máy Hung:
@@ -108,6 +119,26 @@ export function loadSettings(): AppSettings {
         description: typeof s.description === 'string' ? s.description : '',
       }))
     merged.styles = validStyles.length > 0 ? validStyles : [...STYLE_PRESETS]
+    // Sửa cụm da gây lỗi (v0.1.33): style Realistic cũ trong file settings
+    // còn cụm "natural skin texture with visible pores" — H3 vẽ thành da
+    // vảy rắn (Hung sửa 30/11/2026). Đổi thành cụm da mịn đã chốt để
+    // prompt agent viết + hậu tố gắn lúc submit không mang cụm lỗi nữa.
+    // Chỉ sửa đúng cụm này, giữ nguyên mọi style khác người dùng đã sửa.
+    for (const s of merged.styles) {
+      if (s.name !== 'Realistic') continue
+      if (s.suffix.includes('natural skin texture with visible pores')) {
+        s.suffix = s.suffix.replace(
+          'natural skin texture with visible pores',
+          'smooth clear skin with soft even complexion'
+        )
+      }
+      if (s.description.includes('da thật có lỗ chân lông')) {
+        s.description = s.description.replace(
+          'da thật có lỗ chân lông và khuyết điểm nhỏ',
+          'da mịn, đều màu, tự nhiên như thật'
+        )
+      }
+    }
     // Danh sách chủ đề (tính năng 8): cùng cách làm với style.
     const validTopics = (Array.isArray(merged.topics) ? merged.topics : [])
       .filter(
@@ -142,6 +173,11 @@ export function loadSettings(): AppSettings {
         name: a.name.trim(),
         apiUrl: typeof a.apiUrl === 'string' ? a.apiUrl : '',
         apiKey: typeof a.apiKey === 'string' ? a.apiKey : '',
+        // Model (v0.1.33): agent cũ chưa có model thì dùng mặc định.
+        model:
+          typeof a.model === 'string' && a.model.trim() !== ''
+            ? a.model.trim()
+            : DEFAULT_AGENT_MODEL,
       }))
     if (
       validAgents.length === 0 &&
@@ -156,6 +192,7 @@ export function loadSettings(): AppSettings {
             ? raw.geminiApiUrl.trim()
             : DEFAULT_GEMINI_API_URL,
         apiKey: raw.geminiApiKey.trim(),
+        model: DEFAULT_AGENT_MODEL,
       })
     }
     merged.agents = validAgents

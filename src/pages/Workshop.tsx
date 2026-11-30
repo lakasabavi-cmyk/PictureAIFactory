@@ -43,9 +43,8 @@ const FALLBACK_ASPECTS = [
   '4:3 (Landscape Standard)',
 ]
 
-// Mẫu cố định agent dùng để mở rộng ý tưởng trong ô Prompt khi bấm
-// "Sử dụng AI soạn prompt ✨" (v0.1 chưa gọi AI thật). Khi nào nối Gemini
-// thì thay bằng prompt AI viết.
+// Hậu tố chi tiết ở cuối mỗi prompt đã soạn (v0.1.33: dặn Gemini viết
+// luôn vào cuối prompt; stripAgentForm dùng để bóc khi bấm star lại).
 const IDEA_TEMPLATE_SUFFIX = 'highly detailed, natural lighting, sharp focus'
 
 /** Tách text batch thành các prompt theo số thứ tự (1. 2. 3...) — mỗi prompt
@@ -80,39 +79,6 @@ function parseNumberedPrompts(text: string): string[] {
   return prompts
 }
 
-/** Tên chủ đề bằng tiếng Anh (để agent ghép vào prompt cho H3). */
-const TOPIC_EN: Record<string, string> = {
-  'Chân dung': 'portrait',
-  'Thể thao': 'sports',
-  'Thời trang': 'fashion',
-  'Nghệ thuật': 'art',
-  'Sự kiện': 'event',
-  'Phong cảnh': 'landscape',
-  'Kiến trúc': 'architecture',
-  'Nội Thất': 'interior',
-  Macro: 'macro',
-  'Sản phẩm': 'product',
-  Poster: 'poster',
-  'Ẩm thực': 'food',
-  'Phóng sự': 'documentary',
-}
-
-/** Dạng prompt chuẩn (Hung chốt 01/12/2026): "tạo một bức ảnh <chủ đề>,
- *  với <phong cách>, <nội dung mẫu>..." — áp cho cả agent mẫu cố định
- *  lẫn agent thật (Gemini). Render ra tiếng Anh cho H3:
- *  "a <chủ đề> image in <phong cách> style, <nội dung>". */
-function buildAgentPrompt(
-  topic: string,
-  style: string,
-  content: string
-): string {
-  const topicEn = TOPIC_EN[topic] ?? topic
-  const c = content.trim()
-  return c
-    ? `a ${topicEn} image in ${style} style, ${c}`
-    : `a ${topicEn} image in ${style} style`
-}
-
 // Bóc phần nội dung thô khỏi prompt đã soạn theo dạng chuẩn (để bấm star
 // lại không lồng dạng 2 lần; đổi Style/Chủ đề rồi bấm lại thì soạn lại
 // theo Style/Chủ đề mới). Bóc cả hậu tố chi tiết ở cuối để không nhân đôi.
@@ -128,37 +94,6 @@ function stripAgentForm(text: string): string {
   }
   return t.trim()
 }
-
-/** Chủ thể mặc định theo chủ đề (tiếng Anh) để agent mẫu ghép batch 10 prompt. */
-const BATCH_TOPIC_SUBJECT: Record<string, string> = {
-  'Chân dung': 'a portrait of a young Vietnamese woman',
-  'Thể thao': 'an athlete in dynamic action',
-  'Thời trang': 'a fashion model in a stylish outfit',
-  'Nghệ thuật': 'an artistic creative composition',
-  'Sự kiện': 'a lively event celebration',
-  'Phong cảnh': 'a scenic natural landscape',
-  'Kiến trúc': 'a beautiful architectural building',
-  'Nội Thất': 'a cozy interior space',
-  Macro: 'an extreme macro close-up',
-  'Sản phẩm': 'a product still life',
-  Poster: 'a bold poster design',
-  'Ẩm thực': 'a delicious Vietnamese dish',
-  'Phóng sự': 'a candid documentary moment',
-}
-
-/** 10 biến thể bối cảnh/thời gian để agent mẫu tạo batch 10 prompt. */
-const BATCH_VARIATIONS = [
-  'at golden hour, warm sunlight',
-  'in the early morning, soft light',
-  'at night, warm lights glowing',
-  'on a rainy day, soft reflections',
-  'in soft daylight, gentle shadows',
-  'by the sea, fresh ocean air',
-  'in a quiet garden, green leaves',
-  'on a mountain road, dramatic sky',
-  'in a cozy indoor space, warm light',
-  'at blue hour, calm evening glow',
-]
 
 const STATUS_META: Record<JobStatus, { label: string; cls: string }> = {
   queued: { label: 'Đang đợi', cls: 'text-slate-400' },
@@ -314,6 +249,9 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
   // --- Batch prompt (tính năng 5) ---
   const [batchPromptOpen, setBatchPromptOpen] = useState(false)
   const [batchPromptText, setBatchPromptText] = useState('')
+  // Nút ✨ đang gọi Gemini thật (v0.1.33): khóa nút + hiện "Đang soạn…".
+  const [starLoading, setStarLoading] = useState(false)
+  const [batchStarLoading, setBatchStarLoading] = useState(false)
   // Prompt batch đã nạp (tính năng 5): popup chỉ ĐIỀN prompt, không đưa
   // thẳng vào hàng đợi. Nạp xong, người dùng quay ra kiểm tra thông số
   // rồi nhấn Tạo ảnh — lúc đó submitSingle mới đưa cả batch vào hàng đợi.
@@ -937,13 +875,12 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
   // "Sử dụng AI soạn prompt ✨" dưới ô Prompt: lấy ý tưởng thô trong ô
   // Prompt, nhờ agent soạn thành prompt đầy đủ rồi điền trực tiếp vào ô
   // để người dùng xem lại trước khi nhấn Tạo ảnh (không tự submit).
-  // v0.1 chưa có API key nên agent là mẫu cố định (mở rộng ý tưởng bằng
-  // hậu tố chi tiết); khi nào nối Gemini thật thì thay bằng prompt AI viết.
-  // Dạng chuẩn (Hung chốt 01/12/2026): "tạo một bức ảnh <chủ đề>, với
-  // <phong cách>, <nội dung mẫu>" — tên style ghi vào ô (khác hậu tố style:
-  // hậu tố KHÔNG ghi vào ô, applyStyle gắn lúc submit). Đổi Style/Chủ đề
-  // rồi bấm lại thì star soạn lại theo Style/Chủ đề mới.
-  const onStarClick = () => {
+  // "Sử dụng AI soạn prompt ✨" dưới ô Prompt: gọi Gemini thật (v0.1.33)
+  // bằng key/model của agent đang chọn để viết prompt theo dạng chuẩn
+  // Hung chốt ("a <chủ đề> image in <phong cách> style, <nội dung>").
+  // Gemini viết luôn hậu tố chi tiết vào cuối prompt nên app không gắn
+  // thêm. Đổi Style/Chủ đề rồi bấm lại thì soạn lại theo Style/Chủ đề mới.
+  const onStarClick = async () => {
     if (agent === 'off') {
       showToast('Chọn agent ở header để dùng AI soạn prompt')
       return
@@ -953,31 +890,57 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
       showToast('Nhập ý tưởng vào ô Prompt trước đã')
       return
     }
-    const expanded = `${buildAgentPrompt(topic, style, rough)}, ${IDEA_TEMPLATE_SUFFIX}`
-    setPrompt(expanded)
-    showToast('Đã soạn prompt — xem lại rồi nhấn Tạo ảnh')
+    setStarLoading(true)
+    try {
+      const r = await window.electronAPI.composePrompt({
+        agentId: agent,
+        topic,
+        style,
+        idea: rough,
+        count: 1,
+      })
+      if (!r.ok || !r.text) {
+        showToast(`Soạn prompt thất bại: ${r.error ?? 'không rõ nguyên nhân'}`)
+        return
+      }
+      setPrompt(r.text.trim())
+      showToast('Đã soạn prompt — xem lại rồi nhấn Tạo ảnh')
+    } catch (e) {
+      showToast(`Soạn prompt thất bại: ${errText(e)}`)
+    } finally {
+      setStarLoading(false)
+    }
   }
 
-  // "Sử dụng AI soạn prompt ✨" trong popup batch: agent căn cứ Style, Chủ đề
-  // và cách ngắt mỗi prompt (đánh số 1. 2. 3...) để tạo 1 batch 10 prompt rồi
-  // điền vào ô nhập để người dùng xem lại trước khi nhấn Nạp prompt.
-  // v0.1 chưa có API key nên agent là mẫu cố định (chủ thể theo chủ đề +
-  // 10 biến thể bối cảnh/thời gian); khi nào nối Gemini thật thì thay bằng
-  // prompt AI viết. Mỗi prompt theo dạng chuẩn (Hung chốt 01/12/2026):
-  // "tạo một bức ảnh <chủ đề>, với <phong cách>, <nội dung mẫu>".
-  // Hậu tố style KHÔNG ghi vào ô (applyStyle gắn lúc submit).
-  const onBatchStarClick = () => {
+  // "Sử dụng AI soạn prompt ✨" trong popup batch: gọi Gemini thật
+  // (v0.1.33) để viết batch 10 prompt theo Style và Chủ đề rồi điền vào
+  // ô nhập để người dùng xem lại trước khi nhấn Nạp prompt. Mỗi prompt
+  // theo dạng chuẩn Hung chốt ("a <chủ đề> image in <phong cách> style,
+  // <nội dung>"), Gemini viết luôn hậu tố chi tiết vào cuối mỗi prompt.
+  const onBatchStarClick = async () => {
     if (agent === 'off') {
       showToast('Chọn agent ở header để dùng AI soạn prompt')
       return
     }
-    const subject = BATCH_TOPIC_SUBJECT[topic] ?? 'a beautiful scene'
-    const lines = BATCH_VARIATIONS.map(
-      (v, i) =>
-        `${i + 1}. ${buildAgentPrompt(topic, style, `${subject} ${v}`)}, ${IDEA_TEMPLATE_SUFFIX}`
-    )
-    setBatchPromptText(lines.join('\n'))
-    showToast('Đã soạn batch 10 prompt — xem lại rồi nhấn Nạp prompt')
+    setBatchStarLoading(true)
+    try {
+      const r = await window.electronAPI.composePrompt({
+        agentId: agent,
+        topic,
+        style,
+        count: 10,
+      })
+      if (!r.ok || !r.text) {
+        showToast(`Soạn batch thất bại: ${r.error ?? 'không rõ nguyên nhân'}`)
+        return
+      }
+      setBatchPromptText(r.text.trim())
+      showToast('Đã soạn batch 10 prompt — xem lại rồi nhấn Nạp prompt')
+    } catch (e) {
+      showToast(`Soạn batch thất bại: ${errText(e)}`)
+    } finally {
+      setBatchStarLoading(false)
+    }
   }
 
   const batchPromptLines = parseNumberedPrompts(batchPromptText)
@@ -1194,8 +1157,8 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
           />
           <div className="mt-1 flex justify-end">
             <button
-              onClick={onStarClick}
-              disabled={agent === 'off'}
+              onClick={() => void onStarClick()}
+              disabled={agent === 'off' || starLoading}
               title={
                 agent === 'off'
                   ? 'Chọn agent ở header để bật'
@@ -1203,7 +1166,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
               }
               className="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-amber-300 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Sử dụng AI soạn prompt ✨
+              {starLoading ? 'Đang soạn…' : 'Sử dụng AI soạn prompt ✨'}
             </button>
           </div>
         </div>
@@ -1582,8 +1545,8 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                   : ''}
               </p>
               <button
-                onClick={onBatchStarClick}
-                disabled={agent === 'off'}
+                onClick={() => void onBatchStarClick()}
+                disabled={agent === 'off' || batchStarLoading}
                 title={
                   agent === 'off'
                     ? 'Chọn agent ở header để bật'
@@ -1591,7 +1554,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                 }
                 className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs text-amber-300 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                Sử dụng AI soạn prompt ✨
+                {batchStarLoading ? 'Đang soạn…' : 'Sử dụng AI soạn prompt ✨'}
               </button>
             </div>
             <div className="mt-3 flex justify-end gap-2">

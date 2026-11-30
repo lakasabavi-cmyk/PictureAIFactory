@@ -10,6 +10,25 @@ export type Topic = {
   description: string
 }
 
+/** Tên chủ đề tiếng Anh (dạng prompt chuẩn Hung chốt 01/12/2026: "a
+ *  <chủ đề> image in <phong cách> style, <nội dung>") — dùng khi gửi
+ *  cho agent thật (Gemini) và khi ghép mẫu cố định. */
+export const TOPIC_EN: Record<string, string> = {
+  'Chân dung': 'portrait',
+  'Thể thao': 'sports',
+  'Thời trang': 'fashion',
+  'Nghệ thuật': 'art',
+  'Sự kiện': 'event',
+  'Phong cảnh': 'landscape',
+  'Kiến trúc': 'architecture',
+  'Nội Thất': 'interior',
+  Macro: 'macro',
+  'Sản phẩm': 'product',
+  Poster: 'poster',
+  'Ẩm thực': 'food',
+  'Phóng sự': 'documentary',
+}
+
 export const TOPICS: Topic[] = [
   {
     name: 'Chân dung',

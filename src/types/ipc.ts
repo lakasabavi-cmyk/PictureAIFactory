@@ -6,12 +6,36 @@ import type { Topic } from '../lib/topics'
 export type AgentId = string
 
 /** 1 agent đã nhập key (mục API trong Cài đặt, v0.1.30): tên + URL API +
- *  API key. Menu agent trên header chỉ liệt kê agent đã nhập key. */
+ *  API key. Menu agent trên header chỉ liệt kê agent đã nhập key.
+ *  Model (v0.1.33): model text dùng để soạn prompt (Gemini mặc định
+ *  gemini-2.5-flash) — nhập trong form agent, đổi được. */
 export type AgentConfig = {
   id: string
   name: string
   apiUrl: string
   apiKey: string
+  /** Model text dùng để soạn prompt (v0.1.33) — '' = mặc định. */
+  model?: string
+}
+
+/** Yêu cầu agent soạn prompt thật (nút ✨, v0.1.33): agent gọi Gemini
+ *  generateContent để viết prompt, không dùng mẫu cố định nữa. */
+export type AgentComposeRequest = {
+  agentId: string
+  topic: string
+  style: string
+  /** Ý tưởng người dùng nhập (prompt đơn) — để trống khi soạn batch. */
+  idea?: string
+  /** Số prompt cần soạn (1 = prompt đơn, 10 = batch). */
+  count: number
+}
+
+/** Kết quả agent soạn prompt thật (v0.1.33). */
+export type AgentComposeResult = {
+  ok: boolean
+  /** Prompt đã soạn (1 prompt, hoặc N prompt đánh số khi count > 1). */
+  text?: string
+  error?: string
 }
 
 /** Kết quả kiểm tra API (nút "Kiểm tra API" trong Cài đặt → API). */

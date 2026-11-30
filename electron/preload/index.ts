@@ -1,5 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
+  AgentComposeRequest,
+  AgentComposeResult,
   AgentTestResult,
   AppInfo,
   AppSettings,
@@ -22,6 +24,11 @@ export const preload = {
     apiUrl: string
     apiKey: string
   }): Promise<AgentTestResult> => ipcRenderer.invoke('agent:testApi', req),
+
+  /** Nhờ agent soạn prompt thật (nút ✨, v0.1.33): gọi Gemini
+   *  generateContent bằng key/model của agent đang chọn. */
+  composePrompt: (req: AgentComposeRequest): Promise<AgentComposeResult> =>
+    ipcRenderer.invoke('agent:composePrompt', req),
 
   getSettings: (): Promise<AppSettings> => ipcRenderer.invoke('settings:get'),
 

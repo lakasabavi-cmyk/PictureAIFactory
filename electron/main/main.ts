@@ -13,12 +13,18 @@ import path from 'node:path'
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { isDev } from './utils'
-import { styleFolder, slugifyFolder } from '../../src/lib/styles'
-import { DEFAULT_TOPIC } from '../../src/lib/topics'
+import {
+  agentStyleBrief,
+  styleFolder,
+  slugifyFolder,
+} from '../../src/lib/styles'
+import { DEFAULT_TOPIC, TOPIC_EN } from '../../src/lib/topics'
 import {
   loadSettings,
   updateSettings,
   defaultWorkflowPath,
+  DEFAULT_AGENT_MODEL,
+  FALLBACK_AGENT_MODEL,
 } from './settings'
 import {
   initLogger,
@@ -44,6 +50,8 @@ import {
   type GraphWorkflow,
 } from './comfy'
 import type {
+  AgentComposeRequest,
+  AgentComposeResult,
   AgentTestResult,
   AppInfo,
   AppSettings,
@@ -232,6 +240,116 @@ ipcMain.handle(
         error: e instanceof Error ? e.message : String(e),
       }
     }
+  }
+)
+
+/** Agent soạn prompt thật (nút ✨, v0.1.33): gọi Gemini generateContent
+ *  (POST {apiUrl}/models/{model}:generateContent?key=...) để viết prompt
+ *  theo dạng chuẩn Hung chốt ("a <chủ đề> image in <phong cách> style,
+ *  <nội dung>"), thay cho mẫu cố định. Key chỉ nằm trong file settings
+ *  local của máy (không đẩy lên git), gọi thẳng từ main process. */
+ipcMain.handle(
+  'agent:composePrompt',
+  async (
+    _e,
+    req: AgentComposeRequest
+  ): Promise<AgentComposeResult> => {
+    const settings = loadSettings()
+    const agent = settings.agents.find((a) => a.id === req.agentId)
+    if (!agent) return { ok: false, error: 'Chưa chọn agent' }
+    const base = (agent.apiUrl || '').trim().replace(/\/+$/, '')
+    const key = (agent.apiKey || '').trim()
+    if (!base) return { ok: false, error: 'Agent chưa nhập URL API' }
+    if (!key) return { ok: false, error: 'Agent chưa nhập API Key' }
+    const model = (agent.model || '').trim() || DEFAULT_AGENT_MODEL
+    const count = Math.max(1, Math.min(10, req.count || 1))
+    const topicEn = TOPIC_EN[req.topic] ?? req.topic
+    const idea = (req.idea || '').trim()
+    // Hướng dẫn gửi cho Gemini: brief style/chủ đề/ý tưởng (có dạng chuẩn
+    // + ví dụ) + lệnh viết prompt tiếng Anh. Hậu tố chi tiết ("highly
+    // detailed, natural lighting, sharp focus") dặn Gemini viết luôn vào
+    // cuối mỗi prompt — app không gắn thêm để khỏi trùng.
+    const brief = agentStyleBrief(
+      req.style,
+      idea,
+      settings.styles,
+      req.topic,
+      settings.topics
+    )
+    const task =
+      count === 1
+        ? `Write exactly 1 image generation prompt in English from the idea above. The prompt must follow the exact form: "a ${topicEn} image in ${req.style} style, <content>" — where <content> is the idea rewritten in the language of this style and topic. End the prompt with "highly detailed, natural lighting, sharp focus". Output ONLY the prompt, no explanation, no quotes, no numbering.`
+        : `Write exactly ${count} different image generation prompts in English about the topic "${topicEn}" above. Each prompt must follow the exact form: "a ${topicEn} image in ${req.style} style, <content>" — vary the setting, time of day, and composition across the ${count} prompts, keep the same topic and style. End each prompt with "highly detailed, natural lighting, sharp focus". Output ONLY the numbered list (1. ... ${count}. ...), one prompt per line, no explanation, no quotes.`
+    const geminiPrompt = `${brief}\n\n${task}`
+    // Gọi 1 model, trả {ok, text?, error?, status?}. Model chính lỗi
+    // 404 (không có cho key này) hoặc 503 (quá tải) thì gọi lại 1 lần
+    // bằng model dự phòng (mẫu của connector Gemini chat).
+    const callModel = async (
+      m: string
+    ): Promise<{
+      ok: boolean
+      text?: string
+      error?: string
+      status?: number
+    }> => {
+      try {
+        const res = await fetch(
+          `${base}/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(key)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: geminiPrompt }] }],
+              generationConfig: { temperature: 0.9, maxOutputTokens: 2048 },
+            }),
+            signal: AbortSignal.timeout(60000),
+          }
+        )
+        if (!res.ok) {
+          let msg = `HTTP ${res.status}`
+          try {
+            const body = (await res.json()) as {
+              error?: { message?: string }
+            }
+            if (body?.error?.message) msg = body.error.message
+          } catch {
+            // giữ nguyên HTTP status
+          }
+          return { ok: false, error: msg, status: res.status }
+        }
+        const data = (await res.json()) as {
+          candidates?: {
+            content?: { parts?: { text?: string }[] }
+          }[]
+        }
+        const text =
+          data.candidates?.[0]?.content?.parts
+            ?.map((p) => p.text ?? '')
+            .join('')
+            .trim() ?? ''
+        if (!text) return { ok: false, error: 'Gemini trả về prompt trống' }
+        return { ok: true, text }
+      } catch (e) {
+        return {
+          ok: false,
+          error: e instanceof Error ? e.message : String(e),
+        }
+      }
+    }
+    let result = await callModel(model)
+    if (
+      !result.ok &&
+      (result.status === 404 || result.status === 503) &&
+      model !== FALLBACK_AGENT_MODEL
+    ) {
+      log(
+        'warn',
+        `[agent] model ${model} lỗi ${result.status}, thử lại bằng ${FALLBACK_AGENT_MODEL}`
+      )
+      result = await callModel(FALLBACK_AGENT_MODEL)
+    }
+    if (!result.ok) return { ok: false, error: result.error }
+    return { ok: true, text: result.text }
   }
 )
 

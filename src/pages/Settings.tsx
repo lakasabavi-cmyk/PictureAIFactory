@@ -65,13 +65,18 @@ export default function Settings({ agent, active }: Props) {
   // URL API mặc định khi thêm agent mới (Gemini).
   const DEFAULT_AGENT_API_URL =
     'https://generativelanguage.googleapis.com/v1beta'
+  // Model text mặc định để soạn prompt (v0.1.33) — phải khớp với
+  // DEFAULT_AGENT_MODEL bên main (electron/main/settings.ts); main dùng
+  // model trong agent, trống thì về mặc định này.
+  const DEFAULT_AGENT_MODEL = 'gemini-3.8-flash'
   const [agentsDraft, setAgentsDraft] = useState<AgentConfig[] | null>(null)
   const [agentForm, setAgentForm] = useState<{
     id: string | null
     name: string
     apiUrl: string
     apiKey: string
-  }>({ id: null, name: '', apiUrl: DEFAULT_AGENT_API_URL, apiKey: '' })
+    model: string
+  }>({ id: null, name: '', apiUrl: DEFAULT_AGENT_API_URL, apiKey: '', model: DEFAULT_AGENT_MODEL })
   const [agentFormError, setAgentFormError] = useState<string | null>(null)
   const [agentFormMsg, setAgentFormMsg] = useState<string | null>(null)
   const [showAgentKey, setShowAgentKey] = useState(false)
@@ -281,6 +286,7 @@ export default function Settings({ agent, active }: Props) {
       name: '',
       apiUrl: DEFAULT_AGENT_API_URL,
       apiKey: '',
+      model: DEFAULT_AGENT_MODEL,
     })
     setAgentFormError(null)
   }
@@ -313,6 +319,7 @@ export default function Settings({ agent, active }: Props) {
       name,
       apiUrl: agentForm.apiUrl.trim(),
       apiKey: agentForm.apiKey.trim(),
+      model: agentForm.model.trim() || DEFAULT_AGENT_MODEL,
     }
     const next = agentForm.id
       ? list.map((a) => (a.id === agentForm.id ? entry : a))
@@ -328,7 +335,13 @@ export default function Settings({ agent, active }: Props) {
   }
 
   const startEditAgent = (a: AgentConfig) => {
-    setAgentForm({ id: a.id, name: a.name, apiUrl: a.apiUrl, apiKey: a.apiKey })
+    setAgentForm({
+      id: a.id,
+      name: a.name,
+      apiUrl: a.apiUrl,
+      apiKey: a.apiKey,
+      model: a.model ?? DEFAULT_AGENT_MODEL,
+    })
     setAgentFormError(null)
     setTestResult(null)
   }
@@ -598,6 +611,20 @@ export default function Settings({ agent, active }: Props) {
                       className={inputCls}
                     />
                   </div>
+                  <div className="mb-2">
+                    <label className={labelCls} htmlFor="agentModel">
+                      Model
+                    </label>
+                    <input
+                      id="agentModel"
+                      value={agentForm.model}
+                      onChange={(e) =>
+                        setAgentForm((f) => ({ ...f, model: e.target.value }))
+                      }
+                      placeholder="gemini-3.8-flash"
+                      className={inputCls}
+                    />
+                  </div>
                   <div>
                     <label className={labelCls} htmlFor="agentApiKey">
                       API Key
@@ -680,11 +707,11 @@ export default function Settings({ agent, active }: Props) {
                 <p className="mt-3 text-xs leading-relaxed text-slate-400">
                   Nút "Kiểm tra API" gọi thử {`{URL}/models?key=...`} (Gemini)
                   để biết key/URL đã đúng chưa — đúng thì báo số model tìm
-                  thấy, sai thì báo lỗi của Google. Khi chưa chọn agent (Off)
-                  hoặc agent chưa có key, nút AI soạn prompt chỉ ghép theo
-                  mẫu cố định — không gọi AI thật. Về sau agent còn có thể
-                  render ảnh qua API thay cho local (cần model tạo ảnh) khi
-                  không tiện PC.
+                  thấy, sai thì báo lỗi của Google. Nút AI soạn prompt (✨) gọi
+                  Gemini thật bằng key và model của agent đang chọn (mặc định
+                  gemini-2.5-flash) để viết prompt — cần chọn agent ở header.
+                  Về sau agent còn có thể render ảnh qua API thay cho local
+                  (cần model tạo ảnh) khi không tiện PC.
                 </p>
               </div>
             </div>

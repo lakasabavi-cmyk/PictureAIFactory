@@ -24,9 +24,9 @@ export const STYLE_PRESETS: StylePreset[] = [
     name: 'Realistic',
     folder: 'realistic',
     suffix:
-      'photorealistic, natural skin texture with visible pores, natural light, true-to-life colors',
+      'photorealistic, smooth clear skin with soft even complexion, natural light, true-to-life colors',
     description:
-      'Ảnh chụp thật như máy ảnh ghi lại: ánh sáng tự nhiên đúng hướng, màu đúng đời thực, da thật có lỗ chân lông và khuyết điểm nhỏ, không làm mịn, không stylize.',
+      'Ảnh chụp thật như máy ảnh ghi lại: ánh sáng tự nhiên đúng hướng, màu đúng đời thực, da mịn, đều màu, tự nhiên như thật, không làm mịn quá, không stylize.',
   },
   {
     name: 'Vintage',
