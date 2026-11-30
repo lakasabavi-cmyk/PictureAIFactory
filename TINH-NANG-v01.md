@@ -6,7 +6,7 @@ File này là danh sách tính năng đã xác nhận, để trong repo cạnh c
 **Hung nói (kèm screenshot toàn màn hình app Krea 2):**
 > "Bố cục anh thấy làm như họ là hợp lý, chỉ khác tính năng"
 
-- **Bố cục làm y như Krea 2:** header trên cùng (logo + 3 tab Xưởng tạo ảnh / Xưởng Edit / Xưởng Tách nền + CPU/RAM/VRAM + ComfyUI Online) + 3 cột dưới (Danh sách Task | Form tạo ảnh | Gallery). Chỉ khác **tính năng** bên trong (tính năng H3 của mình, ghi dưới đây).
+- **Bố cục làm y như Krea 2:** header trên cùng (logo + 3 tab Xưởng tạo ảnh / Xưởng Edit / Xưởng Tách nền + CPU/RAM/VRAM/GPU + ComfyUI Online) + 3 cột dưới (Danh sách Task | Form tạo ảnh | Gallery). Chỉ khác **tính năng** bên trong (tính năng H3 của mình, ghi dưới đây).
 - Hệ quả cho code: `App.tsx` hiện tại dùng sidebar trái kiểu VideoAI Studio — **sửa lại thành header trên + 3 cột như Krea 2**; Cài đặt mở từ header (nút/icon) thay vì mục sidebar. Ghi vào KE-HOACH-CHI-TIET.md §5 mục 6.
 
 
@@ -38,7 +38,7 @@ Danh sách tính năng dừng ở đây (tính năng 1–5 + bố cục). Sang b
 ### 1d. Lệnh giải phóng tài nguyên trước/sau mỗi lượt tạo (đã kiểm chứng cơ chế)
 - Cơ chế dùng: `POST /free` với body `{"unload_models": true, "free_memory": true}` — đúng endpoint nút "Free model and node cache" trên toolbar ComfyUI dùng, đã kiểm chứng qua tài liệu API ComfyUI (3 nguồn khớp nhau). Không cần node lạ, không cần restart ComfyUI.
 - "Lượt" ở đây = 1 batch (mặc định): **giải phóng 1 lần trước khi batch bắt đầu** (để chắc VRAM trống) **+ 1 lần sau khi batch xong**. Tùy chọn trong Cài đặt: "giải phóng sau mỗi ảnh" — chỉ bật khi VRAM căng, vì mỗi lần giải phóng là lần sau model phải load lại từ đầu (chậm hơn).
-- Hiện trạng VRAM trước/sau khi giải phóng đọc từ `GET /system_stats`, hiện luôn ở header để anh thấy lệnh có tác dụng thật.
+- Hiện trạng VRAM trước/sau khi giải phóng đọc từ `GET /system_stats`, hiện luôn ở header để anh thấy lệnh có tác dụng thật. Header hiện "VRAM đã dùng/tổng" (đã dùng = torch_vram_total − torch_vram_free của device 0, app tự tính vì ComfyUI không trả sẵn vram_used) và "GPU nn°C" (nhiệt độ lấy bằng `nvidia-smi` ở main process, poll cùng nhịp 2s với thông số khác; máy không có NVIDIA thì hiện "—", không crash, không báo lỗi). Bấm "Giải phóng VRAM" xong thông số refresh lại ngay.
 - Nút bấm tay "Giải phóng VRAM" đặt ở header, cạnh chỉ báo VRAM — bấm lúc nào cũng được, không cần đợi batch.
 
 ## Tính năng 2 — Ảnh tạo xong sang cột phải kèm prompt, chạy lại với seed khác
@@ -111,19 +111,29 @@ Danh sách tính năng dừng ở đây (tính năng 1–5 + bố cục). Sang b
 **Hung nói 18:42 ngày 30/11/2026:**
 > "dưới phần tỷ lệ ảnh thêm phần lựa chọn kích thước ảnh nhé"
 
+**Hung sửa tối 30/11/2026 (20:20):**
+> "cái kích thước ảnh phải cho chọn từ 1 đến 16 MP giống các lựa chọn trong workflow, khi chọn kích thước dòng chữ mô tả sẽ thay đổi theo, draf mặc định chuyển thành 1MP, Full megamixel cho lựa chọn từ 2MP đến 16MP (Max) chứ."
+
 ### Cơ chế (đã đọc từ file workflow thật — không đoán)
 - Kích thước trong workflow không phải nhập width/height tay, mà là **số megapixels** đưa vào node ResolutionSelector (node 24 "ASPECT RATIO", tính width/height từ tỉ lệ + megapixels):
-  - Node 21 `PrimitiveFloat` "Draft megapixels" = **4**
+  - Node 21 `PrimitiveFloat` "Draft megapixels" = **1** (đã sửa từ 4 → 1 tối 30/11 theo yêu cầu trên)
   - Node 22 `PrimitiveFloat` "Full megapixels (max 16)" = **16**
-  - Node 20 `PrimitiveBoolean` "16 MP (off = 4 MP draft)" = **True** (hiện workflow đang chạy 16 MP)
-  - Node 23 `ComfySwitchNode` "Megapixels: draft / 16 MP" chọn 4 hay 16 theo node 20.
-- **Form thêm mục `Kích thước ảnh` ngay dưới `Tỉ lệ ảnh`**, dạng dropdown 2 lựa chọn — NHÃN ĐỌC ĐỘNG từ giá trị thật của node 21/22 trong file workflow đang dùng (không hard-code "16 MP / 4 MP"):
-  - **`Full (X MP)`** → node 20 = True (X = giá trị node 22 "Full megapixels")
-  - **`Draft (Y MP)`** → node 20 = False (Y = giá trị node 21 "Draft megapixels")
-- Mặc định theo đúng file workflow hiện tại: node 20 = True.
-- **Lưu ý 18:48: Hung đổi Full lại 16** — node 22 trong `workflows/minimax_h3_image_8gb_vram_original.json` đã sửa từ 2 → 16 (cả `widgets_values` và `widgets_values_named`), Draft vẫn 4. Dropdown hiển thị đúng số thật ("Full (16 MP)" / "Draft (4 MP)"). File gốc anh gửi ở `workspace/user/files/` vẫn giữ nguyên số 2 — chưa động vào, nếu anh muốn đồng bộ thì bảo em.
-- Code: thêm detect node 20 (PrimitiveBoolean, title chứa "16 MP") + node 21/22 (PrimitiveFloat, title chứa "Draft/Full megapixels", lấy widgets_values làm số MP) vào `detectOverrides` + override khi submit (như prompt/seed/Picture 1/tỉ lệ đã làm). Không sửa file workflow.
-- Về sau (không phải v0.1): có thể cho nhập số MP tùy ý bằng cách override luôn node 21/22 — ghi để đó, chưa làm.
+  - Node 20 `PrimitiveBoolean` "16 MP (off = 1 MP draft)" = **True** (hiện workflow đang chạy 16 MP)
+  - Node 23 `ComfySwitchNode` "Megapixels: draft / 16 MP" chọn Draft hay Full theo node 20.
+- **Form thêm mục `Kích thước ảnh` ngay dưới `Tỉ lệ ảnh`**, dạng dropdown chọn số MP 1–16 (danh sách đọc động từ Draft tới Full tối đa trong file workflow đang dùng, không hard-code 1/16):
+  - **`1 MP — Draft (nháp)`** → node 20 = False + node 21 = 1
+  - **`X MP — Full`** (X = 2–15) → node 20 = True + node 22 = X
+  - **`16 MP — Full (Max)`** → node 20 = True + node 22 = 16
+  - Mặc định mở app: **16 MP (Full Max)**.
+- **Dưới dropdown có dòng mô tả đổi theo lựa chọn** (helper chung `src/lib/sizes.ts`, dùng cho cả form lẫn Cài đặt):
+  - 1 MP: "Bản nháp 1 MP — chạy nhanh nhất, chi tiết thấp, chỉ để duyệt bố cục, màu sắc và tư thế trước khi chạy Full. Lưu ý: đổi sang Full cùng seed vẫn ra ảnh khác, không phải cùng ảnh phóng to."
+  - 2–4 MP: "Full X MP — chi tiết vừa, chạy nhanh, hợp đăng mạng xã hội."
+  - 5–8 MP: "Full X MP — chi tiết tốt, cân bằng giữa chất lượng và thời gian chạy. Workflow khuyên dùng 8 MP khi gắn nhiều ảnh tham chiếu để đỡ chậm."
+  - 9–15 MP: "Full X MP — chi tiết cao, chạy lâu hơn, hợp ảnh cần crop lại hoặc in ấn."
+  - 16 MP: "Full tối đa 16 MP — chi tiết cao nhất, chạy lâu nhất."
+- Cài đặt → "Kích thước mặc định": cùng lựa chọn MP 1–16 + dòng mô tả; job/settings cũ lưu dạng chuỗi 'full'/'draft' được quy ra số MP (draft → 1, full → 16) để tương thích; khi submit kẹp giá trị vào [1, fullMp đọc từ file].
+- **Lưu ý 18:48: Hung đổi Full lại 16** — node 22 trong `workflows/minimax_h3_image_8gb_vram_original.json` đã sửa từ 2 → 16 (cả `widgets_values` và `widgets_values_named`). File gốc anh gửi ở `workspace/user/files/` vẫn giữ nguyên — chưa động vào, nếu anh muốn đồng bộ thì bảo em.
+- Code: `detectOverrides` đã có sẵn node 20 + node 21/22 (id + widget input); khi submit, main tính `sizeMp` rồi set node 20 boolean + ghi đè node 21 (khi Draft) / node 22 (khi Full). Job lưu `size` dạng số MP.
 
 ## Tính năng 7 — Prefix lưu ảnh theo Style, mỗi style một thư mục riêng
 **Hung nói 18:50 ngày 30/11/2026:**

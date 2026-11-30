@@ -14,7 +14,7 @@ const DEFAULTS: AppSettings = {
   defaultQuantity: 1,
   agent: 'off',
   freeAfterEachImage: false,
-  defaultSize: 'full',
+  defaultSize: 16,
   styles: STYLE_PRESETS,
   topics: TOPICS,
 }

@@ -85,7 +85,7 @@ Một app desktop duy nhất để **tạo ảnh H3 rồi đưa ảnh đó làm 
 | Phase | Việc | Kết quả giao |
 |---|---|---|
 | **v0.1** | Xưởng Ảnh H3: form + task + gallery + viewer + settings, nối ComfyUI, workflow ảnh v8 | App chạy được trên máy Hung, tạo ảnh H3 thật |
-| **v0.2** | Xưởng Video H3: nhận ảnh từ viewer ("Đã gửi H3!"), form prompt video, workflow video H3 hiện hành (`10eros_audio_refmod_goc_facefix` v3), nối clip 8s bằng last frame | Tạo video từ ảnh đã tạo |
+| **v0.2** | Xưởng Video H3: nhận ảnh từ viewer ("Đã gửi H3!"), form prompt video, workflow video H3 hiện hành (`10eros_audio_refmod_goc_facefix` v3), nối clip 8s bằng last frame; **app tự bật/tắt server ComfyUI chạy ngầm** (spawn process, không cần mở giao diện ComfyUI — Hung hỏi 19:58 ngày 30/11; **Hung chốt 20:01: khi dev thì vẫn mở UI để theo dõi lỗi, bản hoàn thiện (đóng gói) server chạy ngầm, đóng/tắt theo app**) | Tạo video từ ảnh đã tạo |
 | **v0.3** | Auto: "Hỏi Gemini" viết prompt từ ý tưởng (connector Gemini có sẵn), batch nhiều prompt, upscale 4K (model nào chốt sau buổi test 30/11), tab Edit + RMBG, **render qua API thay local** (agent render + model ảnh, dùng khi không tiện PC — Hung chốt 18:18 ngày 30/11) | Pipeline gần như tự động |
 
 Không làm ở bất kỳ phase nào: bán hàng, đăng bài tự động, cloud render. App chỉ chạy local trên máy Hung.
@@ -95,7 +95,7 @@ Không làm ở bất kỳ phase nào: bán hàng, đăng bài tự động, clo
 ## 3. Kiến trúc (đã viết dở v0.1 — xem §5 để biết chỗ nào lỗi)
 
 - **Stack:** Electron 27 + React 18 + Vite 5 + Tailwind (giống hệt VideoAI Studio / RoboCleaner, cùng cách pull code qua GitHub Desktop).
-- **ComfyUI:** gọi HTTP API, không nhúng ComfyUI vào app. Dùng: `GET /system_stats` (CPU/RAM/VRAM + ComfyUI Online), `GET /queue`, `GET /history`, `POST /prompt`, `POST /upload/image` (Picture 1), `GET /view` (lấy ảnh), `POST /interrupt`, `POST /queue {clear:true}`, **`POST /free` `{"unload_models": true, "free_memory": true}` (giải phóng VRAM/RAM — đúng endpoint nút "Free model and node cache" của ComfyUI, đã kiểm chứng 30/11)**.
+- **ComfyUI:** gọi HTTP API, không nhúng ComfyUI vào app. Dùng: `GET /system_stats` (CPU/RAM/VRAM + nhiệt độ GPU qua `nvidia-smi` ở main process + ComfyUI Online), `GET /queue`, `GET /history`, `POST /prompt`, `POST /upload/image` (Picture 1), `GET /view` (lấy ảnh), `POST /interrupt`, `POST /queue {clear:true}`, **`POST /free` `{"unload_models": true, "free_memory": true}` (giải phóng VRAM/RAM — đúng endpoint nút "Free model and node cache" của ComfyUI, đã kiểm chứng 30/11)**.
 - **Treo máy qua đêm:** job lưu trong `jobs.json` nên tắt app mở lại vẫn thấy; Electron `powerSaveBlocker` (`prevent-display-sleep`) chặn Windows ngủ trong lúc batch chạy, hết batch thì thả.
 - **Workflow:** file `workflows/minimax_h3_image_8gb_vram_original.json` đi kèm app (39 node, single-pass, không facepass — file thật Hung gửi 30/11/2026; file cũ `workflows/h3-image-v8.json` giữ lại làm bản cũ). App đọc file graph JSON → chuyển sang API format bằng `/object_info` (code converter đã xong trong `electron/main/comfy.ts`, không phụ thuộc tay).
 - **Override khi submit** (tự detect theo type + title, chạy được cả bản workflow khác):
@@ -103,6 +103,7 @@ Không làm ở bất kỳ phase nào: bán hàng, đăng bài tự động, clo
   - Seed → node 35 `RandomNoise` "Seed" (kèm control "fixed")
   - Picture 1 → node 41 `LoadImage` "Picture 1 (the one to edit)" — upload trước qua `/upload/image`
   - Tỉ lệ → node 24 `ResolutionSelector` "ASPECT RATIO"
+  - Kích thước → chọn số MP 1–16 (tính năng 6, sửa tối 30/11): 1 MP = Draft (node 20 = False + node 21 "Draft megapixels" = 1), 2–16 MP = Full (node 20 = True + node 22 "Full megapixels" = số MP, tối đa 16); mặc định 16 MP
   - Picture 2–10 (node 42–50, mode 4 bypassed trong file workflow): tính năng 9 — upload N ảnh thì N slot chạy (lấp đầy từ Picture 1 trở lên), slot trống bypass, không dùng ảnh cũ trong file.
 - **Job store:** `jobs.json` trong userData — task list + gallery sống qua lần tắt app, không phụ thuộc history ComfyUI (history hay bị trim). Giữ tối đa 200 job.
 - **IPC (main ↔ renderer):** `app:info`, `settings:get/update`, `comfy:status`, `comfy:detectNodes`, `jobs:get/refresh/remove/clearFinished`, `comfy:submit/interrupt/clearQueue/historyOne`, dialog chọn ảnh/workflow/thư mục, `file:download`, `file:openPath`.
@@ -115,7 +116,7 @@ Không làm ở bất kỳ phase nào: bán hàng, đăng bài tự động, clo
 ## 4. Tính năng v0.1 — chi tiết từng cái
 
 ### 4.1. Header trạng thái
-- Hiện CPU % / RAM đã dùng-tổng / VRAM đã dùng-tổng + nút chọn agent ở chỗ pill "ComfyUI Online" (tính năng 3: Off / Gemini + chấm màu trạng thái ComfyUI). Poll `GET /system_stats` + `/queue` mỗi 2s. ComfyUI chưa chạy → form vẫn mở được nhưng nút Tạo ảnh báo rõ "ComfyUI chưa chạy".
+- Hiện CPU % / RAM đã dùng-tổng / VRAM đã dùng-tổng (đã dùng = torch_vram_total − torch_vram_free của device 0, tự tính vì ComfyUI không trả sẵn vram_used) / nhiệt độ GPU (lấy bằng `nvidia-smi` ở main process, không có NVIDIA thì hiện "—") + nút chọn agent ở chỗ pill "ComfyUI Online" (tính năng 3: Off / Gemini + chấm màu trạng thái ComfyUI). Poll `GET /system_stats` + `/queue` mỗi 2s. ComfyUI chưa chạy → form vẫn mở được nhưng nút Tạo ảnh báo rõ "ComfyUI chưa chạy".
 
 ### 4.2. Cột Task (trái)
 - Liệt kê job mới nhất lên đầu: `<style> • <tỉ lệ>` + trạng thái `Đang đợi / Đang chạy / Xong / Lỗi / Đã hủy`.
@@ -123,11 +124,11 @@ Không làm ở bất kỳ phase nào: bán hàng, đăng bài tự động, clo
 
 ### 4.3. Form tạo ảnh (giữa) — bám đúng f045
 - Style (dropdown preset prompt, xem quyết định 2 ở §0b). Chủ đề (dropdown ngay dưới Style, tính năng 8: Chân dung / Thể thao / Thời trang / Nghệ thuật / Sự kiện / Phong cảnh / Kiến trúc / Nội Thất / Macro / Sản phẩm / Poster / Ẩm thực / Phóng sự — sửa/thêm trong Cài đặt; khác ô "Chủ đề chung" của batch). Tỉ lệ (dropdown lấy options thật từ node ResolutionSelector qua `comfy:detectNodes`, không hard-code).
-- Kích thước ảnh (dropdown ngay dưới Tỉ lệ, tính năng 6): `16 MP (chuẩn)` / `4 MP (nháp)` — map sang node PrimitiveBoolean "16 MP (off = 4 MP draft)" trong workflow v8 (True = 16 MP, False = 4 MP nháp); mặc định 16 MP.
+- Kích thước ảnh (dropdown ngay dưới Tỉ lệ, tính năng 6): chọn số MP 1–16 — 1 MP = Draft (node 20 = False + node 21 = 1), 2–16 MP = Full (node 20 = True + node 22 = số MP, tối đa 16); dưới dropdown có dòng mô tả đổi theo lựa chọn (1 MP nháp nhanh / 2–4 vừa / 5–8 tốt / 9–15 cao / 16 Max); mặc định 16 MP.
 - Checkbox "Nhờ AI viết prompt từ ý tưởng" + ô ý tưởng + ô prompt tự viết/bổ sung. v0.1: tick thì ghép ý tưởng vào prompt theo mẫu cố định (chưa gọi Gemini — xem quyết định 9).
 - Icon sao (Sparkles) dưới ô ý tưởng, tooltip "sử dụng AI" (tính năng 4): bấm để agent viết prompt đầy đủ từ Style đã chọn + prompt đơn giản, ghi vào ô prompt — không tự submit; agent Off thì ẩn, chưa có API key thì báo rõ.
 - Nút "Tạo batch prompt" (tính năng 5, thay hẳn nút "+ Thêm ô nhập prompt nữa" của app gốc): bấm mở khung nhập nhiều dòng — mỗi dòng là 1 prompt riêng, mỗi dòng thành 1 tác vụ riêng trong hàng đợi; dòng trống bỏ qua; seed gốc từ ô Seed, mỗi dòng +1.
-- Nút "Ảnh tham chiếu" (tính năng 9, thay checkbox "Dùng ảnh tham chiếu"): bấm mở khung upload — lúc đầu chỉ hiện 1 ô trống (Picture 1), đã upload ít nhất 1 ảnh thì hiện nút + để thêm ảnh khác, tối đa 10 ô đúng 10 slot Picture 1–10 của workflow — ô 1 là ảnh để edit (nhận diện), ô 2–10 tham chiếu thêm; mỗi ô chọn/thay/xóa ảnh, hiện n/10. Nhắc trong UI: chỉ ảnh của đúng nhân vật mới làm Picture 1 (luật Hung chốt 20/11). **BUG kèm theo (đọc từ file workflow thật): `graphToApi` đang đưa cả node muted (mode 2: node 12–17 chuỗi upsampler 9B) và bypassed (mode 4: node 42–50 Picture 2–10) vào API payload — submit phải loại node mode 2/4, chỉ đưa slot Picture trở lại khi người dùng đã chọn ảnh cho slot đó.**
+- Nút "Ảnh tham chiếu" (tính năng 9, thay checkbox "Dùng ảnh tham chiếu"): bấm mở khung upload — lúc đầu chỉ hiện 1 ô trống (Picture 1), đã upload ít nhất 1 ảnh thì hiện nút + để thêm ảnh khác, tối đa 10 ô đúng 10 slot Picture 1–10 của workflow — ô 1 là ảnh để edit (nhận diện), ô 2–10 tham chiếu thêm; mỗi ô chọn/thay/xóa ảnh, hiện n/10. Nhắc trong UI: chỉ ảnh của đúng nhân vật mới làm Picture 1 (luật Hung chốt 20/11). **BUG kèm theo (đọc từ file workflow thật): `graphToApi` đang đưa cả node muted (mode 2: node 12–17 chuỗi upsampler 9B) và bypassed (mode 4: node 42–50 Picture 2–10) vào API payload — submit phải loại node mode 2/4, chỉ đưa slot Picture trở lại khi người dùng đã chọn ảnh cho slot đó. Thêm 30/11 tối: loại cả node không có link nào trong graph — node ghi chú MarkdownNote (id 60, 61) là frontend-only, backend không có type đó nên submit bị HTTP 400 missing_node_type (lỗi Hung gặp trên máy thật).**
 - "Vẽ phác thảo bố cục": v0.1 là nút mờ "sắp có" (xem quyết định 7).
 - Seed + "Ngẫu nhiên". Seed trống = random. Batch: số lượng 1–40 (xem quyết định 5), seed tự +1 mỗi ảnh trong batch (code đã làm thế).
 - Nút "Tạo ảnh": submit → job vào hàng đợi ComfyUI → Task chuyển trạng thái → ảnh về thì gallery hiện.
@@ -188,7 +189,7 @@ Nhịp làm việc như RoboCleaner 30/11: mỗi version build → kiểm chứn
 
 - Desktop app, không phải web (anh chốt 17:35 ngày 30/11, sau 2 lần đổi hướng).
 - Stack Electron + React + TS + Vite, giống VideoAI Studio/RoboCleaner.
-- Nối ComfyUI bằng HTTP API, không sửa workflow v8 của anh (app chỉ override prompt/seed/Picture 1/tỉ lệ).
+- Nối ComfyUI bằng HTTP API, không sửa workflow v8 của anh (app chỉ override prompt/seed/Picture 1/tỉ lệ/kích thước).
 - Không ghi nhận diện vào prompt khi identity đã nằm trong reference (luật 17/11) — prompt trong app là prompt cảnh/hành động, Picture 1 gánh identity.
 - Không chạy ComfyUI + VideoAI Studio cùng lúc (card 8GB).
 - Mọi bản giao dùng tên file/commit mới, không ghi đè (app Hung cache theo đường dẫn).

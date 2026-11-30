@@ -1,11 +1,13 @@
 // Kiểm chứng end-to-end: stub ComfyUI + app Electron thật dưới Xvfb,
 // điều khiển qua CDP (WebSocket có sẵn của Node 24).
-// Luồng: mở app -> dropdown kích thước hiện "Full (16 MP)" (đọc động từ
-// file workflow mới) -> submit 1 job (node 20 = True) -> ảnh hiện gallery
-// -> đổi sang Draft, submit job 2 (node 20 = False) -> bấm Tạo lại ->
-// popup compare hiện -> Hủy. Bước 3c kiểm tra test case chuẩn của agent
-// (Vintage + Kiến trúc + "ngôi nhà ngoại ô"). Bước 8 kiểm tra tính năng 9
-// (panel 10 ô ảnh tham chiếu, bypass theo số ảnh, Tạo lại dùng lại).
+// Luồng: mở app -> dropdown kích thước hiện "16 MP — Full (Max)" (mặc định,
+// đọc động từ file workflow mới, đủ 16 lựa chọn 1–16 MP) -> submit 1 job
+// (node 20 = True, node 22 = 16) -> ảnh hiện gallery -> đổi sang Draft
+// 1 MP, submit job 2 (node 20 = False, node 21 = 1) -> chọn 8 MP, submit
+// job 2b (node 20 = True, node 22 = 8) -> bấm Tạo lại -> popup compare
+// hiện -> Hủy. Bước 3c kiểm tra test case chuẩn của agent (Vintage +
+// Kiến trúc + "ngôi nhà ngoại ô"). Bước 8 kiểm tra tính năng 9 (panel 10 ô
+// ảnh tham chiếu, bypass theo số ảnh, Tạo lại dùng lại).
 // Chụp 7 ảnh làm bằng chứng.
 const { spawn } = require('node:child_process')
 const fs = require('node:fs')
@@ -139,14 +141,39 @@ async function main() {
       'header Xưởng Ảnh H3'
     )
     check('App mở lên, header Xưởng Ảnh H3', true, headerText.replace(/\n/g, ' | ').slice(0, 160))
+    // Header hiện VRAM đã dùng/tổng (tính từ torch_vram_total/free của stub
+    // /system_stats: 8 GB tổng − 6 GB trống = 2 GB đã dùng) + slot nhiệt độ
+    // GPU "—" (máy verify không có NVIDIA — đường này phải hiện "—" chứ
+    // không crash, không làm hỏng các thông số khác).
+    const headerSlots = await waitFor(async () => {
+      const v = await evalJs(`(() => {
+        const el = document.querySelector('[title="VRAM GPU (ComfyUI)"]');
+        return el ? el.textContent : null;
+      })()`)
+      const g = await evalJs(`(() => {
+        const el = document.querySelector('[title="Nhiệt độ GPU (nvidia-smi)"]');
+        return el ? el.textContent : null;
+      })()`)
+      return v && v.includes('2.00 GB/8.00 GB') && g != null && g.includes('—')
+        ? { v, g }
+        : null
+    }, 15000, 'header VRAM + GPU temp')
+    check('Header hiện VRAM đã dùng/tổng (stub: 2.00 GB/8.00 GB) + nhiệt độ GPU "—" (không NVIDIA, không crash)', !!headerSlots, headerSlots ? `vram=${headerSlots.v} gpu=${headerSlots.g}` : '')
     const stubOk = await fetch('http://127.0.0.1:8188/system_stats').then((r) => r.ok).catch(() => false)
     check('Stub ComfyUI vẫn sống trước khi submit', stubOk)
     if (!stubOk) throw new Error('stub ComfyUI chết trước khi submit — xem verify/stub.log')
     await waitFor(async () => {
       const t = await evalJs('document.body.innerText')
-      return t && t.includes('Full (16 MP)') ? true : null
-    }, 30000, 'dropdown Full (16 MP)')
-    check('Dropdown Kích thước ảnh đọc động: "Full (16 MP)" / "Draft (4 MP)"', true)
+      return t && t.includes('16 MP — Full (Max)') ? true : null
+    }, 30000, 'dropdown 16 MP — Full (Max)')
+    const sizeOpts = await evalJs(`(() => {
+      const sel = document.querySelector('#sizeChoice');
+      if (!sel) return null;
+      return [...sel.options].map(o => o.value + '=' + o.textContent);
+    })()`)
+    check('Dropdown Kích thước ảnh đủ 16 lựa chọn 1–16 MP, 1 = Draft (nháp), 16 = Full (Max)', Array.isArray(sizeOpts) && sizeOpts.length === 16 && sizeOpts[0] === '1=1 MP — Draft (nháp)' && sizeOpts[15] === '16=16 MP — Full (Max)', (sizeOpts || []).join(' | '))
+    const desc16 = await evalJs(`document.body.innerText.includes('Full tối đa 16 MP — chi tiết cao nhất')`)
+    check('Mô tả dưới dropdown đổi theo lựa chọn: mặc định 16 MP hiện "Full tối đa 16 MP — chi tiết cao nhất…"', !!desc16)
     await screenshot('01-initial.png')
 
     // 3b. Hướng dẫn gửi cho agent (tính năng 3/4 + description):
@@ -267,11 +294,13 @@ async function main() {
     const log1 = fs.readFileSync(path.join(VERIFY, 'prompt-log.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
     const p1 = log1[0].prompt
     const n20 = p1['20'] && p1['20'].inputs.value
+    const n22 = p1['22'] && p1['22'].inputs.value
     const n10 = p1['10'] && p1['10'].inputs.value
     const n35 = p1['35'] && p1['35'].inputs.noise_seed
     const n24 = p1['24'] && p1['24'].inputs.aspect_ratio
     const n34 = p1['34'] && p1['34'].inputs.filename_prefix
     check('Payload job 1: node 20 = True (Full)', n20 === true, `node20=${n20}`)
+    check('Payload job 1: node 22 = 16 (Full 16 MP)', n22 === 16, `node22=${n22}`)
     check('Payload job 1: node 10 chứa prompt đã nhập', typeof n10 === 'string' && n10.includes('red bicycle'), String(n10).slice(0, 60))
     check('Payload job 1: node 35 seed là số', typeof n35 === 'number', `seed=${n35}`)
     check('Payload job 1: node 24 giữ tỉ lệ workflow 9:16', n24 === '9:16 (Portrait Widescreen)', `aspect=${n24}`)
@@ -286,7 +315,7 @@ async function main() {
       styleSel.dispatchEvent(new Event('change', { bubbles: true }));
       const sel = document.querySelector('#sizeChoice');
       if (!sel) throw new Error('size select not found');
-      sel.value = 'draft';
+      sel.value = '1';
       sel.dispatchEvent(new Event('change', { bubbles: true }));
       const ta = [...document.querySelectorAll('textarea')].find(t => (t.placeholder || '').includes('Nhập prompt đầy đủ'));
       const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
@@ -303,10 +332,39 @@ async function main() {
     const log2 = fs.readFileSync(path.join(VERIFY, 'prompt-log.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
     const p2 = log2[log2.length - 1].prompt
     const n20b = p2['20'] && p2['20'].inputs.value
+    const n21b = p2['21'] && p2['21'].inputs.value
     const n34b = p2['34'] && p2['34'].inputs.filename_prefix
-    check('Job 2 (Draft): node 20 = False', n20b === false, `node20=${n20b}`)
+    check('Job 2 (Draft 1 MP): node 20 = False + node 21 = 1', n20b === false && n21b === 1, `node20=${n20b} node21=${n21b}`)
     check('Job 2 (tính năng 7): node 34 prefix = h3_image/vintage', n34b === 'h3_image/vintage', `prefix=${n34b}`)
     check('Job 2 xong, có ảnh', !!done2, `seed=${done2 && done2.seed}`)
+
+    // 6b. Chọn 8 MP (Full giữa): mô tả đổi theo lựa chọn, submit job 2b
+    // -> node 20 = True, node 22 = 8.
+    await evalJs(`(() => {
+      const sel = document.querySelector('#sizeChoice');
+      if (!sel) throw new Error('size select not found');
+      sel.value = '8';
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      const ta = [...document.querySelectorAll('textarea')].find(t => (t.placeholder || '').includes('Nhập prompt đầy đủ'));
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
+      setter.call(ta, 'a yellow school bus on a country road, photorealistic');
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    })()`)
+    const desc8 = await evalJs(`document.body.innerText.includes('Full 8 MP — chi tiết tốt')`)
+    check('Chọn 8 MP -> mô tả đổi thành "Full 8 MP — chi tiết tốt…"', !!desc8)
+    await evalJs(`(() => { [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Tạo ảnh').click(); return true; })()`)
+    const done2b = await waitFor(async () => {
+      const jobs = await evalJs('window.electronAPI.refreshJobs()')
+      const j = jobs && jobs.find((x) => x.prompt && x.prompt.includes('yellow school bus'))
+      return j && j.status === 'done' && j.outputs && j.outputs.length > 0 ? j : null
+    }, 45000, 'job 2b done')
+    check('Job 2b (8 MP) xong, có ảnh', !!done2b, `seed=${done2b && done2b.seed}`)
+    const log2b = fs.readFileSync(path.join(VERIFY, 'prompt-log.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+    const p2b = log2b[log2b.length - 1].prompt
+    const n20c = p2b['20'] && p2b['20'].inputs.value
+    const n22c = p2b['22'] && p2b['22'].inputs.value
+    check('Job 2b (Full 8 MP): node 20 = True + node 22 = 8', n20c === true && n22c === 8, `node20=${n20c} node22=${n22c}`)
 
     // 7. Tạo lại -> popup compare
     await evalJs(`(() => {
@@ -366,7 +424,7 @@ async function main() {
     const job3 = await evalJs(`window.electronAPI.submit({
       prompt: 'reference test two pictures',
       seed: null, aspect: '', quantity: 1,
-      style: 'Realistic', topic: 'Chân dung', size: 'full',
+      style: 'Realistic', topic: 'Chân dung', size: 16,
       pictures: [
         { slot: 1, filename: 'ref_a.png', dataBase64: '${sampleB64}' },
         { slot: 2, filename: 'ref_b.png', dataBase64: '${sampleB64}' },
@@ -395,7 +453,7 @@ async function main() {
     await evalJs(`window.electronAPI.submit({
       prompt: 'reference test reuse',
       seed: null, aspect: '', quantity: 1,
-      style: 'Realistic', topic: 'Chân dung', size: 'full',
+      style: 'Realistic', topic: 'Chân dung', size: 16,
       pictures: [
         { slot: 1, filename: 'ref_a.png' },
         { slot: 2, filename: 'ref_b.png' },

@@ -22,7 +22,7 @@ npm run dist     # build + đóng gói Windows installer (electron-builder)
   - Picture 1 → node 41 `LoadImage` "Picture 1 (the one to edit)" (upload trước qua `/upload/image`)
   - Ảnh tham chiếu (tính năng 9): tối đa 10 ảnh, xếp vào slot Picture 1–10 theo thứ tự từ 1 trở lên; upload N ảnh thì N slot chạy, 10−N slot còn lại bypass
   - Tỉ lệ → node 24 `ResolutionSelector` "ASPECT RATIO"
-  - Kích thước → node 20 `PrimitiveBoolean` "16 MP (off = 4 MP draft)": True = mức Full, False = mức Draft; số MP thật đọc động từ node 22 (Full) / node 21 (Draft) trong file workflow đang dùng — với file chuẩn hiện tại Full = 16 MP, Draft = 4 MP
+  - Kích thước → chọn số MP 1–16: 1 MP = Draft (node 20 `PrimitiveBoolean` "16 MP (off = 1 MP draft)" = False + node 21 = 1), 2–16 MP = Full (node 20 = True + node 22 = số MP, tối đa 16); dưới dropdown có dòng mô tả đổi theo lựa chọn; mặc định 16 MP
 - App **không sửa file workflow** — chỉ override các chỗ trên khi submit. Converter loại node muted (mode 2: chuỗi upsampler 12–17) và bypassed (mode 4: Picture 2–10 khi không chọn) khỏi payload; slot Picture chỉ đưa trở lại khi người dùng đã chọn ảnh cho slot đó.
 
 ## Tính năng v0.1 (đã chốt — xem `TINH-NANG-v01.md`)

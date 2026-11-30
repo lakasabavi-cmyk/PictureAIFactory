@@ -10,6 +10,7 @@ import {
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { isDev } from './utils'
 import { styleFolder } from '../../src/lib/styles'
@@ -162,13 +163,57 @@ ipcMain.handle('comfy:status', async (): Promise<ComfyStatusInfo> => {
   // Local machine stats (this PC runs ComfyUI too): CPU % sampled between
   // calls, RAM used/total from the OS.
   const cpu = sampleCpuPercent()
+  const gpuTempC = await getGpuTempC()
   return {
     ...s,
     cpuPercent: cpu,
     ramTotal: os.totalmem(),
     ramUsed: os.totalmem() - os.freemem(),
+    gpuTempC,
   }
 })
+
+// --- Nhiệt độ GPU (nvidia-smi) — ComfyUI /system_stats không có nhiệt độ.
+// Chỉ chạy trên máy có NVIDIA: vắng/lỗi -> null, UI hiện "—", không crash,
+// không toast, không làm hỏng các thông số khác. Cache 5s (poll status mỗi
+// 2s) và nhớ trạng thái "không có nvidia-smi" 60s để không spawn tiến
+// trình lỗi liên tục.
+let gpuTempCache: { at: number; value: number | null } | null = null
+let gpuTempMissingUntil = 0
+
+function getGpuTempC(): Promise<number | null> {
+  const now = Date.now()
+  if (gpuTempCache && now - gpuTempCache.at < 5000) {
+    return Promise.resolve(gpuTempCache.value)
+  }
+  if (now < gpuTempMissingUntil) return Promise.resolve(null)
+  return new Promise((resolve) => {
+    execFile(
+      'nvidia-smi',
+      ['--query-gpu=temperature.gpu', '--format=csv,noheader,nounits'],
+      { timeout: 5000, windowsHide: true },
+      (err, stdout) => {
+        if (err) {
+          // ENOENT = không có nvidia-smi / không có card NVIDIA.
+          if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+            gpuTempMissingUntil = Date.now() + 60000
+          }
+          gpuTempCache = { at: Date.now(), value: null }
+          resolve(null)
+          return
+        }
+        const first = String(stdout)
+          .split('\n')
+          .map((s) => s.trim())
+          .find(Boolean)
+        const temp = first != null ? Number.parseInt(first, 10) : NaN
+        const value = Number.isFinite(temp) ? temp : null
+        gpuTempCache = { at: Date.now(), value }
+        resolve(value)
+      }
+    )
+  })
+}
 
 // --- CPU usage sampler (node:os has no instant %; diff two samples) ---
 let lastCpu: { idle: number; total: number; at: number } | null = null
@@ -407,13 +452,42 @@ ipcMain.handle(
           detected.aspect.input
         ] = req.aspect
       }
-      // Kích thước ảnh (tính năng 6): node 20 PrimitiveBoolean
-      // "16 MP (off = 4 MP draft)" — True = mức Full, False = mức Draft.
-      // Số MP thật (Full/Draft) đọc động từ node 22/21, không hard-code.
-      if (detected.size && req.size != null) {
-        apiPrompt[String(detected.size.nodeId)].inputs[
-          detected.size.input
-        ] = req.size === 'full'
+      // Kích thước ảnh (tính năng 6, sửa 30/11 tối): chọn số MP 1–16.
+      // MP <= Draft (node 21, chuẩn 1) -> node 20 = False + node 21 = MP;
+      // MP > Draft -> node 20 = True + node 22 = MP (Full, tối đa = Full
+      // MP đọc từ file, chuẩn 16). Chuỗi cũ 'draft'/'full' (job/settings
+      // cũ) quy ra số MP để tương thích. Kẹp vào [1, fullMp].
+      const draftMp = detected.size?.draftMp ?? 1
+      const fullMp = detected.size?.fullMp ?? 16
+      let sizeMp: number
+      const reqSize = req.size as unknown
+      if (typeof reqSize === 'number' && Number.isFinite(reqSize)) {
+        sizeMp = Math.round(reqSize)
+      } else if (reqSize === 'draft') {
+        sizeMp = draftMp
+      } else {
+        sizeMp = fullMp
+      }
+      sizeMp = Math.max(1, Math.min(fullMp, sizeMp))
+      if (detected.size) {
+        const sizeApi = apiPrompt[String(detected.size.nodeId)]
+        if (sizeApi) sizeApi.inputs[detected.size.input] = sizeMp > draftMp
+        if (
+          sizeMp <= draftMp &&
+          detected.size.draftNodeId != null &&
+          detected.size.draftInput
+        ) {
+          const d = apiPrompt[String(detected.size.draftNodeId)]
+          if (d) d.inputs[detected.size.draftInput] = sizeMp
+        }
+        if (
+          sizeMp > draftMp &&
+          detected.size.fullNodeId != null &&
+          detected.size.fullInput
+        ) {
+          const f = apiPrompt[String(detected.size.fullNodeId)]
+          if (f) f.inputs[detected.size.fullInput] = sizeMp
+        }
       }
       // Prefix lưu ảnh theo Style (tính năng 7): node SaveImage
       // filename_prefix = h3_image/<folder-của-style>. Giữ gốc h3_image/,
@@ -434,7 +508,7 @@ ipcMain.handle(
         prompt: req.prompt,
         seed,
         style: req.style || '',
-        size: req.size ?? 'full',
+        size: sizeMp,
         topic: req.topic || DEFAULT_TOPIC,
         aspect: req.aspect || settings.aspectRatio || '',
         picture1: slot1?.filename ?? '',

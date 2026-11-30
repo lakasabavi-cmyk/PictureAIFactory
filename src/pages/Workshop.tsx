@@ -21,6 +21,11 @@ import {
 } from '../lib/styles'
 import { DEFAULT_TOPIC, TOPICS, type Topic } from '../lib/topics'
 import { formatTime } from '../lib/format'
+import {
+  sizeDescription,
+  sizeOptionLabel,
+  sizeOptions,
+} from '../lib/sizes'
 import type {
   AgentId,
   AppSettings,
@@ -108,7 +113,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
   const [style, setStyle] = useState<string>(DEFAULT_STYLE)
   const [topic, setTopic] = useState<string>(DEFAULT_TOPIC)
   const [aspect, setAspect] = useState<string>('')
-  const [sizeChoice, setSizeChoice] = useState<'full' | 'draft'>('full') // tính năng 6
+  const [sizeMp, setSizeMp] = useState<number>(16) // tính năng 6 (sửa 30/11 tối): số MP 1–16, 1 = Draft, 2–16 = Full
   const [useAI, setUseAI] = useState(false)
   const [idea, setIdea] = useState('')
   const [prompt, setPrompt] = useState('')
@@ -252,7 +257,15 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
         setSettings(s)
         settingsRef.current = s
         setAspect(s.aspectRatio || '')
-        setSizeChoice(s.defaultSize ?? 'full')
+        // defaultSize cũ là chuỗi 'full'/'draft' — quy ra số MP.
+        const ds = s.defaultSize as unknown
+        setSizeMp(
+          typeof ds === 'number' && Number.isFinite(ds)
+            ? Math.round(ds)
+            : ds === 'draft'
+              ? 1
+              : 16
+        )
         setBatchQty(Math.max(1, Math.min(40, s.defaultQuantity || 1)))
       } catch {
         // dùng mặc định
@@ -325,7 +338,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
       quantity: req.quantity,
       style,
       topic,
-      size: sizeChoice,
+      size: sizeMp,
       // Ảnh tham chiếu (tính năng 9): ảnh thứ k trong danh sách -> slot
       // Picture k (1..10), lấp đầy từ 1 trở lên, không lỗ trống.
       pictures: refImages.map((img, i) => ({
@@ -392,7 +405,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
           quantity: 1,
           style,
           topic,
-          size: sizeChoice,
+          size: sizeMp,
           pictures: refImages.map((img, j) => ({
             slot: j + 1,
             filename: img.filename,
@@ -466,7 +479,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
         quantity: 1,
         style: job.style ?? DEFAULT_STYLE,
         topic: job.topic ?? topic,
-        size: job.size ?? sizeChoice,
+        size: job.size ?? sizeMp,
         pictures: regenPictures,
         regenerateOf: job.id,
       })
@@ -851,30 +864,33 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
           </label>
           <select
             id="sizeChoice"
-            value={sizeChoice}
-            onChange={(e) =>
-              setSizeChoice(e.target.value as 'full' | 'draft')
-            }
+            value={sizeMp}
+            onChange={(e) => setSizeMp(Number(e.target.value))}
             className={inputCls}
           >
-            <option value="full">
-              {detected?.sizeFullMp != null
-                ? `Full (${detected.sizeFullMp} MP)`
-                : 'Full'}
-            </option>
-            <option value="draft">
-              {detected?.sizeDraftMp != null
-                ? `Draft (${detected.sizeDraftMp} MP)`
-                : 'Draft'}
-            </option>
+            {sizeOptions(detected?.sizeDraftMp, detected?.sizeFullMp).map(
+              (mp) => (
+                <option key={mp} value={mp}>
+                  {sizeOptionLabel(
+                    mp,
+                    detected?.sizeDraftMp,
+                    detected?.sizeFullMp
+                  )}
+                </option>
+              )
+            )}
           </select>
           <p className="mt-1 text-xs text-neutral-500">
-            {detected?.sizeFullMp != null && detected?.sizeDraftMp != null
-              ? `Đọc từ workflow đang dùng: Full = ${detected.sizeFullMp} MP, Draft = ${detected.sizeDraftMp} MP.` +
-                (detected.sizeFullMp < detected.sizeDraftMp
-                  ? ' Lưu ý: với workflow này Full nhỏ hơn Draft.'
-                  : '')
-              : 'Số MP đọc từ file workflow đang dùng (chạy Kiểm tra node ở Cài đặt để xem).'}
+            {sizeDescription(
+              sizeMp,
+              detected?.sizeDraftMp,
+              detected?.sizeFullMp
+            )}
+            {detected?.sizeFullMp != null &&
+            detected?.sizeDraftMp != null &&
+            detected.sizeFullMp < detected.sizeDraftMp
+              ? ' Lưu ý: với workflow này Full nhỏ hơn Draft.'
+              : ''}
           </p>
         </div>
 

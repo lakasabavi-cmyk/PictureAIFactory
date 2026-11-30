@@ -17,6 +17,9 @@ export type ComfyDevice = {
   type: string
   vram_total?: number
   vram_free?: number
+  /** Số VRAM torch báo (ComfyUI /system_stats) — dùng để tính vram_used. */
+  torch_vram_total?: number
+  torch_vram_free?: number
   vram_used?: number
 }
 
@@ -95,9 +98,25 @@ export async function getStatus(comfyUrl: string): Promise<ComfyStatus> {
         queue_pending?: unknown[]
       }>,
     ])
+    // VRAM đã dùng = tổng − còn trống, ưu tiên số torch (ComfyUI báo
+    // torch_vram_total/free), fallback sang vram_total/free. ComfyUI
+    // không trả sẵn vram_used nên phải tự tính — không có số này header
+    // hiện "—" (đúng lỗi gặp trước khi sửa: stub cũng chỉ trả total/free).
+    const devices = (stats.devices ?? []).map((d) => {
+      const total = d.torch_vram_total ?? d.vram_total
+      const free = d.torch_vram_free ?? d.vram_free
+      return {
+        ...d,
+        vram_total: total ?? d.vram_total,
+        vram_used:
+          total != null && free != null
+            ? Math.max(0, total - free)
+            : d.vram_used,
+      }
+    })
     return {
       online: true,
-      devices: stats.devices ?? [],
+      devices,
       running: queue.queue_running?.length ?? 0,
       pending: queue.queue_pending?.length ?? 0,
     }
@@ -273,7 +292,8 @@ export type Conversion = {
   /** node id -> widget index -> input name, so overrides can target the
    *  same input the converter used. */
   widgetMap: Record<number, Record<number, string>>
-  /** Node đã loại khỏi payload vì muted (mode 2) hoặc bypassed (mode 4). */
+  /** Node đã loại khỏi payload vì muted (mode 2), bypassed (mode 4),
+   *  hoặc không có link nào trong graph (node ghi chú frontend-only). */
   excludedNodeIds: number[]
 }
 
@@ -307,12 +327,27 @@ export function graphToApi(
   // bị loại cũng bỏ theo, không để node còn sống trỏ tới node đã mất
   // (vd node 18 ComfySwitchNode bỏ input on_true từ node 17 muted;
   // node 30 H3 bỏ images.image_2..image_10 từ node 42–50 bypassed).
+  // Ngoài ra loại mọi node KHÔNG CÓ LINK nào trong graph (không link vào,
+  // không link ra): node không link thì không thể ảnh hưởng tới ảnh output
+  // (output chỉ chảy qua link), và node ghi chú MarkdownNote (id 60, 61)
+  // là frontend-only — backend ComfyUI không có type đó nên submit bị
+  // HTTP 400 missing_node_type (lỗi Hung gặp tối 30/11/2026).
   // widgetMap vẫn ghi cho MỌI node (kể cả node bị loại) để detectOverrides
   // tìm được slot Picture khi cần đưa trở lại.
   const include = opts?.includeNodeIds ?? new Set<number>()
   const excluded = new Set<number>()
+  // Node nào có link trong graph: link tuple là
+  // [id, node-nguồn, slot-nguồn, node-đích, slot-đích, type].
+  const linkedNodeIds = new Set<number>()
+  for (const link of graph.links ?? []) {
+    linkedNodeIds.add(link[1])
+    linkedNodeIds.add(link[3])
+  }
   for (const node of graph.nodes ?? []) {
-    if ((node.mode === 2 || node.mode === 4) && !include.has(node.id)) {
+    if (include.has(node.id)) continue
+    if (node.mode === 2 || node.mode === 4) {
+      excluded.add(node.id)
+    } else if (!linkedNodeIds.has(node.id)) {
       excluded.add(node.id)
     }
   }
@@ -387,12 +422,24 @@ export type DetectedOverrides = {
    *  dùng đã chọn ảnh cho slot đó. */
   pictures?: PictureSlotRef[]
   aspect?: { nodeId: number; input: string; options?: string[] }
-  /** Kích thước ảnh (tính năng 6): node 20 PrimitiveBoolean "16 MP".
-   *  fullMp / draftMp đọc động từ widgets_values của node 22
-   *  ("Full megapixels") và node 21 ("Draft megapixels") — KHÔNG hard-code
-   *  vì số MP khác nhau theo từng file workflow (file chuẩn hiện tại:
-   *  Full = 16, Draft = 4). */
-  size?: { nodeId: number; input: string; fullMp: number; draftMp: number }
+  /** Kích thước ảnh (tính năng 6, sửa 30/11 tối): node 20
+   *  PrimitiveBoolean "16 MP". fullMp / draftMp đọc động từ
+   *  widgets_values của node 22 ("Full megapixels") và node 21
+   *  ("Draft megapixels") — KHÔNG hard-code vì số MP khác nhau theo
+   *  từng file workflow (file chuẩn hiện tại: Full = 16, Draft = 1).
+   *  draftNodeId/draftInput + fullNodeId/fullInput là node PrimitiveFloat
+   *  21/22 để submit ghi đè đúng số MP đã chọn (node 20 chỉ là công tắc
+   *  chọn giữa 2 node này). */
+  size?: {
+    nodeId: number
+    input: string
+    fullMp: number
+    draftMp: number
+    draftNodeId?: number
+    draftInput?: string
+    fullNodeId?: number
+    fullInput?: string
+  }
   /** Lưu ảnh (tính năng 7): node SaveImage — widget đầu là filename_prefix. */
   saveImage?: { nodeId: number; input: string }
 }
@@ -493,11 +540,12 @@ export function detectOverrides(
     }
   }
 
-  // Kích thước ảnh (tính năng 6): node 20 PrimitiveBoolean
-  // "16 MP (off = 4 MP draft)" — widget đầu là boolean True/False.
-  // Số MP đọc ĐỘNG từ node 22 ("Full megapixels") và node 21
+  // Kích thước ảnh (tính năng 6, sửa 30/11 tối): node 20
+  // PrimitiveBoolean "16 MP (off = 1 MP draft)" — widget đầu là boolean
+  // True/False. Số MP đọc ĐỘNG từ node 22 ("Full megapixels") và node 21
   // ("Draft megapixels") — không hard-code vì số MP khác nhau theo từng
-  // file workflow (file chuẩn hiện tại: Full = 16, Draft = 4).
+  // file workflow (file chuẩn hiện tại: Full = 16, Draft = 1). Giữ luôn
+  // id + input của node 21/22 để submit ghi đè đúng số MP đã chọn.
   const sizeNode = nodes.find(
     (n) =>
       n.type === 'PrimitiveBoolean' &&
@@ -518,7 +566,16 @@ export function detectOverrides(
     const draftMp = Number(draftNode?.widgets_values?.[0])
     const fullMp = Number(fullNode?.widgets_values?.[0])
     if (input && Number.isFinite(draftMp) && Number.isFinite(fullMp)) {
-      out.size = { nodeId: sizeNode.id, input, fullMp, draftMp }
+      out.size = {
+        nodeId: sizeNode.id,
+        input,
+        fullMp,
+        draftMp,
+        draftNodeId: draftNode?.id,
+        draftInput: draftNode ? widgetInput(draftNode.id, 0) : undefined,
+        fullNodeId: fullNode?.id,
+        fullInput: fullNode ? widgetInput(fullNode.id, 0) : undefined,
+      }
     }
   }
 

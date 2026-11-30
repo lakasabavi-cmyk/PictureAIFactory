@@ -14,9 +14,10 @@ export type AppSettings = {
   agent: AgentId
   /** Giải phóng VRAM sau mỗi ảnh (tính năng 1). Mặc định chỉ free trước/sau batch. */
   freeAfterEachImage: boolean
-  /** Kích thước mặc định (tính năng 6): 'full' = mức Full của workflow,
-   *  'draft' = mức Draft. Số MP thật đọc động từ file workflow. */
-  defaultSize: 'full' | 'draft'
+  /** Kích thước mặc định (tính năng 6, sửa 30/11 tối): số MP 1–16.
+   *  1 = Draft (node 21), 2–16 = Full (node 22, tối đa đọc từ file
+   *  workflow). Số MP thật đọc động từ file workflow. */
+  defaultSize: number
   /** Danh sách style (tính năng 7): tên + thư mục lưu ảnh + hậu tố prompt.
    *  Sửa/thêm trong Cài đặt; seed mặc định = 9 style trong lib/styles. */
   styles: StylePreset[]
@@ -43,6 +44,9 @@ export type ComfyStatusInfo = {
   cpuPercent?: number
   ramTotal?: number
   ramUsed?: number
+  /** Nhiệt độ GPU °C (nvidia-smi, main process); null = không có NVIDIA
+   *  (UI hiện "—"). */
+  gpuTempC?: number | null
 }
 
 export type OutputFileInfo = {
@@ -78,8 +82,8 @@ export type JobRecord = {
   seed: number
   /** Tên style (preset prompt) của job — '' là mặc định. */
   style?: string
-  /** Kích thước lúc chạy job (tính năng 6): 'full' / 'draft'. */
-  size?: 'full' | 'draft'
+  /** Kích thước lúc chạy job (tính năng 6, sửa 30/11 tối): số MP 1–16. */
+  size?: number
   /** Chủ đề lúc chạy job (tính năng 8) — chỉ để ghi chú + đưa cho agent. */
   topic?: string
   aspect: string
@@ -107,9 +111,10 @@ export type SubmitRequest = {
   aspect: string // '' = keep workflow default
   quantity: number
   style: string
-  /** Kích thước ảnh (tính năng 6): 'full' = mức Full của workflow
-   *  (node 20 = True), 'draft' = mức Draft (node 20 = False). */
-  size?: 'full' | 'draft'
+  /** Kích thước ảnh (tính năng 6, sửa 30/11 tối): số MP 1–16.
+   *  1 = Draft (node 20 = False, node 21 = 1), 2–16 = Full
+   *  (node 20 = True, node 22 = số MP). */
+  size?: number
   /** Chủ đề ảnh (tính năng 8): loại ảnh — ghi vào job + đưa cho agent,
    *  không đổi thư mục lưu, không gắn hậu tố prompt. */
   topic?: string

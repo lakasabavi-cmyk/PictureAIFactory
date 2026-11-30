@@ -152,6 +152,12 @@ export default function App() {
                 : '—'}
             </span>
           </span>
+          <span title="Nhiệt độ GPU (nvidia-smi)">
+            GPU{' '}
+            <span className="font-semibold text-slate-100">
+              {status?.gpuTempC != null ? `${status.gpuTempC}°C` : '—'}
+            </span>
+          </span>
           <button
             onClick={freeVram}
             title="Giải phóng VRAM/RAM trên ComfyUI (POST /free)"

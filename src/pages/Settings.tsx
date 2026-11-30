@@ -5,6 +5,11 @@ import {
   type StylePreset,
 } from '../lib/styles'
 import type { Topic } from '../lib/topics'
+import {
+  sizeDescription,
+  sizeOptionLabel,
+  sizeOptions,
+} from '../lib/sizes'
 import type { AgentId, AppSettings, DetectedNodesInfo } from '../types/ipc'
 
 type Props = {
@@ -51,6 +56,17 @@ export default function Settings({ agent }: Props) {
 
   const set = <K extends keyof AppSettings>(key: K, value: AppSettings[K]) =>
     setSettings((prev) => (prev ? { ...prev, [key]: value } : prev))
+
+  // Kích thước mặc định (tính năng 6, sửa 30/11 tối): số MP 1–16.
+  // defaultSize cũ là chuỗi 'full'/'draft' — quy ra số MP để hiển thị.
+  const defaultSizeMp = (() => {
+    const ds = settings.defaultSize as unknown
+    return typeof ds === 'number' && Number.isFinite(ds)
+      ? Math.round(ds)
+      : ds === 'draft'
+        ? 1
+        : 16
+  })()
 
   const save = async (override?: AppSettings) => {
     const toSave = override ?? settings
@@ -303,23 +319,29 @@ export default function Settings({ agent }: Props) {
           </label>
           <select
             id="defaultSize"
-            value={settings.defaultSize ?? 'full'}
-            onChange={(e) =>
-              set('defaultSize', e.target.value as 'full' | 'draft')
-            }
+            value={defaultSizeMp}
+            onChange={(e) => set('defaultSize', Number(e.target.value))}
             className={inputCls}
           >
-            <option value="full">
-              {detected?.sizeFullMp != null
-                ? `Full (${detected.sizeFullMp} MP)`
-                : 'Full'}
-            </option>
-            <option value="draft">
-              {detected?.sizeDraftMp != null
-                ? `Draft (${detected.sizeDraftMp} MP)`
-                : 'Draft'}
-            </option>
+            {sizeOptions(detected?.sizeDraftMp, detected?.sizeFullMp).map(
+              (mp) => (
+                <option key={mp} value={mp}>
+                  {sizeOptionLabel(
+                    mp,
+                    detected?.sizeDraftMp,
+                    detected?.sizeFullMp
+                  )}
+                </option>
+              )
+            )}
           </select>
+          <p className="mt-1 text-xs text-neutral-500">
+            {sizeDescription(
+              defaultSizeMp,
+              detected?.sizeDraftMp,
+              detected?.sizeFullMp
+            )}
+          </p>
         </div>
       </div>
 

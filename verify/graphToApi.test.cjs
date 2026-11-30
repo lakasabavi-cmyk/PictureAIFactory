@@ -25,7 +25,8 @@ assert(!('on_true' in c1.api['18'].inputs), 'node 18 bỏ link on_true từ node
 assert(c1.api['18'].inputs.on_false, 'node 18 giữ on_false từ node 10 PROMPT')
 assert(c1.api['30'].inputs['images.image_1'] && JSON.stringify(c1.api['30'].inputs['images.image_1']) === '[41,0]', 'node 30 giữ image_1 từ node 41')
 assert(!('images.image_2' in c1.api['30'].inputs) && !('images.image_10' in c1.api['30'].inputs), 'node 30 bỏ image_2..image_10 từ node bypassed')
-assert(JSON.stringify(c1.excludedNodeIds) === JSON.stringify([12,13,14,15,16,17,42,43,44,45,46,47,48,49,50]), 'excludedNodeIds đủ 15 node: ' + c1.excludedNodeIds.join(','))
+assert(!keys1.includes('60') && !keys1.includes('61'), 'MarkdownNote 60-61 (không link) loại khỏi payload')
+assert(JSON.stringify(c1.excludedNodeIds) === JSON.stringify([12,13,14,15,16,17,42,43,44,45,46,47,48,49,50,60,61]), 'excludedNodeIds đủ 17 node: ' + c1.excludedNodeIds.join(','))
 const d1 = detectOverrides(graph, c1, OI)
 assert(d1.pictures && d1.pictures.length === 10 && d1.pictures[0].nodeId === 41 && d1.pictures[9].nodeId === 50, 'detect đủ 10 slot Picture (node 41..50)')
 assert(d1.pictures[2].slot === 3 && d1.pictures[2].input === 'image', 'slot 3 -> node 43, input image')
@@ -42,6 +43,6 @@ assert(c2.api['42'].inputs.image === 'upload_anh_moi.png', 'override tên file s
 
 // 3. Chọn đủ 10 ảnh
 const c3 = graphToApi(graph, OI, { includeNodeIds: new Set([42,43,44,45,46,47,48,49,50]) })
-assert(c3.excludedNodeIds.length === 6, 'chọn 10 ảnh: chỉ còn 6 node muted bị loại, không bypass slot nào')
+assert(c3.excludedNodeIds.length === 8, 'chọn 10 ảnh: chỉ còn 8 node bị loại (6 muted + 2 note không link), không bypass slot nào')
 assert(c3.api['50'] && c3.api['30'].inputs['images.image_10'], 'slot 10 chạy, node 30 có image_10')
 console.log('DONE')
