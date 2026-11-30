@@ -309,3 +309,17 @@ Mỗi style lưu thêm 1 trường **mô tả** (bằng tiếng Việt, ngắn g
 - Log thêm `status` (`h.status?.status_str ?? 'none'`), `messages`, và `outputNodes` (các key trong `h.outputs`). Lần submit tới log sẽ hiện rõ entry là `success` / `error` / `none` và có node output nào — đủ để kết luận là (a), (b), hay lỗi thật.
 - Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS.
 - Cần Hung làm: tắt hẳn app đang chạy (Ctrl+C ở cửa sổ `npm run dev`, đóng cửa sổ app) rồi chạy lại `npm run dev` từ đầu để process main load code mới, submit 1 lần, gửi log.
+
+## v0.1.8 (30/11/2026 tối) — Log payload thật đã gửi + ĐÃ RÕ: prompt "success" nhưng chỉ chạy node PreviewAny
+
+### Bằng chứng quyết định (log 22:14:51 + ảnh Job History Hung gửi 22:18)
+- Log v0.1.7: `Job xong (không có ảnh) {"promptId":"d170503f...","status":"success","messages":[["execution_start",...],["execution_cached",{"nodes":["11"],...}],["execution_success",...]],"outputNodes":["19"]}`.
+- Đọc ra: status là **"success"** (không lỗi — nhánh lỗi v0.1.5 đúng là không bắt); `execution_cached` chỉ có node **11** (PrimitiveBoolean "Enhance prompt"); `execution_start` → `execution_success` chỉ **33ms**; `outputNodes` chỉ có **["19"]** (PreviewAny — node xem trước chuỗi prompt từ switch 18, không phải ảnh).
+- Ảnh Job History ComfyUI Hung gửi: Job #7 0.09s, #8 0.03s, #9 0.03s, #10 0.04s, #11 0.03s — tất cả "completed" (tick xanh) trong ~0.03–0.09s. Tạo ảnh H3 thật phải mất phút (load model 21GB + text encoder 15.7GB + sample + VAE decode), không thể 0.03s.
+- Kết luận: prompt "thành công" nhưng chuỗi tạo ảnh (node 30 conditioning → 39 sampler → 33 VAE decode → 34 SaveImage) **không hề chạy**. Chỉ có subgraph nhẹ (prompt 10 → switch 18 → PreviewAny 19, + boolean 11 từ cache) chạy. Vì vậy không lỗi, không ảnh, xong trong 33ms.
+- Chưa rõ nguyên nhân: payload (theo converter + stub) có đủ 22 node gồm cả 34, nhưng thực tế chạy chỉ có node 19 ra output. Khả năng: (a) payload thật gửi lên thiếu chuỗi nặng (do file workflow trong Settings khác file đã kiểm chứng, hoặc node 34 bị loại vì mode/link), hoặc (b) ComfyUI không chạy chuỗi nặng vì lý do khác. Cần log payload thật mới phân biệt được.
+
+### Sửa (1 chỗ, `electron/main/main.ts` — sau `submitPrompt`, trong handler submit)
+- Log thêm dòng `Submit payload`: đường dẫn file workflow đang dùng (`workflowFile(settings)`), danh sách node trong payload (`id:class_type`, đã sắp xếp), danh sách node bị loại (`conversion.excludedNodeIds`), và inputs của node SaveImage (hoặc `'absent'` nếu không có trong payload).
+- Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS.
+- Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần, submit 1 lần, gửi dòng log `Submit payload` — sẽ thấy ngay node 34 có trong payload không và file workflow nào đang được dùng.

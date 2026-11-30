@@ -578,6 +578,24 @@ ipcMain.handle(
         style: req.style || '',
         seed,
       })
+      // Chẩn đoán payload thật đã gửi (vụ job 0.09s: prompt "success"
+      // nhưng chỉ node 19 PreviewAny ra output, không có SaveImage 34,
+      // chạy 33ms — cần biết payload có chứa chuỗi tạo ảnh 30/39/33/34
+      // không, và file workflow nào đang được dùng).
+      log('info', 'Submit payload', {
+        promptId,
+        workflow: workflowFile(settings),
+        nodes: Object.entries(apiPrompt)
+          .map(([id, n]) => `${id}:${(n as { class_type?: string }).class_type ?? '?'}`)
+          .sort()
+          .join(','),
+        excluded: conversion.excludedNodeIds.join(','),
+        saveImage: apiPrompt[String(detected.saveImage?.nodeId ?? '')]
+          ? JSON.stringify(
+              apiPrompt[String(detected.saveImage?.nodeId ?? '')].inputs
+            )
+          : 'absent',
+      })
       const slot1 = selectedPictures.find((p) => p.slot === 1)
       jobs.push({
         id: randomUUID(),
