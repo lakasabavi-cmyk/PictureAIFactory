@@ -647,19 +647,24 @@ export async function submitPrompt(
   comfyUrl: string,
   apiPrompt: ApiPrompt,
   clientId: string
-): Promise<string> {
-  let res: { prompt_id: string }
+): Promise<{ promptId: string; nodeErrors: Record<string, unknown> }> {
+  let res: { prompt_id: string; node_errors?: Record<string, unknown> }
   try {
     res = (await fetchJson(`${base(comfyUrl)}/prompt`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt: apiPrompt, client_id: clientId }),
-    })) as { prompt_id: string }
+    })) as { prompt_id: string; node_errors?: Record<string, unknown> }
   } catch (e) {
     throw toShortPromptError(e)
   }
   if (!res.prompt_id) throw new Error('ComfyUI không trả prompt_id')
-  return res.prompt_id
+  // Server trả node_errors NGAY CẢ KHI 200 (server.py: response có
+  // {"prompt_id", "number", "node_errors"}): output nào lỗi validation
+  // thì bị loại khỏi outputs_to_execute nhưng prompt vẫn chạy với các
+  // output còn lại (vụ job 0.03s: SaveImage 34 lỗi validation → chỉ
+  // PreviewAny 19 chạy, success 30ms, không ảnh). Trả về để caller ghi log.
+  return { promptId: res.prompt_id, nodeErrors: res.node_errors ?? {} }
 }
 
 // Hình dạng node_errors trong response 400 của ComfyUI (server.py trả

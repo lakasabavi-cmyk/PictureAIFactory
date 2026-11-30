@@ -323,3 +323,21 @@ Mỗi style lưu thêm 1 trường **mô tả** (bằng tiếng Việt, ngắn g
 - Log thêm dòng `Submit payload`: đường dẫn file workflow đang dùng (`workflowFile(settings)`), danh sách node trong payload (`id:class_type`, đã sắp xếp), danh sách node bị loại (`conversion.excludedNodeIds`), và inputs của node SaveImage (hoặc `'absent'` nếu không có trong payload).
 - Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS.
 - Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần, submit 1 lần, gửi dòng log `Submit payload` — sẽ thấy ngay node 34 có trong payload không và file workflow nào đang được dùng.
+
+## v0.1.9 (30/11/2026 tối) — NGUYÊN NHÂN THẬT job 0.03s: output SaveImage lỗi validation nên bị loại khỏi hàng đợi, chỉ PreviewAny chạy
+
+### Bằng chứng (log 22:24:14 "Submit payload" Hung gửi)
+- Payload ĐÚNG và ĐỦ: workflow `C:\PictureAIFactory\workflows\minimax_h3_image_8gb_vram_original.json`; 22 node gồm đủ chuỗi nặng (1 UNETLoader, 2 CLIPLoader, 3 VAELoader, 30 MiniMaxH3ImageConditioning, 31 ConditioningZeroOut, 33 VAEDecodeTiled, **34 SaveImage**, 35 RandomNoise, 36 CFGGuider, 37 BasicScheduler, 38 SamplerLCM, 39 SamplerCustomAdvanced, 41 LoadImage); loại đúng 12–17 (upsampler muted), 42–50 (Picture 2–10 bypassed), 60–61 (note); SaveImage inputs `{"images":["33",0],"filename_prefix":"h3_image/realistic"}` — link id chuỗi đúng (v0.1.4).
+- Nhưng job vẫn "success" 28ms, `execution_cached` chỉ [10,11,18,19], `outputNodes` chỉ ["19"]. Payload đúng mà chuỗi nặng không chạy → lỗi KHÔNG nằm ở payload, mà ở cách ComfyUI xử lý prompt.
+
+### Cơ chế (đọc từ source ComfyUI master — `execution.py` `validate_prompt` + `server.py` `/prompt`)
+- `validate_prompt` kiểm tra TỪNG output node riêng (node có `OUTPUT_NODE=True`): output nào lỗi validation thì bị loại khỏi `good_outputs` (log server "Output will be ignored"), output nào đạt thì giữ lại.
+- Nếu còn ≥1 output đạt → `/prompt` trả **200** (không phải 400) với `{"prompt_id", "number", "node_errors"}`; prompt được đưa vào hàng đợi với `outputs_to_execute` = CHỈ các output đạt. Các output lỗi KHÔNG chạy, không ảnh, không báo lỗi 400.
+- Ở đây: output 19 (PreviewAny, chỉ cần prompt 10→18) đạt → chạy 28ms, success, ra preview text. Output 34 (SaveImage, cần cả chuỗi 41→30→39→33→34) lỗi validation → bị loại, chuỗi nặng không chạy. Khớp 100% mọi quan sát: 200, success, 0.03s, chỉ node 19, không ảnh, không lỗi.
+- Nghi nhất cho lỗi validation của chuỗi 34: **LoadImage (node 41) kiểm tra file tồn tại trong `VALIDATE_INPUTS`** (theo báo cáo điều tra: `nodes.py:1817-1821`) — file ảnh Picture 1 không có trên server thì cả chuỗi 41→30→39→33→34 lỗi validation. Các khả năng: submit không kèm ảnh (node 41 giữ mặc định workflow IMG_0680.jpg — file của tác giả, không có trên máy anh; file manual của anh là 000_19.png), hoặc ảnh upload lên nhưng tên/subfolder không khớp nên LoadImage không tìm thấy.
+
+### Sửa (v0.1.9)
+1. `electron/main/comfy.ts` — `submitPrompt` giờ trả `{promptId, nodeErrors}` (đọc `node_errors` trong response 200, trước đây chỉ đọc `prompt_id` nên chẩn đoán thật bị vứt).
+2. `electron/main/main.ts` — sau submit, nếu `nodeErrors` khác rỗng thì log `[error] Submit có node_errors — một số output bị loại` kèm toàn bộ node_errors; log `Submit payload` thêm `picture1` (inputs thật của node LoadImage 41) và `nodeErrors`.
+- Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS.
+- Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần, submit 1 lần, gửi dòng log `Submit payload` + dòng `[error] Submit có node_errors` (nếu có) — sẽ thấy đúng node nào lỗi validation và vì sao (tên file LoadImage đang dùng).

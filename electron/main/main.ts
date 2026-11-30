@@ -570,7 +570,11 @@ ipcMain.handle(
         ] = `h3_image/${styleFolder(req.style || '', settings.styles)}`
       }
 
-      const promptId = await submitPrompt(comfyUrl, apiPrompt, clientId)
+      const { promptId, nodeErrors } = await submitPrompt(
+        comfyUrl,
+        apiPrompt,
+        clientId
+      )
       log('info', 'Submit OK', {
         promptId,
         aspect: req.aspect || '',
@@ -578,6 +582,15 @@ ipcMain.handle(
         style: req.style || '',
         seed,
       })
+      // node_errors trên response 200: output nào lỗi validation thì bị
+      // loại khỏi hàng đợi (không chạy, không ảnh) nhưng prompt vẫn 200.
+      // Ghi rõ để biết SaveImage 34 (hay node nào trong chuỗi) lỗi gì.
+      if (Object.keys(nodeErrors).length > 0) {
+        log('error', 'Submit có node_errors — một số output bị loại', {
+          promptId,
+          nodeErrors,
+        })
+      }
       // Chẩn đoán payload thật đã gửi (vụ job 0.09s: prompt "success"
       // nhưng chỉ node 19 PreviewAny ra output, không có SaveImage 34,
       // chạy 33ms — cần biết payload có chứa chuỗi tạo ảnh 30/39/33/34
@@ -595,6 +608,15 @@ ipcMain.handle(
               apiPrompt[String(detected.saveImage?.nodeId ?? '')].inputs
             )
           : 'absent',
+        // Ảnh Picture 1 thật sự đưa vào LoadImage (node 41): tên file này
+        // là thứ LoadImage VALIDATE_INPUTS kiểm tra tồn tại — sai/thiếu
+        // file thì cả chuỗi 41→30→39→33→34 lỗi validation, chỉ còn 19 chạy.
+        picture1: (() => {
+          const pic1 = detected.pictures?.find((p) => p.slot === 1)
+          const n = pic1 ? apiPrompt[String(pic1.nodeId)] : undefined
+          return n ? JSON.stringify(n.inputs) : 'absent'
+        })(),
+        nodeErrors,
       })
       const slot1 = selectedPictures.find((p) => p.slot === 1)
       jobs.push({
