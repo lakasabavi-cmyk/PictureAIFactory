@@ -613,4 +613,14 @@ Mỗi style lưu thêm 1 trường **mô tả** (bằng tiếng Việt, ngắn g
 ### Sửa
 - `src/pages/Settings.tsx`: mục About thêm dòng ghi công "LAFDev @ Lakasa 2026" ở cuối thẻ About (chữ nhỏ, màu muted).
 - Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS.
-- Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — mở Cài đặt → About, cuối thẻ About có dòng "LAFDev @ Lakasa 2026".
+- Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — mở Cài đặt → About, cuối thẻ About có dòng "LAFDev @ Lakasa 2026" (căn phải).
+
+## v0.1.32 (01/12/2026) — About: dòng "LAFDev @ Lakasa 2026" căn phải
+
+### Hung sửa (01:54)
+- LAFDev @ Lakasa 2026. Căn phải đẹp hơn.
+
+### Sửa
+- `src/pages/Settings.tsx`: dòng ghi công "LAFDev @ Lakasa 2026" trong mục About thêm `text-right` (căn phải).
+- Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS.
+- Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — mở Cài đặt → About, dòng "LAFDev @ Lakasa 2026" giờ căn phải.
