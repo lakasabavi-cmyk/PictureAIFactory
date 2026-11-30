@@ -68,6 +68,10 @@ export type ObjectInfo = Record<
       required?: Record<string, unknown>
       optional?: Record<string, unknown>
       hidden?: Record<string, unknown>
+      // Thứ tự input chuẩn do server trả (một số bản ComfyUI có field
+      // này); dùng nó thay vì thứ tự key của required/optional vì
+      // Object.entries có thể không khớp thứ tự widgets_values.
+      input_order?: string[]
     }
   }
 >
@@ -314,12 +318,23 @@ export type Conversion = {
   excludedNodeIds: number[]
 }
 
-const PRIMITIVE_WIDGET_TYPES = new Set(['INT', 'FLOAT', 'STRING', 'BOOLEAN'])
+const PRIMITIVE_WIDGET_TYPES = new Set([
+  'INT',
+  'FLOAT',
+  'STRING',
+  'BOOLEAN',
+  // "COMBO" là kiểu chuỗi mà /object_info thật trả cho dropdown ở một số
+  // bản ComfyUI (thay vì mảng các lựa chọn) — phải coi là widget, nếu
+  // không combo bị bỏ qua và mọi widget sau lệch 1 ô (lỗi node 24/37
+  // tối 30/11/2026: aspect_ratio mất, scheduler mất, steps="simple").
+  'COMBO',
+])
 
 function isWidgetSpec(spec: unknown): boolean {
-  // Spec /object_info: [type, options] — type là string ('INT', 'IMAGE'…)
-  // hoặc mảng lựa chọn (combo dropdown). Chỉ INT/FLOAT/STRING/BOOLEAN và
-  // combo mới có widget; MODEL/CLIP/VAE/LATENT/IMAGE… chỉ nối bằng link.
+  // Spec /object_info: [type, options] — type là string ('INT', 'IMAGE',
+  // 'COMBO'…) hoặc mảng lựa chọn (combo dropdown). Chỉ INT/FLOAT/STRING/
+  // BOOLEAN/COMBO và combo mới có widget; MODEL/CLIP/VAE/LATENT/IMAGE…
+  // chỉ nối bằng link.
   // (Bản cũ trả true cho MỌI spec dạng mảng — kể cả ['IMAGE', {}] — nên
   // input nối link mà không phải widget vẫn "ăn" 1 slot widgets_values;
   // lỗi này lộ ra ở v0.1.2 khi vòng lặp map widget bắt đầu tiêu thụ slot
@@ -409,8 +424,31 @@ export function graphToApi(
     // lại payload — chỉ phần `api` mới bỏ node bị loại.
     const spec = objectInfo[node.type]?.input
     const ordered: [string, unknown][] = []
-    if (spec?.required) ordered.push(...Object.entries(spec.required))
-    if (spec?.optional) ordered.push(...Object.entries(spec.optional))
+    // Thứ tự duyệt: input_order của server nếu có (chuẩn nhất), nếu
+    // không thì required rồi optional. Thứ tự này phải khớp thứ tự
+    // widgets_values, nếu không combo/seed bị lệch (lỗi node 24/37).
+    const specInputOrder = (spec as { input_order?: unknown } | undefined)
+      ?.input_order
+    if (Array.isArray(specInputOrder)) {
+      const all: Record<string, unknown> = {
+        ...(spec?.required ?? {}),
+        ...(spec?.optional ?? {}),
+      }
+      for (const name of specInputOrder) {
+        if (typeof name === 'string' && name in all) {
+          ordered.push([name, all[name]])
+        }
+      }
+      // Input nào không có trong input_order thì thêm vào cuối.
+      for (const [name, typeSpec] of Object.entries(all)) {
+        if (!ordered.some(([n]) => n === name)) {
+          ordered.push([name, typeSpec])
+        }
+      }
+    } else {
+      if (spec?.required) ordered.push(...Object.entries(spec.required))
+      if (spec?.optional) ordered.push(...Object.entries(spec.optional))
+    }
     const widgets = node.widgets_values ?? []
     let wi = 0
     for (const [name, typeSpec] of ordered) {
@@ -437,6 +475,22 @@ export function graphToApi(
       if (wi >= widgets.length) break
       if (!linkedNames.has(name)) map[wi] = name
       wi++
+      // Seed (RandomNoise 35): UI lưu thêm 1 giá trị control_after_generate
+      // ('fixed'/'increment'/'decrement'/'randomize') ngay sau seed trong
+      // widgets_values, nhưng spec thật chỉ có noise_seed (control_after_
+      // generate là option của seed, không phải input riêng). Nếu spec
+      // không liệt kê control_after_generate mà widgets_values còn 1 giá
+      // trị chuỗi ngay sau seed thì bỏ qua thêm 1 ô, nếu không mọi widget
+      // sau seed bị lệch. (Stub có liệt kê control_after_generate nên
+      // trường hợp này không lệch — chỉ lệch với spec thật.)
+      if (
+        (name === 'seed' || name === 'noise_seed') &&
+        !ordered.some(([n]) => n === 'control_after_generate') &&
+        wi < widgets.length &&
+        typeof widgets[wi] === 'string'
+      ) {
+        wi++
+      }
     }
 
     if (excluded.has(node.id)) continue

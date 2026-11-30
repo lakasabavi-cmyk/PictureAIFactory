@@ -353,3 +353,16 @@ Mỗi style lưu thêm 1 trường **mô tả** (bằng tiếng Việt, ngắn g
 2. `src/pages/Workshop.tsx` — sau khi submit đơn / submit batch thành công thì xóa ô Seed (`setSeedText('')`): ô seed giữ số cũ thì lần sau gửi lại cùng seed → cache. Seed dùng trong job vẫn xem được ở danh sách job và trong log; muốn ghim 1 seed thì nhập lại cho lần chạy đó.
 - Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS.
 - Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần, submit 1 lần (kèm ảnh tham chiếu như mọi khi), gửi log — kỳ vọng job chạy vài phút và có ảnh; nếu vẫn 0.03s thì dòng `[error] Submit có node_errors` (v0.1.9) sẽ cho biết node nào lỗi validation.
+
+## v0.1.11 (30/11/2026 tối) — SỬA GỐC: combo (dropdown) bị bỏ qua khi ánh xạ widgets_values + SaveImage bị loại thì coi là lỗi
+
+### Chẩn đoán của Hung (22:37) — ĐÚNG, đã xác nhận bằng log + code
+- Log 22:35:36 `node_errors`: node 24 thiếu `aspect_ratio`; node 37 thiếu `scheduler`, `steps="simple"`, `denoise=6`. Tức là combo bị bỏ qua, mọi giá trị sau lệch 1 ô. Vì node 24 + 37 lỗi validation nên output 34 (SaveImage) bị loại khỏi hàng đợi, chỉ còn 19 (PreviewAny) chạy → success 0.03s, không ảnh.
+- Nguyên nhân trong code: `/object_info` thật trả combo với kiểu chuỗi `'COMBO'` (vd `["COMBO", {options: [...]}]`) thay vì mảng lựa chọn như stub; `isWidgetSpec` cũ không có `'COMBO'` trong tập kiểu widget nên combo bị bỏ qua (không tiêu thụ slot), các widget sau lệch trái. Ngoài ra spec thật của RandomNoise (35) chỉ có `noise_seed` (control_after_generate là option của seed, không phải input riêng) nhưng `widgets_values` có thêm `'randomize'` ngay sau seed — phải bỏ qua thêm 1 ô.
+
+### Sửa
+1. `electron/main/comfy.ts` — `isWidgetSpec`: thêm `'COMBO'` vào tập kiểu widget (khớp snippet Hung gửi). `ObjectInfo` thêm `input_order?: string[]`; `graphToApi` duyệt input theo `input_order` của server nếu có (chuẩn nhất), nếu không thì required rồi optional. Sau input seed (`seed`/`noise_seed`): nếu spec không liệt kê `control_after_generate` mà `widgets_values` còn 1 giá trị chuỗi ngay sau seed thì bỏ qua thêm 1 ô.
+2. `electron/main/main.ts` — sau submit, nếu `node_errors` có `dependent_outputs` chứa node SaveImage thì throw lỗi luôn (job không bao giờ có ảnh), thay vì để nó chạy 0.03s rồi báo "Job xong (không có ảnh)" như thành công. Thông báo lỗi kèm toàn bộ node_errors (cắt 1000 ký tự).
+3. `verify/graphToApi.test.cjs` — thêm mục 4 dùng định dạng `/object_info` thật: combo kiểu chuỗi `'COMBO'`, RandomNoise spec chỉ có `noise_seed` (widgets_values `[seed, 'randomize']`). Kiểm tra node 37 (scheduler='simple', steps=6, denoise=1), node 24 (aspect_ratio='9:16…', multiple=32, megapixels link), node 35 (noise_seed đúng, không đưa control_after_generate vào payload).
+- Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS (cả mục 4 mới: 9/9, tổng 35+).
+- Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần, submit 1 lần kèm ảnh tham chiếu, gửi log — kỳ vọng job chạy vài phút và có ảnh. Nếu submit lỗi validation thì app báo lỗi ngay (không còn "Job xong" giả).

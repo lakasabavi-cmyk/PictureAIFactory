@@ -76,4 +76,30 @@ assert(c2.api['42'].inputs.image === 'upload_anh_moi.png', 'override tên file s
 const c3 = graphToApi(graph, OI, { includeNodeIds: new Set([42,43,44,45,46,47,48,49,50]) })
 assert(c3.excludedNodeIds.length === 8, 'chọn 10 ảnh: chỉ còn 8 node bị loại (6 muted + 2 note không link), không bypass slot nào')
 assert(c3.api['50'] && c3.api['30'].inputs['images.image_10'], 'slot 10 chạy, node 30 có image_10')
+// 4. Định dạng /object_info THẬT (lỗi node 24/37 tối 30/11/2026):
+// - Combo trả kiểu chuỗi 'COMBO' thay vì mảng lựa chọn (BasicScheduler
+//   scheduler, ResolutionSelector aspect_ratio).
+// - ResolutionSelector giữ đúng thứ tự widgets_values: aspect_ratio,
+//   megapixels, multiple (combo trả kiểu chuỗi 'COMBO').
+// - RandomNoise spec thật CHỈ có noise_seed (control_after_generate là
+//   option của seed, không phải input riêng) nhưng widgets_values có
+//   thêm 'randomize' ngay sau seed: [736588900306622, 'randomize'].
+// Converter phải cho đúng: scheduler='simple', steps=6, denoise=1;
+// aspect_ratio='9:16…', multiple=32; noise_seed đúng, không lệch.
+const OI_REAL = {
+  ...OI,
+  BasicScheduler: { input: { required: { model: ['MODEL', {}], scheduler: ['COMBO', { options: ['normal', 'karras', 'exponential', 'sgm_uniform', 'simple', 'ddim_uniform'] }], steps: ['INT', {}], denoise: ['FLOAT', {}] } } },
+  ResolutionSelector: { input: { required: { aspect_ratio: ['COMBO', { options: ['9:16 (Portrait Widescreen)', '3:4 (Portrait Standard)', '1:1 (Square)'] }], megapixels: ['FLOAT', {}], multiple: ['INT', {}] } } },
+  RandomNoise: { input: { required: { noise_seed: ['INT', {}] } } },
+}
+const c4 = graphToApi(graph, OI_REAL)
+assert(c4.api['37'].inputs.scheduler === 'simple', 'node 37 (COMBO) scheduler=simple, không bị bỏ qua')
+assert(c4.api['37'].inputs.steps === 6, 'node 37 steps=6, không nhận "simple"')
+assert(c4.api['37'].inputs.denoise === 1, 'node 37 denoise=1, không nhận 6')
+assert(c4.api['24'].inputs.aspect_ratio === '9:16 (Portrait Widescreen)', 'node 24 (COMBO) aspect_ratio=9:16, không bị mất')
+assert(c4.api['24'].inputs.multiple === 32, 'node 24 multiple=32 với spec COMBO thật')
+assert(JSON.stringify(c4.api['24'].inputs.megapixels) === '["23",0]', 'node 24 megapixels vẫn link ["23",0]')
+assert(c4.api['35'].inputs.noise_seed === 736588900306622, 'node 35 noise_seed đúng, control_after_generate không làm lệch')
+assert(!('control_after_generate' in (c4.api['35'].inputs || {})), 'node 35 không đưa control_after_generate vào payload')
+
 console.log('DONE')

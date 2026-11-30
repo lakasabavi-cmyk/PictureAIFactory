@@ -608,6 +608,30 @@ ipcMain.handle(
           nodeErrors,
         })
       }
+      // Nếu output chính (SaveImage) bị loại vì lỗi validation thì job
+      // này KHÔNG BAO GIỜ có ảnh — coi là lỗi luôn, đừng để nó chạy
+      // 0.03s rồi báo "Job xong (không có ảnh)" như thành công.
+      const saveImageId = detected.saveImage
+        ? String(detected.saveImage.nodeId)
+        : null
+      if (saveImageId) {
+        const saveImageExcluded = Object.values(nodeErrors).some(
+          (v) =>
+            v != null &&
+            typeof v === 'object' &&
+            Array.isArray(
+              (v as { dependent_outputs?: unknown }).dependent_outputs
+            ) &&
+            (
+              (v as { dependent_outputs: unknown[] }).dependent_outputs
+            ).includes(saveImageId)
+        )
+        if (saveImageExcluded) {
+          throw new Error(
+            `ComfyUI loại output SaveImage vì lỗi validation (xem node_errors trong log): ${JSON.stringify(nodeErrors).slice(0, 1000)}`
+          )
+        }
+      }
       // Chẩn đoán payload thật đã gửi (vụ job 0.09s: prompt "success"
       // nhưng chỉ node 19 PreviewAny ra output, không có SaveImage 34,
       // chạy 33ms — cần biết payload có chứa chuỗi tạo ảnh 30/39/33/34
