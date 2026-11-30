@@ -1134,11 +1134,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
           <div className="mb-2 rounded-lg border border-slate-800 bg-slate-900/40 p-2">
             <div className="mb-2 flex items-start justify-between gap-2">
               <p className="text-[11px] leading-snug text-slate-400">
-                Đã chọn {refImages.length}/10 — đã có ít nhất 1 ảnh thì
-                bấm + để thêm ảnh tham chiếu khác (tối đa 10). Ảnh xếp vào
-                slot theo thứ tự từ Picture 1 trở lên, xóa ảnh thì các ảnh
-                sau dồn lên. Upload N ảnh thì N slot chạy, 10−N slot còn
-                lại bypass.
+                Đã chọn {refImages.length}/10
               </p>
               {refImages.length > 0 ? (
                 <button

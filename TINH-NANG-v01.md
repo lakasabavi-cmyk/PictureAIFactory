@@ -484,3 +484,13 @@ Mỗi style lưu thêm 1 trường **mô tả** (bằng tiếng Việt, ngắn g
 - Nút mở popup batch trong form: `+ Tạo batch prompt (chạy nhiều prompt)` → `+ Tạo hàng loạt (Batch)`. Tiêu đề popup đổi theo: `Tạo batch prompt` → `Tạo hàng loạt (Batch)`. Các chữ khác giữ nguyên (nút `Nạp prompt`, chip "Đã nạp N prompt batch", toast) vì đó là tên hành động/trạng thái, không phải tên tính năng.
 - Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS.
 - Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — nút batch trong form giờ là `+ Tạo hàng loạt (Batch)`.
+
+## v0.1.22 (01/12/2026) — Rút gọn chữ đếm ảnh tham chiếu
+
+### Hung sửa (00:04)
+- Dòng "Đã chọn 2/10 — đã có ít nhất 1 ảnh thì bấm + để thêm ảnh tham chiếu khác (tối đa 10). Ảnh xếp vào slot theo thứ tự từ Picture 1 trở lên, xóa ảnh thì các ảnh sau dồn lên. Upload N ảnh thì N slot chạy, 10−N slot còn lại bypass" quá chi tiết — người dùng không cần biết quy luật ảnh đẩy lên đẩy xuống thế nào, cũng không cần biết workflow. Chỉ cần ngắn gọn là "Đã chọn 2/10".
+
+### Sửa (chỉ `src/pages/Workshop.tsx`)
+- Đoạn chữ trong khung Ảnh tham chiếu rút gọn thành đúng 1 dòng: `Đã chọn {refImages.length}/10`. Hành vi không đổi (vẫn tối đa 10 ảnh, nút + thêm ảnh, xóa thì dồn lên, slot bypass) — chỉ bỏ chữ giải thích. Comment code phía trên giữ nguyên (ghi chú cho dev, không hiện ra UI).
+- Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS.
+- Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — mở khung Ảnh tham chiếu, dòng đếm chỉ còn "Đã chọn N/10".
