@@ -523,3 +523,14 @@ Mỗi style lưu thêm 1 trường **mô tả** (bằng tiếng Việt, ngắn g
 - Cảm ứng: `onTouchStart`/`onTouchMove` trên ảnh — chụm 2 ngón thì zoom theo tỉ lệ khoảng cách 2 điểm chạm (ghi khoảng cách + mức zoom lúc bắt đầu vào `pinchRef`); 1 ngón thì kéo di chuyển kính lúp tới điểm chạm; `onTouchEnd` xóa trạng thái chụm.
 - Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS. (Cử chỉ pinch/trackpad/cảm ứng chỉ kiểm chứng được trên máy Hung vì máy dev Linux không có trackpad/cảm ứng.)
 - Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — mở ảnh chi tiết, bật Kính lúp rồi lăn chuột / chụm 2 ngón trên trackpad / chụm 2 ngón cảm ứng để zoom 1x–5x, ô hiển thị đổi theo.
+
+## v0.1.25 (01/12/2026) — Nút Home thay logo header, icon LA cho title bar + taskbar
+
+### Hung sửa (00:26, kèm ảnh chụp header)
+- 2 icon: xóa icon bên dưới (logo vuông trong header app) thay bằng icon nút home. Thay icon bên trên (title bar) và icon app dưới taskbar bằng icon đã nhận dạng (icon LA chuẩn).
+
+### Sửa
+- `src/App.tsx`: bỏ `<img src="./assets/icon.png">` trong header; thay bằng nút icon Home (lucide `Home`, 18px, h-7 w-7, hover nền slate-800, title "Trang chủ — Xưởng tạo ảnh") — bấm về trang Xưởng tạo ảnh (`setPage('workshop')`). Tên "Xưởng Ảnh H3" giữ nguyên.
+- `electron/main/main.ts`: BrowserWindow trước đây KHÔNG đặt `icon` nên khi chạy dev title bar + taskbar hiện icon mặc định của Electron. Thêm `windowIconPath()` (theo cùng pattern `defaultWorkflowPath`: thử `app.getAppPath()/assets/...` trước, fallback `process.resourcesPath/assets/...`) và đặt `icon: windowIconPath()` — Windows dùng `icon.ico` (đủ size 16/32/48/256), hệ khác dùng `icon.png`. Bản đóng gói đã có `win.icon: "assets/icon.ico"` trong package.json nên taskbar bản cài cũng là icon LA.
+- Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS; grep xác nhận không còn tham chiếu `assets/icon` nào trong renderer; file `assets/icon.ico` + `assets/icon.png` có sẵn ở gốc project (generate-assets.mjs tái tạo khi prebuild/predev).
+- Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — header chỉ còn nút Home (không còn logo vuông), title bar + taskbar hiện icon LA.

@@ -63,12 +63,26 @@ app.disableHardwareAcceleration()
 
 let mainWindow: BrowserWindow | null = null
 
+/** Icon cửa sổ (title bar + icon app trên taskbar khi chạy dev): icon LA chuẩn.
+ * Theo cùng pattern defaultWorkflowPath — app.getAppPath() là project root khi
+ * dev, thư mục app trong resources khi đóng gói; fallback sang resourcesPath.
+ * Windows dùng icon.ico (có đủ size 16/32/48/256), hệ khác dùng icon.png. */
+function windowIconPath(): string | undefined {
+  const file = process.platform === 'win32' ? 'icon.ico' : 'icon.png'
+  const fromAppPath = path.join(app.getAppPath(), 'assets', file)
+  if (fs.existsSync(fromAppPath)) return fromAppPath
+  const fromResources = path.join(process.resourcesPath ?? '', 'assets', file)
+  if (fromResources && fs.existsSync(fromResources)) return fromResources
+  return undefined
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 860,
     minWidth: 1020,
     minHeight: 640,
+    icon: windowIconPath(),
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.cjs'),
       nodeIntegration: false,

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Bot,
   ChevronDown,
+  Home,
   Image as ImageIcon,
   Settings as SettingsIcon,
   Zap,
@@ -84,14 +85,13 @@ export default function App() {
       {/* Header kiểu Krea 2: logo + tab + CPU/RAM/VRAM + agent + cài đặt */}
       <header className="flex h-12 shrink-0 items-center gap-3 border-b border-slate-800 bg-slate-900 px-3">
         <div className="flex items-center gap-2">
-          <img
-            src="./assets/icon.png"
-            alt=""
-            className="h-7 w-7 rounded-md"
-            onError={(e) => {
-              ;(e.target as HTMLImageElement).style.display = 'none'
-            }}
-          />
+          <button
+            onClick={() => setPage('workshop')}
+            title="Trang chủ — Xưởng tạo ảnh"
+            className="flex h-7 w-7 items-center justify-center rounded-md text-slate-300 hover:bg-slate-800 hover:text-white"
+          >
+            <Home size={18} />
+          </button>
           <div className="text-sm font-bold leading-tight">
             Xưởng Ảnh H3
             {info ? (
