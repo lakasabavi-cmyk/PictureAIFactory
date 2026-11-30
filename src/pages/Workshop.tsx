@@ -1107,7 +1107,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
           onClick={() => setBatchPromptOpen(true)}
           className="mb-3 w-full rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-200 hover:bg-slate-800"
         >
-          + Tạo batch prompt (chạy nhiều prompt)
+          + Tạo hàng loạt (Batch)
         </button>
 
         {/* Ảnh tham chiếu (tính năng 9, sửa 19:27 + 19:28): nút mở khung upload —
@@ -1463,7 +1463,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
           <div className="w-full max-w-lg rounded-xl border border-slate-700 bg-slate-900 p-4">
             <h3 className="mb-1 text-base font-semibold">
-              Tạo batch prompt
+              Tạo hàng loạt (Batch)
             </h3>
             <p className="mb-2 text-xs leading-relaxed text-slate-400">
               Mỗi dòng là 1 prompt riêng, mỗi dòng chạy thành 1 tác vụ riêng

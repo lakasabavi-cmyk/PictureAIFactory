@@ -474,3 +474,13 @@ Mỗi style lưu thêm 1 trường **mô tả** (bằng tiếng Việt, ngắn g
 - Dọn code chết theo: xóa state `batchOpen`/`batchTheme`/`batchQty`, hàm `submitBatchTheme`, và dòng `setBatchQty(...)` trong effect nạp settings. Hàm `startBatch` giữ nguyên (đường lines batch vẫn dùng); `defaultQuantity` trong settings giữ lại (trường settings cũ, không xóa).
 - Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS; grep không còn tham chiếu `batchQty`/`batchTheme`/`batchOpen`/`submitBatchTheme`.
 - Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — form chỉ còn nút Tạo batch prompt, không còn mục Tạo hàng loạt ở dưới nữa.
+
+## v0.1.21 (30/11/2026 tối) — Đổi tên nút batch thành "Tạo hàng loạt (Batch)"
+
+### Hung sửa (23:41)
+- Rename cái "Tạo batch prompt (chạy nhiều prompt)" thành "Tạo hàng loạt (Batch)" mới đúng chính tả.
+
+### Sửa (chỉ `src/pages/Workshop.tsx`)
+- Nút mở popup batch trong form: `+ Tạo batch prompt (chạy nhiều prompt)` → `+ Tạo hàng loạt (Batch)`. Tiêu đề popup đổi theo: `Tạo batch prompt` → `Tạo hàng loạt (Batch)`. Các chữ khác giữ nguyên (nút `Nạp prompt`, chip "Đã nạp N prompt batch", toast) vì đó là tên hành động/trạng thái, không phải tên tính năng.
+- Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS.
+- Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — nút batch trong form giờ là `+ Tạo hàng loạt (Batch)`.
