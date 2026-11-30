@@ -100,10 +100,10 @@ Danh sách tính năng dừng ở đây (tính năng 1–5 + bố cục). Sang b
 
 ### Cơ chế
 - **Bỏ hẳn nút `+ Thêm ô nhập prompt nữa`** của app gốc (bấm mỗi lần thêm 1 ô prompt — rối khi nhiều prompt). Thay bằng nút **`Tạo batch prompt`** đặt đúng chỗ đó trong form.
-- **Bấm nút → mở 1 khung nhập (popup):** ô text lớn nhiều dòng + dòng hint hướng dẫn ngay trong khung + số đếm prompt + 2 nút `Thêm vào hàng đợi` / `Hủy`.
+- **Bấm nút → mở 1 khung nhập (popup):** ô text lớn nhiều dòng + dòng hint hướng dẫn ngay trong khung + số đếm prompt + 2 nút `Nạp prompt` / `Hủy`.
 - **Cách tạo batch (hint trong khung, ghi nguyên văn hướng dẫn):** **mỗi dòng là 1 prompt riêng — mỗi dòng chạy thành 1 tác vụ riêng trong hàng đợi.** Dòng trống được bỏ qua, không tạo job. Ví dụ hint trong khung:
   > "Mỗi dòng là 1 prompt riêng, mỗi dòng chạy thành 1 tác vụ riêng trong hàng đợi. Dòng trống sẽ được bỏ qua."
-- **Chạy:** bấm `Thêm vào hàng đợi` → mỗi dòng không trống thành 1 job (cùng Style, tỉ lệ, Picture 1 đã chọn trong form; seed gốc lấy từ ô Seed, mỗi dòng +1; ô Seed trống thì mỗi dòng 1 seed random). Các job xếp hàng chạy tuần tự như batch thường, hiện trong Danh sách Task và gallery như mọi job khác.
+- **Chạy (Hung sửa 23:35 ngày 30/11/2026):** bấm `Nạp prompt` chỉ ĐIỀN prompt vào form, KHÔNG đưa thẳng vào hàng đợi. Quay ra kiểm tra/đặt các thông số khác rồi nhấn `Tạo ảnh` như bình thường — lúc đó mới đưa cả batch vào hàng đợi (nút Tạo ảnh đổi thành `Tạo N ảnh (batch)` và hiện chip "Đã nạp N prompt batch" kèm nút Hủy để bỏ batch đã nạp). **Chủ đề và style của batch vẫn lấy theo cấu hình như tạo ảnh đơn** (Hung chốt 23:36 ngày 30/11/2026): Style, Chủ đề, Tỉ lệ, Kích thước, Ảnh tham chiếu lấy từ form hiện tại lúc nhấn Tạo ảnh; mỗi dòng +1 seed từ ô Seed (ô Seed trống thì mỗi dòng 1 seed random). Nạp xong thì danh sách batch đã nạp bị xóa để lần nhấn Tạo ảnh sau lại tạo ảnh đơn như thường. Các job xếp hàng chạy tuần tự như batch thường, hiện trong Danh sách Task và gallery như mọi job khác.
 - **Khác với batch "Theo chủ đề" (tính năng 1):** batch chủ đề = 1 chủ đề chung × số lượng N (app tự sinh N job cùng 1 ý); batch prompt = N prompt viết sẵn, mỗi dòng 1 prompt khác nhau. Hai đường batch cùng tồn tại, không thay thế nhau.
 - **Không giới hạn cứng số dòng** (giới hạn thực tế là hàng đợi ComfyUI + thời gian chạy ~2 phút/ảnh — khung nhập hiện luôn số dòng hợp lệ để anh tự cân).
 
@@ -449,3 +449,17 @@ Mỗi style lưu thêm 1 trường **mô tả** (bằng tiếng Việt, ngắn g
   - `src/pages/Workshop.tsx`: thêm component `GalleryImage` — mount thì gọi `getImageDataUrl` lấy data URL (cache theo `subfolder/filename` trong `galleryDataUrlCache` để đổi filter không đọc lại file); đọc local lỗi thì dùng lại URL `/view`; cả hai lỗi thì báo hỏng (khung đỏ cũ). Viewer popup cũng dùng data URL local (state `viewerSrc`, effect tải khi mở viewer, dùng cache gallery nếu có sẵn; ảnh kính lúp dùng cùng src).
 - Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS. (Đọc file local chỉ kiểm chứng được trên máy Hung vì máy dev Linux không có thư mục Comfy Desktop/file ảnh thật.)
 - Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — ảnh gallery cũ (job đã xong) hiện ra ngay vì file đã nằm trên đĩa; không cần tạo lại ảnh.
+
+## v0.1.19 (30/11/2026 tối) — Batch prompt chỉ nạp, nhấn Tạo ảnh mới đưa vào hàng đợi
+
+### Hung sửa (23:35–23:36)
+- Nhập batch prompt xong KHÔNG đưa thẳng vào hàng đợi mà vẫn đơn thuần là điền prompt thôi — điền xong quay ra đặt và kiểm tra các thông số khác rồi nhấn Tạo ảnh như bình thường để đưa batch vào hàng đợi.
+- Chủ đề và style của batch vẫn lấy theo cấu hình như tạo ảnh đơn.
+
+### Sửa (chỉ `src/pages/Workshop.tsx`)
+- Thêm state `batchLines: string[]` (danh sách prompt batch đã nạp, ban đầu rỗng).
+- `submitBatchPrompts` (nút xác nhận popup): chỉ nạp dòng prompt vào `batchLines` + đóng popup + toast "Đã nạp N prompt — kiểm tra thông số rồi nhấn Tạo ảnh", KHÔNG gọi `startBatch` nữa. Nút xác nhận đổi tên `Thêm vào hàng đợi` → `Nạp prompt`; dòng đếm đổi "N prompt sẽ chạy" → "N prompt sẽ nạp"; hint trong popup ghi rõ "Nút Nạp prompt chỉ điền prompt vào form — quay ra kiểm tra thông số rồi nhấn Tạo ảnh mới đưa batch vào hàng đợi"; placeholder bỏ ví dụ Ba Vì đạp xe (theo vụ tự khóa 23:35) → "cô gái đi dạo trên phố cổ Hà Nội lúc bình minh".
+- `submitSingle` (nút Tạo ảnh): nếu `batchLines` có dòng thì gọi `startBatch(batchLines, 'lines')` rồi xóa `batchLines` (lần nhấn sau lại tạo ảnh đơn); không có thì tạo ảnh đơn như trước. `startBatch` không đổi nên batch lấy đúng cấu hình form hiện tại như tạo ảnh đơn: Style (+hậu tố style), Chủ đề (tên file), Tỉ lệ, Kích thước, Ảnh tham chiếu; seed gốc từ ô Seed, mỗi dòng +1 (trống thì random từng dòng).
+- Form hiện chip "Đã nạp N prompt batch — kiểm tra thông số rồi nhấn Tạo ảnh để đưa vào hàng đợi" + nút Hủy (bỏ batch đã nạp) phía trên nút Tạo ảnh; nhãn nút đổi thành `Tạo N ảnh (batch)` khi đã nạp batch.
+- Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS.
+- Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — mở Tạo batch prompt, paste 10 prompt, nhấn Nạp prompt, kiểm tra Style/Chủ đề/Tỉ lệ/Kích thước rồi nhấn Tạo ảnh (nút hiện `Tạo 10 ảnh (batch)`).

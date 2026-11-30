@@ -210,6 +210,10 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
   // --- Batch prompt (tính năng 5) ---
   const [batchPromptOpen, setBatchPromptOpen] = useState(false)
   const [batchPromptText, setBatchPromptText] = useState('')
+  // Prompt batch đã nạp (tính năng 5): popup chỉ ĐIỀN prompt, không đưa
+  // thẳng vào hàng đợi. Nạp xong, người dùng quay ra kiểm tra thông số
+  // rồi nhấn Tạo ảnh — lúc đó submitSingle mới đưa cả batch vào hàng đợi.
+  const [batchLines, setBatchLines] = useState<string[]>([])
 
   // --- Gallery / Task ---
   const [filterStyle, setFilterStyle] = useState('Tất cả')
@@ -440,6 +444,20 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
       showToast('ComfyUI chưa chạy — kiểm tra lại ở Cài đặt')
       return
     }
+    // Batch prompt đã nạp (tính năng 5): nhấn Tạo ảnh là đưa cả batch vào
+    // hàng đợi — không submit ngay lúc nạp prompt. Nạp xong xóa danh
+    // sách đã nạp để lần nhấn sau lại tạo ảnh đơn như thường.
+    if (batchLines.length > 0) {
+      const lines = batchLines
+      setBatchLines([])
+      setSubmitting(true)
+      try {
+        await startBatch(lines, 'lines')
+      } finally {
+        setSubmitting(false)
+      }
+      return
+    }
     const base = buildBasePrompt()
     if (!base) {
       showToast('Nhập prompt hoặc ý tưởng trước đã')
@@ -540,8 +558,12 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
       showToast('Chưa có dòng prompt nào')
       return
     }
+    // Chỉ NẠP prompt vào form, không đưa vào hàng đợi: người dùng quay ra
+    // kiểm tra thông số (style/chủ đề/tỉ lệ/kích thước/seed) rồi nhấn Tạo
+    // ảnh — submitSingle mới đưa cả batch vào hàng đợi.
+    setBatchLines(lines)
     setBatchPromptOpen(false)
-    void startBatch(lines, 'lines')
+    showToast(`Đã nạp ${lines.length} prompt — kiểm tra thông số rồi nhấn Tạo ảnh`)
   }
 
   const regenerate = async (job: JobRecord) => {
@@ -1259,12 +1281,32 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
           </div>
         </div>
 
+        {/* Batch prompt đã nạp (tính năng 5): hiện để biết Tạo ảnh sẽ chạy batch. */}
+        {batchLines.length > 0 ? (
+          <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-indigo-700 bg-indigo-950/50 px-3 py-2 text-sm">
+            <span>
+              Đã nạp {batchLines.length} prompt batch — kiểm tra thông số
+              rồi nhấn Tạo ảnh để đưa vào hàng đợi.
+            </span>
+            <button
+              onClick={() => setBatchLines([])}
+              className="shrink-0 rounded px-2 py-1 text-xs text-slate-300 hover:bg-slate-800"
+            >
+              Hủy
+            </button>
+          </div>
+        ) : null}
+
         <button
           onClick={() => void submitSingle()}
           disabled={submitting}
           className={btnPrimary}
         >
-          {submitting ? 'Đang đưa vào hàng đợi…' : 'Tạo ảnh'}
+          {submitting
+            ? 'Đang đưa vào hàng đợi…'
+            : batchLines.length > 0
+              ? `Tạo ${batchLines.length} ảnh (batch)`
+              : 'Tạo ảnh'}
         </button>
 
         {/* Batch theo chủ đề */}
@@ -1508,17 +1550,19 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
             </h3>
             <p className="mb-2 text-xs leading-relaxed text-slate-400">
               Mỗi dòng là 1 prompt riêng, mỗi dòng chạy thành 1 tác vụ riêng
-              trong hàng đợi. Dòng trống sẽ được bỏ qua.
+              trong hàng đợi. Dòng trống sẽ được bỏ qua. Nút Nạp prompt chỉ
+              điền prompt vào form — quay ra kiểm tra thông số rồi nhấn Tạo
+              ảnh mới đưa batch vào hàng đợi.
             </p>
             <textarea
               value={batchPromptText}
               onChange={(e) => setBatchPromptText(e.target.value)}
               rows={10}
-              placeholder={'cô gái đạp xe trên đường đèo Ba Vì lúc bình minh\ncô gái ngồi ở bến xe bus, trời đang mưa\n...'}
+              placeholder={'cô gái đi dạo trên phố cổ Hà Nội lúc bình minh\ncô gái ngồi ở bến xe bus, trời đang mưa\n...'}
               className={`${inputCls} resize-y font-mono`}
             />
             <p className="mt-1 text-xs text-slate-400">
-              {batchPromptLines.length} prompt sẽ chạy
+              {batchPromptLines.length} prompt sẽ nạp
               {batchPromptLines.length > 0
                 ? ` • khoảng ${Math.round(batchPromptLines.length * 2)} phút trở lên (mỗi ảnh ~2 phút)`
                 : ''}
@@ -1535,7 +1579,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                 disabled={batchPromptLines.length === 0}
                 className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
               >
-                Thêm vào hàng đợi
+                Nạp prompt
               </button>
             </div>
           </div>
