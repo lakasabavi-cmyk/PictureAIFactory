@@ -12,6 +12,10 @@ import type {
 export const preload = {
   getAppInfo: (): Promise<AppInfo> => ipcRenderer.invoke('app:info'),
 
+  /** Mở link https:// bằng trình duyệt ngoài. */
+  openExternal: (url: string): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('app:openExternal', url),
+
   getSettings: (): Promise<AppSettings> => ipcRenderer.invoke('settings:get'),
 
   updateSettings: (partial: Partial<AppSettings>): Promise<AppSettings> =>

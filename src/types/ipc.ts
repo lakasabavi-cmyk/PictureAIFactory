@@ -24,6 +24,19 @@ export type AppSettings = {
   /** Danh sách chủ đề (tính năng 8): tên + mô tả cho agent.
    *  Sửa/thêm trong Cài đặt; seed mặc định = 13 chủ đề trong lib/topics. */
   topics: Topic[]
+  /** API key Gemini (mục API trong Cài đặt) — dùng khi agent gọi Gemini thật (v0.3). */
+  geminiApiKey: string
+  /** URL API Gemini (mục API trong Cài đặt). */
+  geminiApiUrl: string
+  /** Token API đã dùng (mục API — Status). App chưa gọi API nên = 0; số liệu
+   *  cập nhật khi agent dùng key ở trên. */
+  apiTokensUsed: number
+  /** Giới hạn token (mục API — Status). 0 = không đặt giới hạn. */
+  apiTokensLimit: number
+  /** Ngôn ngữ giao diện (mục General — Language). */
+  language: 'vi' | 'en'
+  /** Giao diện (mục General — Appearance). */
+  appearance: 'dark' | 'light'
 }
 
 export type ComfyDeviceInfo = {

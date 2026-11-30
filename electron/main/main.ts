@@ -179,6 +179,18 @@ ipcMain.handle('app:info', (): AppInfo => {
   return { version, defaultWorkflowPath: defaultWorkflowPath() }
 })
 
+/** Mở link https:// bằng trình duyệt ngoài (vd nút Nâng cấp trong Cài đặt → API). */
+ipcMain.handle(
+  'app:openExternal',
+  async (_event, url: string): Promise<{ ok: boolean; error?: string }> => {
+    if (typeof url === 'string' && url.startsWith('https://')) {
+      await shell.openExternal(url)
+      return { ok: true }
+    }
+    return { ok: false, error: 'Chỉ mở được link https://' }
+  }
+)
+
 // --- Nhật ký bền vững (v0.1.2): file log xem lại từ Cài đặt ---
 ipcMain.handle('app:getLogPath', (): string => getLogPath())
 

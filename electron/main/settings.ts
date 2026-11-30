@@ -18,6 +18,12 @@ const DEFAULTS: AppSettings = {
   defaultSize: 16,
   styles: STYLE_PRESETS,
   topics: TOPICS,
+  geminiApiKey: '',
+  geminiApiUrl: 'https://generativelanguage.googleapis.com/v1beta',
+  apiTokensUsed: 0,
+  apiTokensLimit: 0,
+  language: 'vi',
+  appearance: 'dark',
 }
 
 /**
