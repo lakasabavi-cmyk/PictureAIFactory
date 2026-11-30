@@ -604,3 +604,13 @@ Mỗi style lưu thêm 1 trường **mô tả** (bằng tiếng Việt, ngắn g
 - **Menu agent trên header (`src/App.tsx`):** bỏ map cứng Off/Gemini — giờ liệt kê Off + các agent đã nhập key (lọc `apiKey` không trống), tên agent hiện trên nút header. Nạp lại danh sách khi quay về Xưởng tạo ảnh để menu khớp với danh sách vừa sửa trong Cài đặt. Toast trong Workshop đổi thành "Chọn agent ở header..." (không còn gắn cứng tên Gemini).
 - Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS; test migration bằng node: key cũ → agent Gemini, key trống → không tạo agent, danh sách mới giữ nguyên (mục hỏng bị lọc), URL test ghép đúng `.../v1beta/models?key=...`.
 - Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — mở Cài đặt → API, nhập Agent name "Gemini" + URL + API key rồi bấm "+ Thêm agent", bấm "Kiểm tra API" để xem key đã đúng chưa (đúng thì báo số model, sai thì báo lỗi); quay ra header, menu agent giờ có tên Gemini — chọn nó rồi bấm ✨ soạn prompt.
+
+## v0.1.31 (01/12/2026) — About: dòng ghi công "LAFDev @ Lakasa 2026"
+
+### Hung sửa (01:51)
+- About: LAFDev @ Lakasa 2026.
+
+### Sửa
+- `src/pages/Settings.tsx`: mục About thêm dòng ghi công "LAFDev @ Lakasa 2026" ở cuối thẻ About (chữ nhỏ, màu muted).
+- Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS.
+- Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — mở Cài đặt → About, cuối thẻ About có dòng "LAFDev @ Lakasa 2026".

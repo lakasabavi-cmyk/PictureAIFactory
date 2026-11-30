@@ -1269,6 +1269,9 @@ export default function Settings({ agent, active }: Props) {
                     GitHub — PictureAIFactory
                   </button>
                 </div>
+                <p className="mt-3 text-xs text-slate-500">
+                  LAFDev @ Lakasa 2026
+                </p>
               </div>
             </div>
           )}
