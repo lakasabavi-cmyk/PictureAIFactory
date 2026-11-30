@@ -894,7 +894,8 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
             {sizeDescription(
               sizeMp,
               detected?.sizeDraftMp,
-              detected?.sizeFullMp
+              detected?.sizeFullMp,
+              aspect
             )}
             {detected?.sizeFullMp != null &&
             detected?.sizeDraftMp != null &&

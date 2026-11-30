@@ -388,7 +388,8 @@ export default function Settings({ agent, active }: Props) {
             {sizeDescription(
               defaultSizeMp,
               detected?.sizeDraftMp,
-              detected?.sizeFullMp
+              detected?.sizeFullMp,
+              settings.aspectRatio
             )}
           </p>
         </div>

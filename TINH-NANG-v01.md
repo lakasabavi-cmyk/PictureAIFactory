@@ -125,9 +125,9 @@ Danh sách tính năng dừng ở đây (tính năng 1–5 + bố cục). Sang b
   - **`X MP — Full`** (X = 3–15) → node 20 = True + node 22 = X
   - **`16 MP — Full (Max)`** → node 20 = True + node 22 = 16
   - Mặc định mở app: **16 MP (Full Max)**.
-- **Dưới dropdown có dòng mô tả đổi theo lựa chọn** (helper chung `src/lib/sizes.ts`, dùng cho cả form lẫn Cài đặt):
-  - 2 MP: "Bản nháp 2 MP — chạy nhanh nhất, chi tiết thấp, chỉ để duyệt bố cục, màu sắc và tư thế trước khi chạy Full. Lưu ý: đổi sang Full cùng seed vẫn ra ảnh khác, không phải cùng ảnh phóng to."
-  - 3–4 MP: "Full X MP — chi tiết vừa, chạy nhanh, hợp đăng mạng xã hội."
+- **Dưới dropdown có dòng mô tả đổi theo lựa chọn** (helper chung `src/lib/sizes.ts`, dùng cho cả form lẫn Cài đặt): dòng mô tả mở đầu bằng **kích thước pixel tương ứng của số MP + tỉ lệ đã chọn** (tính theo công thức ResolutionSelector của workflow: MP theo MiP, mỗi chiều làm tròn về bội gần nhất của 32 — vd 4 MP + 3:4 → `1760×2368 px`; 16 MP + 3:4 → `3552×4736`; 16 MP + 9:16 → `3072×5472`), rồi mới tới ghi chú chất lượng:
+  - 2 MP: "1760×2368 px — Bản nháp 2 MP — ..." (tỉ lệ 3:4; đổi tỉ lệ thì số px đổi theo)
+  - 3–4 MP: "1760×2368 px — Full 4 MP — chi tiết vừa, chạy nhanh, hợp đăng mạng xã hội." (tỉ lệ 3:4)
   - 5–8 MP: "Full X MP — chi tiết tốt, cân bằng giữa chất lượng và thời gian chạy. Workflow khuyên dùng 8 MP khi gắn nhiều ảnh tham chiếu để đỡ chậm."
   - 9–15 MP: "Full X MP — chi tiết cao, chạy lâu hơn, hợp ảnh cần crop lại hoặc in ấn."
   - 16 MP: "Full tối đa 16 MP — chi tiết cao nhất, chạy lâu nhất."
@@ -389,3 +389,14 @@ Mỗi style lưu thêm 1 trường **mô tả** (bằng tiếng Việt, ngắn g
 2. **Prefix = `h3_image/<style>/<style>_<chủ-đề>`** (`electron/main/main.ts` — handler submit): tên file = `<style-folder>_<topic-slug>` (vd `realistic_chan-dung`). Chủ đề slug hóa bằng `slugifyFolder` có sẵn (không dấu, khoảng trắng → '-', vd "Chân dung" → "chan-dung", "Nội Thất" → "noi-that"; rỗng thì mặc định "chan-dung"). ComfyUI tách prefix thành thư mục + tên file → ảnh lưu vào `output/h3_image/<style>/<style>_<chủ-đề>_00001_.png`, đúng cấu trúc Hung muốn. Chỉ ghi `h3_image/<style>` thì ComfyUI lấy `<style>` làm TÊN FILE (`output/h3_image/<style>_00001_.png`) chứ không tạo thư mục style. Thư mục `outputDir/h3_image/<style>` (v0.1.12) vẫn tạo như cũ — giờ ảnh thật sự nằm trong đó. Chữ mô tả "lưu vào h3_image/…" ở form (Workshop), Cài đặt (Settings) và `src/lib/styles.ts` cập nhật theo cấu trúc mới.
 - Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS; mô phỏng tách prefix: `h3_image/realistic/realistic_chan-dung` → thư mục `h3_image/realistic`, tên file `realistic_chan-dung`, file `output/h3_image/realistic/realistic_chan-dung_00001_.png`.
 - Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần, submit 1 lần với 1 style + 1 chủ đề rồi kiểm tra: dropdown kích thước bắt đầu từ 2 MP (Draft), và ảnh lưu vào `output/h3_image/<style>/<style>_<chủ-đề>_00001_.png` (bấm nút "Mở thư mục chứa ảnh" ở cột Gallery để mở thư mục đó).
+
+## v0.1.14 (30/11/2026 tối) — Mô tả kích thước hiện số pixel theo MP + tỉ lệ
+
+### Yêu cầu của Hung (23:03)
+- Chi tiết "Full 4 MP — chi tiết vừa, chạy nhanh, hợp đăng mạng xã hội" đổi thành tỷ lệ pixel tương ứng của size và tỉ lệ đã chọn, vd chọn 4 MP + tỉ lệ 3:4 thì detail bên dưới đổi thành 1760x2368px, tương tự với các tỉ lệ khác.
+
+### Sửa
+- `src/lib/sizes.ts`: thêm `parseAspectRatio` (tách "w:h" từ chuỗi aspect, vd "3:4 (Portrait Standard)" → 3:4) + `pixelsForMp` (tính rộng × cao theo công thức ResolutionSelector của workflow: MP theo MiP, mỗi chiều làm tròn về bội gần nhất của 32). `sizeDescription` nhận thêm tham số `aspect` (tùy chọn) và mở đầu dòng mô tả bằng kích thước pixel, vd `1760×2368 px — Full 4 MP — chi tiết vừa, chạy nhanh, hợp đăng mạng xã hội.`; khi không có tỉ lệ thì chỉ hiện ghi chú chất lượng như trước.
+- `src/pages/Workshop.tsx`: truyền `aspect` (tỉ lệ đang chọn trong form) vào `sizeDescription`; `src/pages/Settings.tsx`: truyền `settings.aspectRatio` (tỉ lệ mặc định) vào `sizeDescription`.
+- Kiểm chứng: công thức khớp 3 mốc đã biết — 4 MP 3:4 → 1760×2368 (đúng ví dụ Hung đưa), 16 MP 3:4 → 3552×4736, 16 MP 9:16 → 3072×5472 (đúng bảng node 60 trong workflow); thêm: Draft 2 MP 3:4 → 1248×1664, 4 MP 9:16 → 1536×2720, 4 MP 1:1 → 2048×2048, 8 MP 16:9 → 3872×2176. `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS.
+- Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần, đổi kích thước + tỉ lệ trong form rồi xem dòng mô tả dưới dropdown đổi số pixel theo (vd 4 MP + 3:4 → 1760×2368 px).
