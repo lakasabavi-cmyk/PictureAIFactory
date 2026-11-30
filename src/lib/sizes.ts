@@ -67,25 +67,13 @@ export function pixelsForMp(
   }
 }
 
-/** Dòng mô tả dưới dropdown, đổi theo kích thước + tỉ lệ đã chọn. */
+/** Dòng mô tả dưới dropdown: chỉ kích thước pixel (rộng x cao). */
 export function sizeDescription(
   mp: number,
-  draftMp?: number | null,
-  fullMp?: number | null,
+  _draftMp?: number | null,
+  _fullMp?: number | null,
   aspect?: string | null
 ): string {
-  const d = draftMp ?? 1
-  const f = fullMp ?? 16
   const px = pixelsForMp(mp, aspect)
-  const dims = px ? `${px.w}×${px.h} px — ` : ''
-  if (mp <= d) {
-    return `${dims}Bản nháp ${mp} MP — chạy nhanh nhất, chi tiết thấp, chỉ để duyệt bố cục, màu sắc và tư thế trước khi chạy Full. Lưu ý: đổi sang Full cùng seed vẫn ra ảnh khác, không phải cùng ảnh phóng to.`
-  }
-  if (mp <= 4)
-    return `${dims}Full ${mp} MP — chi tiết vừa, chạy nhanh, hợp đăng mạng xã hội.`
-  if (mp <= 8)
-    return `${dims}Full ${mp} MP — chi tiết tốt, cân bằng giữa chất lượng và thời gian chạy. Workflow khuyên dùng 8 MP khi gắn nhiều ảnh tham chiếu để đỡ chậm.`
-  if (mp < f)
-    return `${dims}Full ${mp} MP — chi tiết cao, chạy lâu hơn, hợp ảnh cần crop lại hoặc in ấn.`
-  return `${dims}Full tối đa ${mp} MP — chi tiết cao nhất, chạy lâu nhất.`
+  return px ? `${px.w}x${px.h}px` : ''
 }

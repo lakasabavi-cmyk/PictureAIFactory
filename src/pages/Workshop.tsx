@@ -942,12 +942,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
               </option>
             ))}
           </select>
-          <p className="mt-1 text-[11px] text-slate-500">
-            Style là preset prompt gắn vào cuối prompt + tag lọc gallery. Ảnh
-            sẽ lưu vào thư mục h3_image/{styleFolder(style, presets)}/
-            (tên file {styleFolder(style, presets)}_
-            {slugifyFolder(topic || DEFAULT_TOPIC) || 'chan-dung'}_00001_.png…).
-          </p>
+          <p className="mt-1 text-[11px] text-slate-500">Chọn phong cách</p>
         </div>
 
         <div className="mb-3">
@@ -966,11 +961,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
               </option>
             ))}
           </select>
-          <p className="mt-1 text-[11px] text-slate-500">
-            Thể loại của bức ảnh — agent đọc mô tả chủ đề để viết prompt đúng
-            loại. Khác với &ldquo;Chủ đề chung&rdquo; của batch bên dưới (text
-            tự do). Chủ đề không đổi thư mục lưu hay hậu tố prompt.
-          </p>
+          <p className="mt-1 text-[11px] text-slate-500">Chọn chủ đề</p>
         </div>
 
         <div className="mb-3">
@@ -1091,7 +1082,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
 
         <div className="mb-3">
           <label className={labelCls} htmlFor="prompt">
-            Prompt tự viết / Prompt bổ sung (tiếng Anh, dùng khi tắt AI)
+            Prompt (Sử dụng tiếng Anh khi tắt AI)
           </label>
           <textarea
             id="prompt"
@@ -1225,9 +1216,6 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
             </div>
           </div>
         ) : null}
-        <p className="mb-3 text-[11px] leading-snug text-slate-500">
-          Chỉ dùng ảnh của đúng nhân vật làm Picture 1.
-        </p>
 
         <button
           disabled

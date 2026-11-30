@@ -494,3 +494,19 @@ Mỗi style lưu thêm 1 trường **mô tả** (bằng tiếng Việt, ngắn g
 - Đoạn chữ trong khung Ảnh tham chiếu rút gọn thành đúng 1 dòng: `Đã chọn {refImages.length}/10`. Hành vi không đổi (vẫn tối đa 10 ảnh, nút + thêm ảnh, xóa thì dồn lên, slot bypass) — chỉ bỏ chữ giải thích. Comment code phía trên giữ nguyên (ghi chú cho dev, không hiện ra UI).
 - Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS.
 - Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — mở khung Ảnh tham chiếu, dòng đếm chỉ còn "Đã chọn N/10".
+
+## v0.1.23 (01/12/2026) — Rút gọn chữ mô tả trong form
+
+### Hung sửa (00:15)
+- Chữ mô tả dài trong form không cần thiết — rút gọn hết:
+  - "Style là preset prompt gắn vào cuối prompt + tag lọc gallery. Ảnh sẽ lưu vào thư mục h3_image/realistic/ (tên file realistic_thoi-trang_00001_.png…)." → "Chọn phong cách".
+  - "Thể loại của bức ảnh — agent đọc mô tả chủ đề để viết prompt đúng loại. Khác với “Chủ đề chung” của batch bên dưới (text tự do). Chủ đề không đổi thư mục lưu hay hậu tố prompt." → "Chọn chủ đề".
+  - "2944×3936 px — Full 11 MP — chi tiết cao, chạy lâu hơn, hợp ảnh cần crop lại hoặc in ấn." → "2944x3936px".
+  - "Prompt tự viết / Prompt bổ sung (tiếng Anh, dùng khi tắt AI)" → "Prompt (Sử dụng tiếng Anh khi tắt AI)".
+  - Xóa hẳn "Chỉ dùng ảnh của đúng nhân vật làm Picture 1."
+
+### Sửa
+- `src/pages/Workshop.tsx`: mô tả dưới dropdown Style → "Chọn phong cách"; mô tả dưới dropdown Chủ đề → "Chọn chủ đề"; nhãn ô prompt → "Prompt (Sử dụng tiếng Anh khi tắt AI)"; xóa đoạn "Chỉ dùng ảnh của đúng nhân vật làm Picture 1.".
+- `src/lib/sizes.ts`: `sizeDescription` giờ chỉ trả kích thước pixel dạng `2944x3936px` (x thường, không khoảng trắng, px dính liền), bỏ hết phần "Full N MP — ..." (cả Workshop lẫn Cài đặt đều dùng chung hàm này nên cùng gọn).
+- Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS.
+- Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — form gọn hơn: Style "Chọn phong cách", Chủ đề "Chọn chủ đề", kích thước chỉ còn "2944x3936px", nhãn prompt mới, không còn dòng Picture 1.
