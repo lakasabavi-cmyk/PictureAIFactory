@@ -463,3 +463,14 @@ Mỗi style lưu thêm 1 trường **mô tả** (bằng tiếng Việt, ngắn g
 - Form hiện chip "Đã nạp N prompt batch — kiểm tra thông số rồi nhấn Tạo ảnh để đưa vào hàng đợi" + nút Hủy (bỏ batch đã nạp) phía trên nút Tạo ảnh; nhãn nút đổi thành `Tạo N ảnh (batch)` khi đã nạp batch.
 - Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS.
 - Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — mở Tạo batch prompt, paste 10 prompt, nhấn Nạp prompt, kiểm tra Style/Chủ đề/Tỉ lệ/Kích thước rồi nhấn Tạo ảnh (nút hiện `Tạo 10 ảnh (batch)`).
+
+## v0.1.20 (30/11/2026 tối) — Bỏ mục "Tạo hàng loạt (Batch)" thừa
+
+### Hung sửa (23:38)
+- Ở trên đã có Tạo batch prompt rồi, ở dưới còn có Tạo hàng loạt (Batch) là thừa.
+
+### Sửa (chỉ `src/pages/Workshop.tsx`)
+- Xóa hẳn mục "⚡ Tạo hàng loạt (Batch)" ở dưới nút Tạo ảnh (cả khung thu gọn/mở rộng, dropdown Chế độ "Theo chủ đề", ô Chủ đề chung, ô Số lượng 1–40, nút Tạo hàng loạt, ghi chú chạy qua đêm). Giờ chỉ còn 1 đường batch duy nhất: nút **Tạo batch prompt** ở trên (mỗi dòng 1 prompt, Nạp prompt rồi nhấn Tạo ảnh như v0.1.19). Muốn chạy N ảnh cùng 1 chủ đề thì paste chủ đề đó thành N dòng trong Tạo batch prompt.
+- Dọn code chết theo: xóa state `batchOpen`/`batchTheme`/`batchQty`, hàm `submitBatchTheme`, và dòng `setBatchQty(...)` trong effect nạp settings. Hàm `startBatch` giữ nguyên (đường lines batch vẫn dùng); `defaultQuantity` trong settings giữ lại (trường settings cũ, không xóa).
+- Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS; grep không còn tham chiếu `batchQty`/`batchTheme`/`batchOpen`/`submitBatchTheme`.
+- Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — form chỉ còn nút Tạo batch prompt, không còn mục Tạo hàng loạt ở dưới nữa.

@@ -202,11 +202,6 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
   const [seedText, setSeedText] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
-  // --- Batch theo chủ đề ---
-  const [batchOpen, setBatchOpen] = useState(true)
-  const [batchTheme, setBatchTheme] = useState('')
-  const [batchQty, setBatchQty] = useState(1)
-
   // --- Batch prompt (tính năng 5) ---
   const [batchPromptOpen, setBatchPromptOpen] = useState(false)
   const [batchPromptText, setBatchPromptText] = useState('')
@@ -353,7 +348,6 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
               ? 1
               : 16
         )
-        setBatchQty(Math.max(1, Math.min(40, s.defaultQuantity || 1)))
       } catch {
         // dùng mặc định
       }
@@ -537,16 +531,6 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
       }
       showToast(`Batch thất bại: ${errText(e)}`)
     }
-  }
-
-  const submitBatchTheme = () => {
-    const theme = batchTheme.trim()
-    if (!theme) {
-      showToast('Nhập chủ đề chung trước đã')
-      return
-    }
-    const qty = Math.max(1, Math.min(40, batchQty || 1))
-    void startBatch(Array.from({ length: qty }, () => theme), 'theme')
   }
 
   const submitBatchPrompts = () => {
@@ -1308,73 +1292,6 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
               ? `Tạo ${batchLines.length} ảnh (batch)`
               : 'Tạo ảnh'}
         </button>
-
-        {/* Batch theo chủ đề */}
-        <div className="mt-4 border-t border-slate-800 pt-3">
-          <div className="mb-2 flex items-center justify-between">
-            <h3 className="text-sm font-semibold">⚡ Tạo hàng loạt (Batch)</h3>
-            <button
-              onClick={() => setBatchOpen((o) => !o)}
-              className="rounded px-2 py-1 text-xs text-slate-400 hover:bg-slate-800"
-            >
-              {batchOpen ? 'Rút gọn' : 'Mở rộng'}
-            </button>
-          </div>
-          {batchOpen ? (
-            <>
-              <div className="mb-2">
-                <label className={labelCls} htmlFor="batchMode">
-                  Chế độ
-                </label>
-                <select id="batchMode" disabled className={`${inputCls} opacity-60`}>
-                  <option>Theo chủ đề</option>
-                </select>
-              </div>
-              <div className="mb-2">
-                <label className={labelCls} htmlFor="batchTheme">
-                  Chủ đề chung — text tự do cho cả batch (khác dropdown
-                  &ldquo;Chủ đề ảnh&rdquo; ở trên)
-                </label>
-                <input
-                  id="batchTheme"
-                  value={batchTheme}
-                  onChange={(e) => setBatchTheme(e.target.value)}
-                  placeholder="Nhập chủ đề chung..."
-                  className={inputCls}
-                />
-              </div>
-              <div className="mb-2">
-                <label className={labelCls} htmlFor="batchQty">
-                  Số lượng (1–40)
-                </label>
-                <input
-                  id="batchQty"
-                  type="number"
-                  min={1}
-                  max={40}
-                  value={batchQty}
-                  onChange={(e) =>
-                    setBatchQty(
-                      Math.max(1, Math.min(40, Number(e.target.value) || 1))
-                    )
-                  }
-                  className={inputCls}
-                />
-              </div>
-              <button
-                onClick={submitBatchTheme}
-                disabled={submitting}
-                className="w-full rounded-lg border border-indigo-600 px-4 py-2.5 text-sm font-semibold text-indigo-300 hover:bg-indigo-600/20 disabled:opacity-50"
-              >
-                Tạo hàng loạt
-              </button>
-              <p className="mt-2 text-[11px] leading-snug text-slate-500">
-                Batch chạy tuần tự qua đêm; app tự giải phóng VRAM trước và
-                sau batch, máy không ngủ trong lúc chạy.
-              </p>
-            </>
-          ) : null}
-        </div>
       </section>
 
       {/* ===== Cột phải: Gallery ===== */}
