@@ -98,6 +98,12 @@ export function loadSettings(): AppSettings {
     // lưu theo job, không lưu "ảnh lần trước" trong settings nữa): dọn
     // khỏi file settings cũ để lần save sau không mang theo.
     delete (merged as Record<string, unknown>).lastPicture1Name
+    // Tỉ lệ cũ sai tên (v0.1.36): settings lưu '4:3 (Landscape Standard)'
+    // trong khi workflow chỉ có '4:3 (Standard)' — đổi tên cho đúng để
+    // form mở lên không mang tỉ lệ sai đi submit (Hung gặp 02:24 01/12).
+    if (merged.aspectRatio === '4:3 (Landscape Standard)') {
+      merged.aspectRatio = '4:3 (Standard)'
+    }
     // Danh sách style (tính năng 7): file settings cũ chưa có styles, hoặc
     // danh sách rỗng / hỏng thì seed lại 9 preset mặc định. Style cũ thiếu
     // trường description (thêm 18:59) thì giữ lại, description để trống.

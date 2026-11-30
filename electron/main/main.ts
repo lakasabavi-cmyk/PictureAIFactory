@@ -768,6 +768,17 @@ ipcMain.handle(
         if (node) node.inputs[pic.input] = pic.filename
       }
       if (detected.aspect && req.aspect) {
+        // Chặn tỉ lệ không có trong workflow (v0.1.36): vd '4:3
+        // (Landscape Standard)' trong khi workflow chỉ có '4:3
+        // (Standard)' — gửi đi thì ComfyUI loại SaveImage, không ra ảnh
+        // (Hung gặp 02:24 01/12). Báo rõ để chọn lại, thay vì lỗi node
+        // khó hiểu ở ComfyUI.
+        const opts = detected.aspect.options
+        if (opts && opts.length > 0 && !opts.includes(req.aspect)) {
+          throw new Error(
+            `Tỉ lệ "${req.aspect}" không có trong workflow — chọn lại tỉ lệ trong danh sách`
+          )
+        }
         apiPrompt[String(detected.aspect.nodeId)].inputs[
           detected.aspect.input
         ] = req.aspect

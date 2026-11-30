@@ -625,26 +625,47 @@ export function detectOverrides(
   picSlots.sort((a, b) => a.slot - b.slot)
   if (picSlots.length > 0) out.pictures = picSlots
 
-  // Aspect ratio: ResolutionSelector — first widget is the ratio combo.
+  // Aspect ratio: ResolutionSelector — input "aspect_ratio" là combo tỉ lệ.
+  // Tìm cả input lẫn spec theo TÊN (không lấy phần tử [0] — thứ tự key
+  // trong /object_info thật không đảm bảo; widgetMap đánh chỉ số theo vị
+  // trí input trong spec, nên widgetInput(id, 0) chỉ đúng khi aspect_ratio
+  // là input đầu tiên, mà server thật có thể xếp megapixels trước).
+  // Combo có 2 dạng: [danh-sách, config] (stub) và ["COMBO", {options}]
+  // (server thật — dạng này detect cũ bỏ qua nên options về undefined,
+  // dropdown rơi về FALLBACK_ASPECTS sai tên 4:3, Hung gặp lỗi 02:24
+  // 01/12/2026: '4:3 (Landscape Standard)' not in list).
   const aspectNode = nodes.find((n) => n.type === 'ResolutionSelector')
   if (aspectNode) {
-    const input = widgetInput(aspectNode.id, 0)
+    const widgetNames = Object.values(
+      conversion.widgetMap[aspectNode.id] ?? {}
+    )
+    const input = widgetNames.includes('aspect_ratio')
+      ? 'aspect_ratio'
+      : widgetInput(aspectNode.id, 0)
     if (input) {
       const spec = objectInfo['ResolutionSelector']?.input
-      const first = spec?.required
-        ? Object.values(spec.required)[0]
-        : undefined
-      // Combo trong /object_info có dạng [danh-sách-lựa-chọn, config]
-      // (tuple 2 phần tử) — lấy phần tử [0] mới là danh sách; đừng lấy
-      // nguyên tuple (lỗi cũ: options thành [[...tỉ-lệ], {}]).
+      const required = spec?.required as
+        | Record<string, unknown>
+        | undefined
+      const aspectSpec =
+        (required?.['aspect_ratio'] as unknown) ??
+        (required ? Object.values(required)[0] : undefined)
       let options: string[] | undefined
-      if (Array.isArray(first) && Array.isArray(first[0])) {
-        options = first[0] as string[]
-      } else if (
-        Array.isArray(first) &&
-        first.every((v) => typeof v === 'string')
-      ) {
-        options = first as string[]
+      if (Array.isArray(aspectSpec)) {
+        if (Array.isArray(aspectSpec[0])) {
+          options = aspectSpec[0] as string[]
+        } else if (
+          aspectSpec[0] === 'COMBO' &&
+          aspectSpec[1] &&
+          typeof aspectSpec[1] === 'object' &&
+          Array.isArray(
+            (aspectSpec[1] as { options?: unknown }).options
+          )
+        ) {
+          options = (aspectSpec[1] as { options: string[] }).options
+        } else if (aspectSpec.every((v) => typeof v === 'string')) {
+          options = aspectSpec as string[]
+        }
       }
       out.aspect = { nodeId: aspectNode.id, input, options }
     }

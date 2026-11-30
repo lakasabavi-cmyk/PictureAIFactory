@@ -663,3 +663,20 @@ Mỗi style lưu thêm 1 trường **mô tả** (bằng tiếng Việt, ngắn g
 - `electron/main/main.ts` — `callModel`: timeout mỗi lần gọi **60s → 120s** (`AbortSignal.timeout(120000)`). Lỗi timeout được nhận diện (`TimeoutError` hoặc message "timed out"/"aborted") và báo rõ "Gemini phản hồi quá chậm (timeout)". Fallback mở rộng: model chính lỗi **404, 503 HOẶC timeout** thì thử lại 1 lần bằng gemini-3.5-flash-lite (ghi log warn). Lỗi 404/503/timeout đều không thử lại khi model đang dùng đã là lite.
 - Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS. (Timeout thật với key của anh không tái tạo được từ máy này — key khác, mạng khác; sửa theo cơ chế: nới timeout + fallback cả khi timeout.)
 - Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — nhập lại mẫu tiếng Việt rồi bấm ✨ (đơn hoặc batch). Nếu vẫn timeout thì báo lại cho em kèm thời gian chờ bao lâu và lỗi hiện ra là gì — có thể model 3.8-flash quá tải với key anh, lúc đó đổi ô Model trong form agent sang gemini-3.5-flash-lite để gọi thẳng model nhanh.
+
+## v0.1.36 (01/12/2026) — Sửa lỗi tỉ lệ 4:3 không ra ảnh
+
+### Hung sửa (02:26)
+- Lỗi với ảnh 4:3, ảnh 3:4 vẫn chạy.
+
+### Log Hung gửi (02:25) — nguyên nhân rõ ràng
+- Prompt từ AI đã soạn xong (log 02:23:47: 3.8-flash 503 → fallback sang 3.5-flash-lite OK). Lỗi ở bước submit: node 24 (ResolutionSelector) báo `value_not_in_list` — app gửi tỉ lệ `'4:3 (Landscape Standard)'` nhưng workflow chỉ có `'4:3 (Standard)'`. Vì node 34 (SaveImage) phụ thuộc node 24 nên bị loại theo → không ra ảnh. 3:4 vẫn chạy vì tên `'3:4 (Portrait Standard)'` trùng khớp ở cả hai bên.
+- Gốc rễ có 2 chỗ, cùng một bệnh "lấy theo vị trí thay vì theo tên" trong `detectOverrides` (comfy.ts): (1) tìm input bằng `widgetInput(id, 0)` — chỉ đúng khi `aspect_ratio` là input đầu tiên, mà server thật có thể xếp `megapixels` trước (widgetMap đánh chỉ số theo vị trí input trong spec); (2) lấy options bằng `Object.values(required)[0]` và chỉ xử lý dạng `[danh-sách, config]`, bỏ qua dạng `["COMBO", {options}]` của server thật — nên options về `undefined`, dropdown rơi về `FALLBACK_ASPECTS` với tên 4:3 sai.
+
+### Sửa
+- `electron/main/comfy.ts` — `detectOverrides`: tìm input `aspect_ratio` theo TÊN trong widgetMap (không còn `widgetInput(id, 0)`), tìm spec `aspect_ratio` theo tên, xử lý cả 2 dạng combo (`[danh-sách, config]` và `["COMBO", {options}]`).
+- `src/pages/Workshop.tsx` — `FALLBACK_ASPECTS` sửa thành đúng 8 tỉ lệ của workflow (thêm 2:3, 3:2, 21:9; `'4:3 (Landscape Standard)'` → `'4:3 (Standard)'`). Thêm effect: khi detect xong mà tỉ lệ đang chọn không có trong danh sách workflow thì tự về "(Theo workflow)".
+- `electron/main/settings.ts` — migration khi load: settings cũ lưu `'4:3 (Landscape Standard)'` thì đổi thành `'4:3 (Standard)'`.
+- `electron/main/main.ts` — submit chặn tỉ lệ không có trong workflow: báo rõ `Tỉ lệ "..." không có trong workflow — chọn lại tỉ lệ trong danh sách` thay vì để ComfyUI loại SaveImage rồi mới báo node_errors khó hiểu.
+- Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS; test detect với object_info dạng server thật (aspect_ratio dạng `["COMBO", {options}]`, không phải key đầu tiên) → PASS: node 24, input `aspect_ratio`, đủ 8 tỉ lệ thật, có `'4:3 (Standard)'`, không còn tên sai.
+- Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — chọn tỉ lệ **4:3** rồi tạo ảnh lại. Dropdown giờ chỉ còn đúng 8 tỉ lệ của workflow, và tỉ lệ cũ sai tên trong settings cũng tự đổi đúng.

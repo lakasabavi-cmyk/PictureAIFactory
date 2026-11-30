@@ -36,11 +36,14 @@ import type {
 } from '../types/ipc'
 
 const FALLBACK_ASPECTS = [
-  '16:9 (Widescreen)',
-  '9:16 (Portrait Widescreen)',
   '1:1 (Square)',
+  '2:3 (Portrait Photo)',
+  '3:2 (Photo)',
   '3:4 (Portrait Standard)',
-  '4:3 (Landscape Standard)',
+  '4:3 (Standard)',
+  '9:16 (Portrait Widescreen)',
+  '16:9 (Widescreen)',
+  '21:9 (Ultrawide)',
 ]
 
 // Hậu tố chi tiết ở cuối mỗi prompt đã soạn (v0.1.33: dặn Gemini viết
@@ -430,6 +433,16 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
       cancelled = true
     }
   }, [detectCompare])
+
+  // Tỉ lệ đang chọn không có trong workflow thì về "(Theo workflow)"
+  // (v0.1.36): vd settings cũ lưu '4:3 (Landscape Standard)' trong khi
+  // workflow chỉ có '4:3 (Standard)' — để nguyên thì submit gửi tỉ lệ
+  // sai, ComfyUI loại SaveImage, không ra ảnh (Hung gặp 02:24 01/12).
+  useEffect(() => {
+    const opts = detected?.aspectOptions
+    if (!opts || opts.length === 0) return
+    setAspect((cur) => (cur !== '' && !opts.includes(cur) ? '' : cur))
+  }, [detected])
 
   useEffect(() => {
     const t = window.setInterval(() => void pollJobs(), 2000)
