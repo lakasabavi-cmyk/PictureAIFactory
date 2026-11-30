@@ -2,7 +2,25 @@
 import type { StylePreset } from '../lib/styles'
 import type { Topic } from '../lib/topics'
 
-export type AgentId = 'off' | 'gemini'
+/** Id agent đang chọn: 'off' = tắt, còn lại là id trong AppSettings.agents. */
+export type AgentId = string
+
+/** 1 agent đã nhập key (mục API trong Cài đặt, v0.1.30): tên + URL API +
+ *  API key. Menu agent trên header chỉ liệt kê agent đã nhập key. */
+export type AgentConfig = {
+  id: string
+  name: string
+  apiUrl: string
+  apiKey: string
+}
+
+/** Kết quả kiểm tra API (nút "Kiểm tra API" trong Cài đặt → API). */
+export type AgentTestResult = {
+  ok: boolean
+  /** Số model API trả về (Gemini: GET {url}/models). */
+  models?: number
+  error?: string
+}
 
 export type AppSettings = {
   comfyUrl: string
@@ -10,7 +28,7 @@ export type AppSettings = {
   outputDir: string
   aspectRatio: string
   defaultQuantity: number
-  /** Agent đang chọn (tính năng 3). v0.1 chỉ có off / gemini. */
+  /** Agent đang chọn (tính năng 3): 'off' hoặc id trong `agents`. */
   agent: AgentId
   /** Giải phóng VRAM sau mỗi ảnh (tính năng 1). Mặc định chỉ free trước/sau batch. */
   freeAfterEachImage: boolean
@@ -24,10 +42,10 @@ export type AppSettings = {
   /** Danh sách chủ đề (tính năng 8): tên + mô tả cho agent.
    *  Sửa/thêm trong Cài đặt; seed mặc định = 13 chủ đề trong lib/topics. */
   topics: Topic[]
-  /** API key Gemini (mục API trong Cài đặt) — dùng khi agent gọi Gemini thật (v0.3). */
-  geminiApiKey: string
-  /** URL API Gemini (mục API trong Cài đặt). */
-  geminiApiUrl: string
+  /** Danh sách agent đã nhập key (mục API trong Cài đặt, v0.1.30).
+   *  Mỗi agent có tên + URL API + API key; menu agent trên header chỉ
+   *  liệt kê agent đã nhập key. */
+  agents: AgentConfig[]
   /** Token API đã dùng (mục API — Status). App chưa gọi API nên = 0; số liệu
    *  cập nhật khi agent dùng key ở trên. */
   apiTokensUsed: number

@@ -3,7 +3,7 @@ import { app } from 'electron'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { AppSettings } from '../../src/types/ipc'
+import type { AgentConfig, AppSettings } from '../../src/types/ipc'
 import { STYLE_PRESETS, type StylePreset } from '../../src/lib/styles'
 import { TOPICS, type Topic } from '../../src/lib/topics'
 
@@ -18,13 +18,16 @@ const DEFAULTS: AppSettings = {
   defaultSize: 16,
   styles: STYLE_PRESETS,
   topics: TOPICS,
-  geminiApiKey: '',
-  geminiApiUrl: 'https://generativelanguage.googleapis.com/v1beta',
+  agents: [],
   apiTokensUsed: 0,
   apiTokensLimit: 0,
   language: 'vi',
   appearance: 'dark',
 }
+
+/** URL API mặc định cho agent Gemini (khi thêm agent mới). */
+export const DEFAULT_GEMINI_API_URL =
+  'https://generativelanguage.googleapis.com/v1beta'
 
 /**
  * Thư mục output mặc định của Comfy Desktop trên Windows:
@@ -116,6 +119,55 @@ export function loadSettings(): AppSettings {
       )
       .map((t) => ({ name: t.name, description: t.description }))
     merged.topics = validTopics.length > 0 ? validTopics : [...TOPICS]
+    // Danh sách agent (v0.1.30): file settings cũ (v0.1.28) chỉ có
+    // geminiApiKey/geminiApiUrl đơn — chuyển thành 1 agent tên Gemini
+    // (chỉ khi đã nhập key; URL mặc định vẫn là Gemini nên không mất gì).
+    const raw = parsed as Partial<AppSettings> & {
+      geminiApiKey?: string
+      geminiApiUrl?: string
+    }
+    const validAgents = (
+      Array.isArray(merged.agents) ? merged.agents : []
+    )
+      .filter(
+        (a): a is AgentConfig =>
+          !!a &&
+          typeof a.id === 'string' &&
+          a.id.trim() !== '' &&
+          typeof a.name === 'string' &&
+          a.name.trim() !== ''
+      )
+      .map((a) => ({
+        id: a.id,
+        name: a.name.trim(),
+        apiUrl: typeof a.apiUrl === 'string' ? a.apiUrl : '',
+        apiKey: typeof a.apiKey === 'string' ? a.apiKey : '',
+      }))
+    if (
+      validAgents.length === 0 &&
+      typeof raw.geminiApiKey === 'string' &&
+      raw.geminiApiKey.trim() !== ''
+    ) {
+      validAgents.push({
+        id: 'gemini',
+        name: 'Gemini',
+        apiUrl:
+          typeof raw.geminiApiUrl === 'string' && raw.geminiApiUrl.trim() !== ''
+            ? raw.geminiApiUrl.trim()
+            : DEFAULT_GEMINI_API_URL,
+        apiKey: raw.geminiApiKey.trim(),
+      })
+    }
+    merged.agents = validAgents
+    // Dọn trường cũ geminiApiKey/geminiApiUrl khỏi file settings cũ.
+    delete (merged as Record<string, unknown>).geminiApiKey
+    delete (merged as Record<string, unknown>).geminiApiUrl
+    // Agent đang chọn: nếu id không còn trong danh sách, hoặc agent đó
+    // chưa nhập key, thì về 'off'.
+    const selectedAgent = merged.agents.find((a) => a.id === merged.agent)
+    if (merged.agent !== 'off' && (!selectedAgent || !selectedAgent.apiKey.trim())) {
+      merged.agent = 'off'
+    }
     return merged
   } catch {
     const fallback: AppSettings = {

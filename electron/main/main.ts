@@ -44,6 +44,7 @@ import {
   type GraphWorkflow,
 } from './comfy'
 import type {
+  AgentTestResult,
   AppInfo,
   AppSettings,
   ComfyStatusInfo,
@@ -188,6 +189,49 @@ ipcMain.handle(
       return { ok: true }
     }
     return { ok: false, error: 'Chỉ mở được link https://' }
+  }
+)
+
+/** Kiểm tra API key/URL (nút "Kiểm tra API" trong Cài đặt → API):
+ *  Gemini: GET {apiUrl}/models?key=... — key đúng thì 200 + danh sách
+ *  model; key sai thì 400/401/403 kèm thông báo lỗi của Google. */
+ipcMain.handle(
+  'agent:testApi',
+  async (
+    _e,
+    req: { apiUrl: string; apiKey: string }
+  ): Promise<AgentTestResult> => {
+    const base = (req.apiUrl || '').trim().replace(/\/+$/, '')
+    const key = (req.apiKey || '').trim()
+    if (!base) return { ok: false, error: 'Chưa nhập URL API' }
+    if (!key) return { ok: false, error: 'Chưa nhập API Key' }
+    try {
+      const res = await fetch(`${base}/models?key=${encodeURIComponent(key)}`, {
+        method: 'GET',
+      })
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`
+        try {
+          const body = (await res.json()) as {
+            error?: { message?: string }
+          }
+          if (body?.error?.message) msg = body.error.message
+        } catch {
+          // giữ nguyên HTTP status
+        }
+        return { ok: false, error: msg }
+      }
+      const data = (await res.json()) as { models?: unknown[] }
+      return {
+        ok: true,
+        models: Array.isArray(data.models) ? data.models.length : 0,
+      }
+    } catch (e) {
+      return {
+        ok: false,
+        error: e instanceof Error ? e.message : String(e),
+      }
+    }
   }
 )
 

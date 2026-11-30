@@ -19,7 +19,12 @@ import {
   sizeOptionLabel,
   sizeOptions,
 } from '../lib/sizes'
-import type { AgentId, AppSettings, DetectedNodesInfo } from '../types/ipc'
+import type {
+  AgentConfig,
+  AgentId,
+  AppSettings,
+  DetectedNodesInfo,
+} from '../types/ipc'
 
 type Props = {
   agent: AgentId
@@ -45,8 +50,6 @@ export default function Settings({ agent, active }: Props) {
   // --- Cài đặt 2 cột (v0.1.28): menu trái + nội dung phải ---
   type SettingsSection = 'api' | 'general' | 'output' | 'log' | 'about'
   const [section, setSection] = useState<SettingsSection>('api')
-  // Hiện/ẩn API key trong mục API.
-  const [showApiKey, setShowApiKey] = useState(false)
   // Phiên bản app (mục About).
   const [appVersion, setAppVersion] = useState<string>('')
   useEffect(() => {
@@ -55,6 +58,30 @@ export default function Settings({ agent, active }: Props) {
       .then((i) => setAppVersion(i.version))
       .catch(() => undefined)
   }, [])
+
+  // --- Quản lý Agent (mục API, v0.1.30): form nhập Agent name + URL API +
+  // API Key; danh sách agent đã nhập key; nút Kiểm tra API. Thêm/sửa/xóa
+  // lưu ngay vào settings (không chờ nút "Lưu cài đặt" ở chân trang).
+  // URL API mặc định khi thêm agent mới (Gemini).
+  const DEFAULT_AGENT_API_URL =
+    'https://generativelanguage.googleapis.com/v1beta'
+  const [agentsDraft, setAgentsDraft] = useState<AgentConfig[] | null>(null)
+  const [agentForm, setAgentForm] = useState<{
+    id: string | null
+    name: string
+    apiUrl: string
+    apiKey: string
+  }>({ id: null, name: '', apiUrl: DEFAULT_AGENT_API_URL, apiKey: '' })
+  const [agentFormError, setAgentFormError] = useState<string | null>(null)
+  const [agentFormMsg, setAgentFormMsg] = useState<string | null>(null)
+  const [showAgentKey, setShowAgentKey] = useState(false)
+  // Kiểm tra API: id agent đang gọi + kết quả (hiện ngay dưới agent đó).
+  const [testingAgentId, setTestingAgentId] = useState<string | null>(null)
+  const [testResult, setTestResult] = useState<{
+    id: string
+    ok: boolean
+    text: string
+  } | null>(null)
 
   useEffect(() => {
     window.electronAPI
@@ -72,6 +99,11 @@ export default function Settings({ agent, active }: Props) {
   useEffect(() => {
     if (settings && topicsDraft === null) setTopicsDraft(settings.topics)
   }, [settings, topicsDraft])
+
+  // Nạp bản nháp danh sách agent 1 lần khi settings về.
+  useEffect(() => {
+    if (settings && agentsDraft === null) setAgentsDraft(settings.agents ?? [])
+  }, [settings, agentsDraft])
 
   // --- Nhật ký bền vững (v0.1.2): file log xem lại từ Cài đặt ---
   const [logPath, setLogPath] = useState<string>('')
@@ -242,6 +274,108 @@ export default function Settings({ agent, active }: Props) {
     window.setTimeout(() => setTopicsSavedMsg(null), 3000)
   }
 
+  // --- Quản lý Agent (mục API, v0.1.30) ---
+  const resetAgentForm = () => {
+    setAgentForm({
+      id: null,
+      name: '',
+      apiUrl: DEFAULT_AGENT_API_URL,
+      apiKey: '',
+    })
+    setAgentFormError(null)
+  }
+
+  const saveAgent = async () => {
+    const name = agentForm.name.trim()
+    if (!name) {
+      setAgentFormError('Chưa nhập tên agent')
+      return
+    }
+    if (!agentForm.apiKey.trim()) {
+      setAgentFormError('Chưa nhập API Key')
+      return
+    }
+    const list = agentsDraft ?? []
+    if (
+      list.some(
+        (a) =>
+          a.name.trim().toLowerCase() === name.toLowerCase() &&
+          a.id !== agentForm.id
+      )
+    ) {
+      setAgentFormError(`Agent "${name}" đã có — mỗi agent 1 tên riêng`)
+      return
+    }
+    const entry: AgentConfig = {
+      id:
+        agentForm.id ??
+        `agent-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      apiUrl: agentForm.apiUrl.trim(),
+      apiKey: agentForm.apiKey.trim(),
+    }
+    const next = agentForm.id
+      ? list.map((a) => (a.id === agentForm.id ? entry : a))
+      : [...list, entry]
+    setAgentFormError(null)
+    await save({ ...settings, agents: next })
+    setAgentsDraft(next)
+    setAgentFormMsg(
+      agentForm.id ? 'Đã lưu agent' : 'Đã thêm agent — chọn ở menu agent trên header'
+    )
+    window.setTimeout(() => setAgentFormMsg(null), 4000)
+    resetAgentForm()
+  }
+
+  const startEditAgent = (a: AgentConfig) => {
+    setAgentForm({ id: a.id, name: a.name, apiUrl: a.apiUrl, apiKey: a.apiKey })
+    setAgentFormError(null)
+    setTestResult(null)
+  }
+
+  const deleteAgent = async (id: string) => {
+    const next = (agentsDraft ?? []).filter((a) => a.id !== id)
+    const patch: Partial<AppSettings> = { agents: next }
+    // Agent đang chọn bị xóa thì về Off.
+    if (settings.agent === id) patch.agent = 'off'
+    await save({ ...settings, ...patch })
+    setAgentsDraft(next)
+    if (agentForm.id === id) resetAgentForm()
+    setTestResult((prev) => (prev?.id === id ? null : prev))
+  }
+
+  const testAgent = async (a: AgentConfig) => {
+    setTestingAgentId(a.id)
+    setTestResult(null)
+    try {
+      const r = await window.electronAPI.testApi({
+        apiUrl: a.apiUrl,
+        apiKey: a.apiKey,
+      })
+      setTestResult({
+        id: a.id,
+        ok: r.ok,
+        text: r.ok
+          ? `API đúng — tìm thấy ${r.models ?? 0} model`
+          : `API lỗi: ${r.error ?? 'không rõ nguyên nhân'}`,
+      })
+    } catch (e) {
+      setTestResult({
+        id: a.id,
+        ok: false,
+        text: `Kiểm tra thất bại: ${e instanceof Error ? e.message : String(e)}`,
+      })
+    } finally {
+      setTestingAgentId(null)
+    }
+  }
+
+  // Tên agent đang chọn (hiện trong mục API).
+  const selectedAgentName =
+    agent === 'off'
+      ? 'Off'
+      : (agentsDraft ?? []).find((a) => a.id === agent)?.name ?? agent
+
   const detect = async () => {
     setDetecting(true)
     setDetectError(null)
@@ -358,45 +492,171 @@ export default function Settings({ agent, active }: Props) {
                 <h3 className="mb-1 text-sm font-semibold">API Key</h3>
                 <p className="mb-3 text-xs leading-relaxed text-slate-400">
                   Agent đang chọn:{' '}
-                  <strong>{agent === 'gemini' ? 'Gemini' : 'Off'}</strong>{' '}
-                  (đổi ở nút trên header). Nhập URL và API key của agent để
-                  agent soạn prompt bằng AI thật thay cho mẫu cố định. Key
-                  chỉ lưu trên máy này (file settings.json).
+                  <strong>{selectedAgentName}</strong> (đổi ở menu agent
+                  trên header — menu chỉ liệt kê agent đã nhập key). Nhập
+                  tên, URL và API key của agent để agent soạn prompt bằng AI
+                  thật thay cho mẫu cố định. Key chỉ lưu trên máy này (file
+                  settings.json).
                 </p>
-                <div className="mb-3">
-                  <label className={labelCls} htmlFor="geminiApiUrl">
-                    URL API (Gemini)
-                  </label>
-                  <input
-                    id="geminiApiUrl"
-                    value={settings.geminiApiUrl}
-                    onChange={(e) => set('geminiApiUrl', e.target.value)}
-                    placeholder="https://generativelanguage.googleapis.com/v1beta"
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className={labelCls} htmlFor="geminiApiKey">
-                    API Key (Gemini)
-                  </label>
-                  <div className="flex gap-2">
+
+                {/* Danh sách agent đã nhập key */}
+                {(agentsDraft ?? []).length === 0 ? (
+                  <p className="mb-3 text-xs text-slate-500">
+                    Chưa có agent nào — nhập tên, URL và API key ở dưới để
+                    thêm.
+                  </p>
+                ) : (
+                  (agentsDraft ?? []).map((a) => (
+                    <div
+                      key={a.id}
+                      className="mb-2 rounded-lg border border-slate-800 bg-slate-950 p-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold">
+                          {a.name}
+                          {agent === a.id ? (
+                            <span className="ml-2 text-xs text-emerald-400">
+                              đang chọn
+                            </span>
+                          ) : null}
+                        </span>
+                        <span className="text-xs text-slate-500">
+                          key: ••••••••
+                        </span>
+                      </div>
+                      <p className="mt-1 break-all text-[11px] text-slate-500">
+                        {a.apiUrl || '(chưa nhập URL)'}
+                      </p>
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <button
+                          onClick={() => void testAgent(a)}
+                          disabled={testingAgentId === a.id}
+                          className="rounded-lg border border-slate-700 px-3 py-1 text-xs hover:bg-slate-800 disabled:opacity-50"
+                        >
+                          {testingAgentId === a.id
+                            ? 'Đang kiểm tra…'
+                            : 'Kiểm tra API'}
+                        </button>
+                        <button
+                          onClick={() => startEditAgent(a)}
+                          className="rounded-lg border border-slate-700 px-3 py-1 text-xs hover:bg-slate-800"
+                        >
+                          Sửa
+                        </button>
+                        <button
+                          onClick={() => void deleteAgent(a.id)}
+                          className="rounded-lg border border-slate-700 px-3 py-1 text-xs text-red-300 hover:bg-slate-800"
+                        >
+                          Xóa
+                        </button>
+                      </div>
+                      {testResult?.id === a.id ? (
+                        <p
+                          className={`mt-2 text-xs ${
+                            testResult.ok
+                              ? 'text-emerald-400'
+                              : 'text-red-400'
+                          }`}
+                        >
+                          {testResult.text}
+                        </p>
+                      ) : null}
+                    </div>
+                  ))
+                )}
+
+                {/* Form nhập Agent name + URL API + API Key */}
+                <div className="mt-3 rounded-lg border border-slate-800 bg-slate-950 p-3">
+                  <p className="mb-2 text-xs font-semibold text-slate-300">
+                    {agentForm.id ? 'Sửa agent' : 'Thêm agent mới'}
+                  </p>
+                  <div className="mb-2">
+                    <label className={labelCls} htmlFor="agentName">
+                      Agent name
+                    </label>
                     <input
-                      id="geminiApiKey"
-                      type={showApiKey ? 'text' : 'password'}
-                      value={settings.geminiApiKey}
-                      onChange={(e) => set('geminiApiKey', e.target.value)}
-                      placeholder="Dán API key Gemini vào đây"
+                      id="agentName"
+                      value={agentForm.name}
+                      onChange={(e) =>
+                        setAgentForm((f) => ({ ...f, name: e.target.value }))
+                      }
+                      placeholder="Vd: Gemini"
                       className={inputCls}
                     />
-                    <button
-                      onClick={() => setShowApiKey((v) => !v)}
-                      title={showApiKey ? 'Ẩn API key' : 'Hiện API key'}
-                      className="shrink-0 rounded-lg border border-slate-700 px-3 hover:bg-slate-800"
-                    >
-                      {showApiKey ? <EyeOff size={16} /> : <Eye size={16} />}
-                    </button>
                   </div>
+                  <div className="mb-2">
+                    <label className={labelCls} htmlFor="agentApiUrl">
+                      URL API
+                    </label>
+                    <input
+                      id="agentApiUrl"
+                      value={agentForm.apiUrl}
+                      onChange={(e) =>
+                        setAgentForm((f) => ({ ...f, apiUrl: e.target.value }))
+                      }
+                      placeholder="https://generativelanguage.googleapis.com/v1beta"
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls} htmlFor="agentApiKey">
+                      API Key
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id="agentApiKey"
+                        type={showAgentKey ? 'text' : 'password'}
+                        value={agentForm.apiKey}
+                        onChange={(e) =>
+                          setAgentForm((f) => ({
+                            ...f,
+                            apiKey: e.target.value,
+                          }))
+                        }
+                        placeholder="Dán API key vào đây"
+                        className={inputCls}
+                      />
+                      <button
+                        onClick={() => setShowAgentKey((v) => !v)}
+                        title={showAgentKey ? 'Ẩn API key' : 'Hiện API key'}
+                        className="shrink-0 rounded-lg border border-slate-700 px-3 hover:bg-slate-800"
+                      >
+                        {showAgentKey ? (
+                          <EyeOff size={16} />
+                        ) : (
+                          <Eye size={16} />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={() => void saveAgent()}
+                      className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-500"
+                    >
+                      {agentForm.id ? 'Lưu agent' : '+ Thêm agent'}
+                    </button>
+                    {agentForm.id ? (
+                      <button
+                        onClick={resetAgentForm}
+                        className="rounded-lg border border-slate-700 px-3 py-1.5 text-sm hover:bg-slate-800"
+                      >
+                        Hủy
+                      </button>
+                    ) : null}
+                    {agentFormMsg ? (
+                      <span className="text-sm text-emerald-400">
+                        {agentFormMsg}
+                      </span>
+                    ) : null}
+                  </div>
+                  {agentFormError ? (
+                    <p className="mt-2 text-xs text-red-400">
+                      {agentFormError}
+                    </p>
+                  ) : null}
                 </div>
+
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <button
                     onClick={() =>
@@ -418,10 +678,13 @@ export default function Settings({ agent, active }: Props) {
                   </button>
                 </div>
                 <p className="mt-3 text-xs leading-relaxed text-slate-400">
-                  v0.1 chỉ có Off / Gemini. Khi chưa có API key, nút AI soạn
-                  prompt chỉ ghép theo mẫu cố định — không gọi AI thật. Về
-                  sau agent còn có thể render ảnh qua API thay cho local
-                  (cần model tạo ảnh) khi không tiện PC.
+                  Nút "Kiểm tra API" gọi thử {`{URL}/models?key=...`} (Gemini)
+                  để biết key/URL đã đúng chưa — đúng thì báo số model tìm
+                  thấy, sai thì báo lỗi của Google. Khi chưa chọn agent (Off)
+                  hoặc agent chưa có key, nút AI soạn prompt chỉ ghép theo
+                  mẫu cố định — không gọi AI thật. Về sau agent còn có thể
+                  render ảnh qua API thay cho local (cần model tạo ảnh) khi
+                  không tiện PC.
                 </p>
               </div>
             </div>

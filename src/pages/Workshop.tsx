@@ -945,7 +945,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
   // rồi bấm lại thì star soạn lại theo Style/Chủ đề mới.
   const onStarClick = () => {
     if (agent === 'off') {
-      showToast('Chọn agent Gemini ở header để dùng AI soạn prompt')
+      showToast('Chọn agent ở header để dùng AI soạn prompt')
       return
     }
     const rough = stripAgentForm(prompt)
@@ -968,7 +968,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
   // Hậu tố style KHÔNG ghi vào ô (applyStyle gắn lúc submit).
   const onBatchStarClick = () => {
     if (agent === 'off') {
-      showToast('Chọn agent Gemini ở header để dùng AI soạn prompt')
+      showToast('Chọn agent ở header để dùng AI soạn prompt')
       return
     }
     const subject = BATCH_TOPIC_SUBJECT[topic] ?? 'a beautiful scene'
@@ -1198,7 +1198,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
               disabled={agent === 'off'}
               title={
                 agent === 'off'
-                  ? 'Chọn agent Gemini ở header để bật'
+                  ? 'Chọn agent ở header để bật'
                   : 'Nhờ agent soạn prompt đầy đủ từ ý tưởng trong ô rồi điền vào ô này'
               }
               className="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-amber-300 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
@@ -1586,7 +1586,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                 disabled={agent === 'off'}
                 title={
                   agent === 'off'
-                    ? 'Chọn agent Gemini ở header để bật'
+                    ? 'Chọn agent ở header để bật'
                     : 'Nhờ agent soạn batch 10 prompt theo Style và Chủ đề rồi điền vào ô này'
                 }
                 className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs text-amber-300 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"

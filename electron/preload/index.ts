@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
+  AgentTestResult,
   AppInfo,
   AppSettings,
   ComfyStatusInfo,
@@ -15,6 +16,12 @@ export const preload = {
   /** Mở link https:// bằng trình duyệt ngoài. */
   openExternal: (url: string): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke('app:openExternal', url),
+
+  /** Kiểm tra API key/URL (nút "Kiểm tra API" trong Cài đặt → API). */
+  testApi: (req: {
+    apiUrl: string
+    apiKey: string
+  }): Promise<AgentTestResult> => ipcRenderer.invoke('agent:testApi', req),
 
   getSettings: (): Promise<AppSettings> => ipcRenderer.invoke('settings:get'),
 

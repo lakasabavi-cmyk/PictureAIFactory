@@ -10,14 +10,14 @@ import {
 import Workshop from './pages/Workshop'
 import Settings from './pages/Settings'
 import { formatBytes } from './lib/format'
-import type { AgentId, AppInfo, ComfyStatusInfo } from './types/ipc'
+import type {
+  AgentConfig,
+  AgentId,
+  AppInfo,
+  ComfyStatusInfo,
+} from './types/ipc'
 
 type Page = 'workshop' | 'settings'
-
-const AGENT_LABELS: Record<AgentId, string> = {
-  off: 'Off',
-  gemini: 'Gemini',
-}
 
 export default function App() {
   const [page, setPage] = useState<Page>('workshop')
@@ -25,6 +25,10 @@ export default function App() {
   const [status, setStatus] = useState<ComfyStatusInfo | null>(null)
   const [agent, setAgent] = useState<AgentId>('off')
   const [agentOpen, setAgentOpen] = useState(false)
+  // Danh sách agent đã nhập key (menu agent trên header chỉ liệt kê agent
+  // đã nhập key — v0.1.30). Nạp lại khi quay về Xưởng tạo ảnh để menu
+  // khớp với danh sách vừa sửa trong Cài đặt → API.
+  const [agents, setAgents] = useState<AgentConfig[]>([])
   const [freeMsg, setFreeMsg] = useState<string | null>(null)
   const freeTimer = useRef<number | null>(null)
 
@@ -35,16 +39,28 @@ export default function App() {
       .catch(() => undefined)
   }, [])
 
-  useEffect(() => {
-    window.electronAPI.getAppInfo().then(setInfo).catch(() => undefined)
+  const refreshAgents = useCallback(() => {
     window.electronAPI
       .getSettings()
-      .then((s) => setAgent(s.agent ?? 'off'))
+      .then((s) => {
+        setAgents(s.agents ?? [])
+        setAgent(s.agent ?? 'off')
+      })
       .catch(() => undefined)
+  }, [])
+
+  useEffect(() => {
+    window.electronAPI.getAppInfo().then(setInfo).catch(() => undefined)
+    refreshAgents()
     refreshStatus()
     const t = window.setInterval(refreshStatus, 2000)
     return () => window.clearInterval(t)
-  }, [refreshStatus])
+  }, [refreshStatus, refreshAgents])
+
+  // Quay về Xưởng tạo ảnh sau khi sửa agent trong Cài đặt → menu khớp.
+  useEffect(() => {
+    if (page === 'workshop') refreshAgents()
+  }, [page, refreshAgents])
 
   useEffect(() => {
     return () => {
@@ -59,6 +75,14 @@ export default function App() {
       .updateSettings({ agent: next })
       .catch(() => undefined)
   }
+
+  // Agent đã nhập key mới lên menu; agent chưa nhập key thì ẩn.
+  const agentsWithKey = agents.filter((a) => a.apiKey.trim() !== '')
+  // Tên agent đang chọn hiển thị trên nút header.
+  const agentLabel =
+    agent === 'off'
+      ? 'Off'
+      : (agents.find((a) => a.id === agent)?.name ?? agent)
 
   const freeVram = async () => {
     try {
@@ -169,14 +193,14 @@ export default function App() {
             <span className="text-xs text-emerald-400">{freeMsg}</span>
           ) : null}
 
-          {/* Nút chọn agent (tính năng 3) */}
+          {/* Nút chọn agent (tính năng 3, v0.1.30: menu liệt kê agent đã nhập key) */}
           <div className="relative">
             <button
               onClick={() => setAgentOpen((o) => !o)}
               title={
                 online
-                  ? `ComfyUI Online — Agent: ${AGENT_LABELS[agent]}`
-                  : `ComfyUI Offline — Agent: ${AGENT_LABELS[agent]}`
+                  ? `ComfyUI Online — Agent: ${agentLabel}`
+                  : `ComfyUI Offline — Agent: ${agentLabel}`
               }
               className="flex items-center gap-1.5 rounded-md border border-slate-700 px-2 py-1 text-xs font-medium text-slate-100 hover:bg-slate-800"
             >
@@ -186,28 +210,41 @@ export default function App() {
                 }`}
               />
               <Bot size={13} />
-              {AGENT_LABELS[agent]}
+              {agentLabel}
               <ChevronDown size={13} />
             </button>
             {agentOpen ? (
               <div className="absolute right-0 z-50 mt-1 w-44 overflow-hidden rounded-lg border border-slate-700 bg-slate-900 shadow-xl">
-                {(['off', 'gemini'] as AgentId[]).map((a) => (
+                <button
+                  onClick={() => changeAgent('off')}
+                  className={`flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-slate-800 ${
+                    agent === 'off' ? 'text-white' : 'text-slate-300'
+                  }`}
+                >
+                  <span>Off</span>
+                  {agent === 'off' ? (
+                    <span className="text-emerald-400">✓</span>
+                  ) : null}
+                </button>
+                {agentsWithKey.map((a) => (
                   <button
-                    key={a}
-                    onClick={() => changeAgent(a)}
+                    key={a.id}
+                    onClick={() => changeAgent(a.id)}
                     className={`flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-slate-800 ${
-                      agent === a ? 'text-white' : 'text-slate-300'
+                      agent === a.id ? 'text-white' : 'text-slate-300'
                     }`}
                   >
-                    <span>{AGENT_LABELS[a]}</span>
-                    {agent === a ? (
+                    <span>{a.name}</span>
+                    {agent === a.id ? (
                       <span className="text-emerald-400">✓</span>
                     ) : null}
                   </button>
                 ))}
-                <div className="border-t border-slate-800 px-3 py-2 text-[11px] leading-snug text-slate-500">
-                  Danh sách agent + API key thêm sau trong Cài đặt.
-                </div>
+                {agentsWithKey.length === 0 ? (
+                  <div className="border-t border-slate-800 px-3 py-2 text-[11px] leading-snug text-slate-500">
+                    Chưa có agent nào nhập key — thêm trong Cài đặt → API.
+                  </div>
+                ) : null}
               </div>
             ) : null}
           </div>
