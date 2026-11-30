@@ -1,0 +1,688 @@
+import {
+  app,
+  BrowserWindow,
+  Menu,
+  ipcMain,
+  dialog,
+  shell,
+  powerSaveBlocker,
+} from 'electron'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { isDev } from './utils'
+import { styleFolder } from '../../src/lib/styles'
+import { DEFAULT_TOPIC } from '../../src/lib/topics'
+import {
+  loadSettings,
+  updateSettings,
+  defaultWorkflowPath,
+} from './settings'
+import {
+  getStatus,
+  getQueue,
+  getHistory,
+  getHistoryOne,
+  getObjectInfo,
+  viewUrl,
+  interrupt,
+  freeMemory,
+  clearQueue,
+  uploadImage,
+  graphToApi,
+  detectOverrides,
+  submitPrompt,
+  type GraphWorkflow,
+} from './comfy'
+import type {
+  AppInfo,
+  AppSettings,
+  ComfyStatusInfo,
+  DetectedNodesInfo,
+  JobRecord,
+  JobStatus,
+  OutputFileInfo,
+  SubmitRequest,
+  SubmitResult,
+} from '../../src/types/ipc'
+
+// v0.5.1 lesson from RoboCleaner: this is a small utility app with tiny
+// canvases; software rendering is plenty, and it removes the Chromium GPU
+// process entirely — on the user's PC that process crashed 3 times in a
+// row. Must be called before the app is ready.
+app.disableHardwareAcceleration()
+
+let mainWindow: BrowserWindow | null = null
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1280,
+    height: 860,
+    minWidth: 1020,
+    minHeight: 640,
+    webPreferences: {
+      preload: path.join(__dirname, '../preload/index.cjs'),
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: false,
+    },
+  })
+
+  mainWindow.webContents.on('preload-error', (_event, preloadPath, error) => {
+    console.error(`[preload] failed to load ${preloadPath}:`, error)
+  })
+
+  const startUrl = isDev
+    ? 'http://localhost:5173'
+    : `file://${path.join(__dirname, '../app/index.html')}`
+
+  mainWindow.loadURL(startUrl)
+  mainWindow.on('closed', () => {
+    mainWindow = null
+  })
+}
+
+app.whenReady().then(() => {
+  Menu.setApplicationMenu(null)
+  createWindow()
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+})
+
+app.on('window-all-closed', () => {
+  app.quit()
+})
+
+// ---------------------------------------------------------------------------
+// Job store (userData/jobs.json): the app's own record of submitted jobs,
+// so the task list + gallery survive restarts and ComfyUI history trimming.
+// ---------------------------------------------------------------------------
+
+function jobsPath(): string {
+  return path.join(app.getPath('userData'), 'jobs.json')
+}
+
+function loadJobs(): JobRecord[] {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(jobsPath(), 'utf8')) as JobRecord[]
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+function saveJobs(jobs: JobRecord[]): void {
+  try {
+    fs.mkdirSync(path.dirname(jobsPath()), { recursive: true })
+    fs.writeFileSync(jobsPath(), JSON.stringify(jobs.slice(0, 200), null, 2))
+  } catch {
+    // best-effort
+  }
+}
+
+function workflowFile(settings: AppSettings): string {
+  return settings.workflowPath || defaultWorkflowPath()
+}
+
+function readWorkflow(settings: AppSettings): GraphWorkflow {
+  const p = workflowFile(settings)
+  const raw = fs.readFileSync(p, 'utf8')
+  return JSON.parse(raw) as GraphWorkflow
+}
+
+// ---------------------------------------------------------------------------
+// IPC
+// ---------------------------------------------------------------------------
+
+ipcMain.handle('app:info', (): AppInfo => {
+  let version = '0.1.0'
+  try {
+    const pkg = JSON.parse(
+      fs.readFileSync(path.join(app.getAppPath(), 'package.json'), 'utf8')
+    ) as { version?: string }
+    if (pkg.version) version = pkg.version
+  } catch {
+    // keep fallback
+  }
+  return { version, defaultWorkflowPath: defaultWorkflowPath() }
+})
+
+ipcMain.handle('settings:get', (): AppSettings => loadSettings())
+
+ipcMain.handle(
+  'settings:update',
+  (_e, partial: Partial<AppSettings>): AppSettings => updateSettings(partial)
+)
+
+ipcMain.handle('comfy:status', async (): Promise<ComfyStatusInfo> => {
+  const settings = loadSettings()
+  const s = await getStatus(settings.comfyUrl)
+  // Local machine stats (this PC runs ComfyUI too): CPU % sampled between
+  // calls, RAM used/total from the OS.
+  const cpu = sampleCpuPercent()
+  return {
+    ...s,
+    cpuPercent: cpu,
+    ramTotal: os.totalmem(),
+    ramUsed: os.totalmem() - os.freemem(),
+  }
+})
+
+// --- CPU usage sampler (node:os has no instant %; diff two samples) ---
+let lastCpu: { idle: number; total: number; at: number } | null = null
+
+function sampleCpuPercent(): number {
+  const cpus = os.cpus()
+  let idle = 0
+  let total = 0
+  for (const c of cpus) {
+    idle += c.times.idle
+    total +=
+      c.times.user + c.times.nice + c.times.sys + c.times.idle + c.times.irq
+  }
+  const now = Date.now()
+  if (!lastCpu || now - lastCpu.at < 200) {
+    // First call (or too soon): no delta yet — store and report 0.
+    if (!lastCpu) lastCpu = { idle, total, at: now }
+    return 0
+  }
+  const idleDelta = idle - lastCpu.idle
+  const totalDelta = total - lastCpu.total
+  lastCpu = { idle, total, at: now }
+  if (totalDelta <= 0) return 0
+  return Math.max(
+    0,
+    Math.min(100, Math.round((1 - idleDelta / totalDelta) * 100))
+  )
+}
+
+ipcMain.handle(
+  'comfy:detectNodes',
+  async (): Promise<DetectedNodesInfo> => {
+    const settings = loadSettings()
+    const graph = readWorkflow(settings)
+    const objectInfo = await getObjectInfo(settings.comfyUrl)
+    const conversion = graphToApi(graph, objectInfo)
+    const detected = detectOverrides(graph, conversion, objectInfo)
+    return {
+      promptNodeId: detected.prompt?.nodeId,
+      seedNodeId: detected.seed?.nodeId,
+      picture1NodeId: detected.picture1?.nodeId,
+      pictureSlots: detected.pictures?.map((p) => ({
+        slot: p.slot,
+        nodeId: p.nodeId,
+      })),
+      aspectNodeId: detected.aspect?.nodeId,
+      aspectOptions: detected.aspect?.options,
+      sizeNodeId: detected.size?.nodeId,
+      sizeFullMp: detected.size?.fullMp,
+      sizeDraftMp: detected.size?.draftMp,
+      saveImageNodeId: detected.saveImage?.nodeId,
+      nodeCount: graph.nodes?.length ?? 0,
+      workflowTitle: path.basename(workflowFile(settings)),
+    }
+  }
+)
+
+ipcMain.handle('jobs:get', (): JobRecord[] => loadJobs())
+
+ipcMain.handle(
+  'jobs:remove',
+  (_e, id: string): JobRecord[] => {
+    const jobs = loadJobs().filter((j) => j.id !== id)
+    saveJobs(jobs)
+    return jobs
+  }
+)
+
+ipcMain.handle(
+  'jobs:clearFinished',
+  (): JobRecord[] => {
+    const jobs = loadJobs().filter(
+      (j) => j.status === 'queued' || j.status === 'running'
+    )
+    saveJobs(jobs)
+    return jobs
+  }
+)
+
+/** Refresh every stored job against ComfyUI queue + history. */
+ipcMain.handle('jobs:refresh', async (): Promise<JobRecord[]> => {
+  const settings = loadSettings()
+  const jobs = loadJobs()
+  if (jobs.length === 0) return jobs
+  try {
+    const [queue, history] = await Promise.all([
+      getQueue(settings.comfyUrl),
+      getHistory(settings.comfyUrl, 100),
+    ])
+    const runningIds = new Set(queue.running.map((q) => q.prompt_id))
+    const pendingIds = new Set(queue.pending.map((q) => q.prompt_id))
+    const historyById = new Map(history.map((h) => [h.prompt_id, h]))
+
+    let changed = false
+    for (const job of jobs) {
+      if (
+        job.status === 'done' ||
+        job.status === 'failed' ||
+        job.status === 'cancelled'
+      )
+        continue
+      const h = historyById.get(job.promptId)
+      if (h) {
+        const files: OutputFileInfo[] = []
+        for (const out of Object.values(h.outputs ?? {})) {
+          for (const img of out.images ?? []) {
+            files.push({
+              filename: img.filename,
+              subfolder: img.subfolder,
+              type: img.type,
+              url: viewUrl(settings.comfyUrl, img),
+            })
+          }
+        }
+        if (files.length > 0) {
+          job.status = 'done'
+          job.outputs = files
+          job.doneAt = Date.now()
+          changed = true
+        } else if (!runningIds.has(job.promptId) && !pendingIds.has(job.promptId)) {
+          // Finished in history but produced no image — check the entry.
+          job.status = 'done'
+          job.doneAt = Date.now()
+          changed = true
+        }
+      } else if (runningIds.has(job.promptId)) {
+        if (job.status !== 'running') {
+          job.status = 'running'
+          changed = true
+        }
+      } else if (!pendingIds.has(job.promptId)) {
+        // Gone from queue and not in history: errored on the ComfyUI side.
+        // Give it a grace window (fresh jobs may not appear in history yet).
+        if (Date.now() - job.createdAt > 30_000) {
+          job.status = 'failed'
+          job.error = 'Không thấy trong hàng đợi/lịch sử — xem console ComfyUI'
+          changed = true
+        }
+      }
+    }
+    if (changed) saveJobs(jobs)
+    return jobs
+  } catch {
+    // ComfyUI unreachable: keep the last known states.
+    return jobs
+  }
+})
+
+ipcMain.handle(
+  'comfy:submit',
+  async (_e, req: SubmitRequest): Promise<SubmitResult> => {
+    const settings = loadSettings()
+    const comfyUrl = settings.comfyUrl
+    const graph = readWorkflow(settings)
+    const objectInfo = await getObjectInfo(comfyUrl)
+    // Chuyển lần 1 (không include) chỉ để detectOverrides tìm node —
+    // widgetMap ghi cho mọi node kể cả node bị loại nên detect vẫn thấy
+    // đủ 10 slot Picture.
+    const detected = detectOverrides(
+      graph,
+      graphToApi(graph, objectInfo),
+      objectInfo
+    )
+
+    if (!detected.prompt) {
+      throw new Error(
+        'Không tìm thấy node prompt trong workflow — kiểm tra lại file workflow ở Cài đặt'
+      )
+    }
+
+    // Ảnh tham chiếu (tính năng 9 + quy tắc bypass 19:18): ảnh xếp vào
+    // slot theo thứ tự từ Picture 1 trở lên (danh sách đã dồn, không lỗ
+    // trống). Mỗi ảnh có dataBase64 thì upload lên ComfyUI input/ trước;
+    // ảnh không có dataBase64 là file đã có sẵn trên server (Tạo lại dùng
+    // lại tên file, không upload lại). Slot nào có ảnh thì đưa node
+    // LoadImage đó trở lại payload (coi như mode 0); slot trống loại hẳn
+    // (node 42–50 bypassed sẵn trong workflow). Riêng Picture 1 trống thì
+    // giữ hành vi cũ: node 41 mode 0 nên vẫn nằm trong payload với ảnh
+    // mặc định trong file workflow (IMG_0680.jpg).
+    const selectedPictures: {
+      slot: number
+      nodeId: number
+      input: string
+      filename: string
+    }[] = []
+    for (const pic of req.pictures ?? []) {
+      const slotRef = detected.pictures?.find((p) => p.slot === pic.slot)
+      if (!slotRef) continue
+      let name = pic.filename
+      if (pic.dataBase64) {
+        const up = await uploadImage(
+          comfyUrl,
+          pic.filename,
+          Buffer.from(pic.dataBase64, 'base64')
+        )
+        name = up.name
+      }
+      selectedPictures.push({ ...slotRef, filename: name })
+    }
+    // Chuyển lần 2: chỉ đưa slot Picture đã chọn trở lại payload.
+    const conversion = graphToApi(graph, objectInfo, {
+      includeNodeIds: new Set(selectedPictures.map((p) => p.nodeId)),
+    })
+
+    const clientId = randomUUID()
+    const jobs: JobRecord[] = []
+    const quantity = Math.max(1, Math.min(40, req.quantity || 1))
+    for (let i = 0; i < quantity; i++) {
+      // Deep-clone the API prompt per job so seeds don't leak across jobs.
+      const apiPrompt = JSON.parse(JSON.stringify(conversion.api)) as typeof conversion.api
+
+      if (detected.prompt) {
+        apiPrompt[String(detected.prompt.nodeId)].inputs[detected.prompt.input] =
+          req.prompt
+      }
+      const seed =
+        req.seed == null
+          ? Math.floor(Math.random() * 2 ** 48)
+          : req.seed + i
+      if (detected.seed) {
+        apiPrompt[String(detected.seed.nodeId)].inputs[detected.seed.input] = seed
+        if (detected.seed.controlInput) {
+          apiPrompt[String(detected.seed.nodeId)].inputs[
+            detected.seed.controlInput
+          ] = 'fixed'
+        }
+      }
+      // Override tên file ảnh cho từng slot đã chọn. Slot 1 trống thì
+      // không đụng vào node 41 — giữ ảnh mặc định trong file workflow.
+      for (const pic of selectedPictures) {
+        const node = apiPrompt[String(pic.nodeId)]
+        if (node) node.inputs[pic.input] = pic.filename
+      }
+      if (detected.aspect && req.aspect) {
+        apiPrompt[String(detected.aspect.nodeId)].inputs[
+          detected.aspect.input
+        ] = req.aspect
+      }
+      // Kích thước ảnh (tính năng 6): node 20 PrimitiveBoolean
+      // "16 MP (off = 4 MP draft)" — True = mức Full, False = mức Draft.
+      // Số MP thật (Full/Draft) đọc động từ node 22/21, không hard-code.
+      if (detected.size && req.size != null) {
+        apiPrompt[String(detected.size.nodeId)].inputs[
+          detected.size.input
+        ] = req.size === 'full'
+      }
+      // Prefix lưu ảnh theo Style (tính năng 7): node SaveImage
+      // filename_prefix = h3_image/<folder-của-style>. Giữ gốc h3_image/,
+      // thay phần sau bằng thư mục style (prefix cũ trong file workflow là
+      // h3_image/aibolit/caochongnang sẽ không dùng nữa). ComfyUI tự tạo
+      // thư mục con khi lưu, không cần tạo tay.
+      if (detected.saveImage) {
+        apiPrompt[String(detected.saveImage.nodeId)].inputs[
+          detected.saveImage.input
+        ] = `h3_image/${styleFolder(req.style || '', settings.styles)}`
+      }
+
+      const promptId = await submitPrompt(comfyUrl, apiPrompt, clientId)
+      const slot1 = selectedPictures.find((p) => p.slot === 1)
+      jobs.push({
+        id: randomUUID(),
+        promptId,
+        prompt: req.prompt,
+        seed,
+        style: req.style || '',
+        size: req.size ?? 'full',
+        topic: req.topic || DEFAULT_TOPIC,
+        aspect: req.aspect || settings.aspectRatio || '',
+        picture1: slot1?.filename ?? '',
+        pictures: selectedPictures.map(({ slot, filename }) => ({
+          slot,
+          filename,
+        })),
+        status: 'queued',
+        createdAt: Date.now(),
+        outputs: [],
+        ...(req.regenerateOf ? { regenerateOf: req.regenerateOf } : {}),
+      })
+    }
+
+    const all = [...jobs, ...loadJobs()]
+    saveJobs(all)
+    return { jobs }
+  }
+)
+
+ipcMain.handle('comfy:interrupt', async (): Promise<void> => {
+  await interrupt(loadSettings().comfyUrl)
+})
+
+/** Giải phóng VRAM/RAM trên ComfyUI (POST /free). */
+ipcMain.handle('comfy:free', async (): Promise<void> => {
+  await freeMemory(loadSettings().comfyUrl)
+})
+
+// --- Ngăn máy ngủ trong lúc batch chạy (tính năng 1: treo máy qua đêm) ---
+let sleepBlockerId: number | null = null
+
+ipcMain.handle('power:preventSleep', (): void => {
+  if (sleepBlockerId === null) {
+    sleepBlockerId = powerSaveBlocker.start('prevent-display-sleep')
+  }
+})
+
+ipcMain.handle('power:allowSleep', (): void => {
+  if (sleepBlockerId !== null) {
+    powerSaveBlocker.stop(sleepBlockerId)
+    sleepBlockerId = null
+  }
+})
+
+/** Đưa 1 file output của ComfyUI vào Recycle Bin (popup compare: file bị loại).
+ *  Đường dẫn local = thư mục output trong Cài đặt + subfolder + filename. */
+ipcMain.handle(
+  'file:trashOutput',
+  async (
+    _e,
+    req: { filename: string; subfolder: string }
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const outDir = loadSettings().outputDir
+    if (!outDir) {
+      return { ok: false, error: 'Chưa đặt thư mục output trong Cài đặt' }
+    }
+    const full = path.join(outDir, req.subfolder || '', req.filename)
+    try {
+      if (!fs.existsSync(full)) {
+        return { ok: false, error: 'Không tìm thấy file' }
+      }
+      await shell.trashItem(full)
+      return { ok: true }
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      }
+    }
+  }
+)
+
+/** Mở thư mục chứa 1 file output (show in Explorer). */
+ipcMain.handle(
+  'file:revealOutput',
+  async (
+    _e,
+    req: { filename: string; subfolder: string }
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const outDir = loadSettings().outputDir
+    if (!outDir) {
+      return { ok: false, error: 'Chưa đặt thư mục output trong Cài đặt' }
+    }
+    const full = path.join(outDir, req.subfolder || '', req.filename)
+    if (!fs.existsSync(full)) {
+      return { ok: false, error: 'Không tìm thấy file' }
+    }
+    shell.showItemInFolder(full)
+    return { ok: true }
+  }
+)
+
+/** Cập nhật outputs/seed của 1 job (popup compare: "Lưu ảnh mới (ghi đè)"). */
+ipcMain.handle(
+  'jobs:updateOutputs',
+  (
+    _e,
+    req: { id: string; outputs: OutputFileInfo[]; seed?: number }
+  ): JobRecord[] => {
+    const jobs = loadJobs()
+    const job = jobs.find((j) => j.id === req.id)
+    if (job) {
+      job.outputs = req.outputs
+      if (req.seed != null) job.seed = req.seed
+      job.doneAt = Date.now()
+      job.status = 'done'
+      saveJobs(jobs)
+    }
+    return jobs
+  }
+)
+
+/** Đổi tag style của 1 job (dropdown đổi style trong viewer). */
+ipcMain.handle(
+  'jobs:updateStyle',
+  (_e, req: { id: string; style: string }): JobRecord[] => {
+    const jobs = loadJobs()
+    const job = jobs.find((j) => j.id === req.id)
+    if (job) {
+      job.style = req.style
+      saveJobs(jobs)
+    }
+    return jobs
+  }
+)
+
+/** Hủy 1 job (tính năng: hủy job đang chạy) — dừng ComfyUI + đánh dấu Đã hủy. */
+ipcMain.handle('jobs:cancel', async (_e, id: string): Promise<JobRecord[]> => {
+  const jobs = loadJobs()
+  const job = jobs.find((j) => j.id === id)
+  if (job && (job.status === 'queued' || job.status === 'running')) {
+    job.status = 'cancelled'
+    saveJobs(jobs)
+    try {
+      await interrupt(loadSettings().comfyUrl)
+    } catch {
+      // ComfyUI có thể đã offline — trạng thái job vẫn là Đã hủy.
+    }
+    try {
+      await clearQueue(loadSettings().comfyUrl)
+    } catch {
+      // best-effort
+    }
+  }
+  return jobs
+})
+
+ipcMain.handle('comfy:clearQueue', async (): Promise<void> => {
+  await clearQueue(loadSettings().comfyUrl)
+})
+
+ipcMain.handle(
+  'comfy:historyOne',
+  async (_e, promptId: string) => {
+    return getHistoryOne(loadSettings().comfyUrl, promptId)
+  }
+)
+
+ipcMain.handle(
+  'dialog:selectImage',
+  async (
+    _e,
+    slot?: number
+  ): Promise<{ filename: string; dataBase64: string } | null> => {
+    if (!mainWindow) return null
+    // Tiêu đề theo slot (tính năng 9): slot 1 là ảnh để edit/nhận diện,
+    // slot 2–10 là ảnh tham chiếu thêm.
+    const title =
+      slot === 1
+        ? 'Chọn ảnh Picture 1 — ảnh để edit (nhận diện)'
+        : slot != null
+          ? `Chọn ảnh Picture ${slot} — ảnh tham chiếu thêm`
+          : 'Chọn ảnh tham chiếu'
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title,
+      filters: [
+        { name: 'Ảnh', extensions: ['png', 'jpg', 'jpeg', 'webp'] },
+      ],
+      properties: ['openFile'],
+    })
+    if (res.canceled || res.filePaths.length === 0) return null
+    const filePath = res.filePaths[0]
+    return {
+      filename: path.basename(filePath),
+      dataBase64: fs.readFileSync(filePath).toString('base64'),
+    }
+  }
+)
+
+ipcMain.handle(
+  'dialog:selectWorkflow',
+  async (): Promise<string | null> => {
+    if (!mainWindow) return null
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Chọn file workflow ComfyUI (.json)',
+      filters: [{ name: 'Workflow JSON', extensions: ['json'] }],
+      properties: ['openFile'],
+    })
+    if (res.canceled || res.filePaths.length === 0) return null
+    return res.filePaths[0]
+  }
+)
+
+ipcMain.handle(
+  'dialog:selectFolder',
+  async (): Promise<string | null> => {
+    if (!mainWindow) return null
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Chọn thư mục output của ComfyUI',
+      properties: ['openDirectory'],
+    })
+    if (res.canceled || res.filePaths.length === 0) return null
+    return res.filePaths[0]
+  }
+)
+
+ipcMain.handle(
+  'file:download',
+  async (
+    _e,
+    url: string,
+    filename: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!mainWindow) return { ok: false, error: 'Không có cửa sổ' }
+    const res = await dialog.showSaveDialog(mainWindow, {
+      title: 'Lưu ảnh',
+      defaultPath: filename,
+      filters: [{ name: 'Ảnh', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+    })
+    if (res.canceled || !res.filePath) return { ok: false }
+    try {
+      const r = await fetch(url)
+      if (!r.ok) throw new Error(`HTTP ${r.status}`)
+      const buf = Buffer.from(await r.arrayBuffer())
+      fs.writeFileSync(res.filePath, buf)
+      return { ok: true }
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) }
+    }
+  }
+)
+
+ipcMain.handle(
+  'file:openPath',
+  async (_e, filePath: string): Promise<void> => {
+    if (fs.existsSync(filePath)) {
+      shell.showItemInFolder(filePath)
+    }
+  }
+)

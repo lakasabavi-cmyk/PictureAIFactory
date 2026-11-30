@@ -1,0 +1,44 @@
+# Dependencies
+node_modules/
+npm-debug.log
+yarn-error.log
+
+# Build outputs
+dist/
+build/
+out/
+release/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Never commit the lockfile (house rule from VideoAIStudio:
+# Hung runs npm install on his PC, which rewrites it and jams
+# GitHub Desktop with merge conflicts).
+package-lock.json
+
+# Generated binary icons (regenerated from scripts/generate-assets.mjs;
+# kept out of git so snapshot pushes stay UTF-8-only).
+assets/*.ico
+assets/*.png
+
+# Verification harness outputs (scripts in verify/ are kept in the repo;
+# sample.png is a test fixture, also kept).
+verify/*.png
+!verify/sample.png
+verify/*.log
+verify/*.jsonl
+verify/comfy-test.cjs

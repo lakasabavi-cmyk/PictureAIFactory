@@ -1,0 +1,151 @@
+// Shared types between main and renderer (imported by both).
+import type { StylePreset } from '../lib/styles'
+import type { Topic } from '../lib/topics'
+
+export type AgentId = 'off' | 'gemini'
+
+export type AppSettings = {
+  comfyUrl: string
+  workflowPath: string
+  outputDir: string
+  aspectRatio: string
+  defaultQuantity: number
+  /** Agent đang chọn (tính năng 3). v0.1 chỉ có off / gemini. */
+  agent: AgentId
+  /** Giải phóng VRAM sau mỗi ảnh (tính năng 1). Mặc định chỉ free trước/sau batch. */
+  freeAfterEachImage: boolean
+  /** Kích thước mặc định (tính năng 6): 'full' = mức Full của workflow,
+   *  'draft' = mức Draft. Số MP thật đọc động từ file workflow. */
+  defaultSize: 'full' | 'draft'
+  /** Danh sách style (tính năng 7): tên + thư mục lưu ảnh + hậu tố prompt.
+   *  Sửa/thêm trong Cài đặt; seed mặc định = 9 style trong lib/styles. */
+  styles: StylePreset[]
+  /** Danh sách chủ đề (tính năng 8): tên + mô tả cho agent.
+   *  Sửa/thêm trong Cài đặt; seed mặc định = 13 chủ đề trong lib/topics. */
+  topics: Topic[]
+}
+
+export type ComfyDeviceInfo = {
+  name: string
+  type: string
+  vram_total?: number
+  vram_free?: number
+  vram_used?: number
+}
+
+export type ComfyStatusInfo = {
+  online: boolean
+  devices: ComfyDeviceInfo[]
+  running: number
+  pending: number
+  error?: string
+  /** Stats máy local (CPU % lấy mẫu giữa 2 lần gọi, RAM dùng/tổng). */
+  cpuPercent?: number
+  ramTotal?: number
+  ramUsed?: number
+}
+
+export type OutputFileInfo = {
+  filename: string
+  subfolder: string
+  type: 'output' | 'temp' | 'input'
+  url: string
+}
+
+export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
+
+/** 1 ảnh tham chiếu đã chọn (tính năng 9): ảnh thứ k trong danh sách
+ *  (k = 1..10) xếp vào slot Picture k của workflow — lấp đầy từ 1 trở
+ *  lên, không để lỗ trống giữa ("Fill slots from 1 upward"). */
+export type ReferenceImageInput = {
+  slot: number
+  filename: string
+  /** Có thì upload lên ComfyUI input/; vắng thì file đã có sẵn trên
+   *  server — Tạo lại dùng lại tên file, không upload lại. */
+  dataBase64?: string
+}
+
+/** Ảnh tham chiếu đã lưu trên job (để Tạo lại dùng lại + viewer hiện). */
+export type JobReferenceImage = {
+  slot: number
+  filename: string
+}
+
+export type JobRecord = {
+  id: string
+  promptId: string
+  prompt: string
+  seed: number
+  /** Tên style (preset prompt) của job — '' là mặc định. */
+  style?: string
+  /** Kích thước lúc chạy job (tính năng 6): 'full' / 'draft'. */
+  size?: 'full' | 'draft'
+  /** Chủ đề lúc chạy job (tính năng 8) — chỉ để ghi chú + đưa cho agent. */
+  topic?: string
+  aspect: string
+  picture1: string
+  /** Danh sách ảnh tham chiếu đã dùng (tính năng 9): slot + tên file đã
+   *  upload lên ComfyUI input/. Slot 1 trống thì mảng rỗng và Picture 1
+   *  dùng ảnh mặc định trong file workflow. */
+  pictures?: JobReferenceImage[]
+  status: JobStatus
+  createdAt: number
+  /** Lúc job xong (để tính thời gian chạy thật trên card). */
+  doneAt?: number
+  outputs: OutputFileInfo[]
+  error?: string
+  /**
+   * Job "Tạo lại" của job nào (tính năng 2). Job có trường này khi xong
+   * sẽ mở popup compare với job gốc — batch không bao giờ có trường này.
+   */
+  regenerateOf?: string
+}
+
+export type SubmitRequest = {
+  prompt: string
+  seed: number | null // null = random
+  aspect: string // '' = keep workflow default
+  quantity: number
+  style: string
+  /** Kích thước ảnh (tính năng 6): 'full' = mức Full của workflow
+   *  (node 20 = True), 'draft' = mức Draft (node 20 = False). */
+  size?: 'full' | 'draft'
+  /** Chủ đề ảnh (tính năng 8): loại ảnh — ghi vào job + đưa cho agent,
+   *  không đổi thư mục lưu, không gắn hậu tố prompt. */
+  topic?: string
+  /** Ảnh tham chiếu (tính năng 9): danh sách ảnh theo thứ tự — ảnh thứ k
+   *  xếp vào slot Picture k (1..10), lấp đầy từ 1 trở lên. Slot nào
+   *  không có ảnh thì bypass (loại khỏi payload), riêng Picture 1 trống
+   *  thì dùng ảnh mặc định trong file workflow. */
+  pictures?: ReferenceImageInput[]
+  /** Tạo lại (tác vụ đơn) của job id này — để mở popup compare khi xong. */
+  regenerateOf?: string
+}
+
+export type SubmitResult = {
+  jobs: JobRecord[]
+}
+
+export type DetectedNodesInfo = {
+  promptNodeId?: number
+  seedNodeId?: number
+  picture1NodeId?: number
+  /** 10 slot Picture (tính năng 9): slot + node LoadImage tương ứng. */
+  pictureSlots?: { slot: number; nodeId: number }[]
+  aspectNodeId?: number
+  aspectOptions?: string[]
+  /** Node kích thước (tính năng 6): node 20 PrimitiveBoolean "16 MP". */
+  sizeNodeId?: number
+  /** Số MP thật đọc từ node 22 (Full) / node 21 (Draft) của workflow. */
+  sizeFullMp?: number
+  sizeDraftMp?: number
+  /** Node lưu ảnh (tính năng 7): SaveImage, override filename_prefix. */
+  saveImageNodeId?: number
+  nodeCount: number
+  workflowTitle: string
+}
+
+export type AppInfo = {
+  version: string
+  defaultWorkflowPath: string
+}

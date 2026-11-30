@@ -1,0 +1,50 @@
+# Xưởng Ảnh H3
+
+App desktop tạo ảnh bằng model **H3** qua **ComfyUI local** — mở app, gõ ý tưởng/prompt, bấm Tạo ảnh, khỏi mở ComfyUI bấm tay từng node. Giao diện học theo app Xưởng Ảnh Krea 2 (header + 3 cột Task | Form | Gallery), tính năng làm theo danh sách đã chốt trong `TINH-NANG-v01.md`.
+
+Repo GitHub: **https://github.com/lakasabavi-cmyk/PictureAIFactory**
+
+## Chạy
+
+```bash
+npm install
+npm run dev      # chạy dev (Vite :5173 + Electron)
+npm run build    # build app + main + preload
+npm run dist     # build + đóng gói Windows installer (electron-builder)
+```
+
+## Cần có trước
+
+- **ComfyUI đang chạy** trên máy, mặc định `http://127.0.0.1:8188` (đổi trong Cài đặt nếu khác cổng).
+- Workflow ảnh H3: file `workflows/minimax_h3_image_8gb_vram_original.json` đi kèm app (39 node, single-pass, không facepass — file thật Hung gửi 30/11/2026; file cũ `workflows/h3-image-v8.json` vẫn giữ trong thư mục làm bản cũ). App đọc file graph JSON, chuyển sang API format bằng `/object_info`, rồi override khi submit:
+  - Prompt → node 10 `PrimitiveStringMultiline` "PROMPT"
+  - Seed → node 35 `RandomNoise` "Seed" (kèm control "fixed")
+  - Picture 1 → node 41 `LoadImage` "Picture 1 (the one to edit)" (upload trước qua `/upload/image`)
+  - Ảnh tham chiếu (tính năng 9): tối đa 10 ảnh, xếp vào slot Picture 1–10 theo thứ tự từ 1 trở lên; upload N ảnh thì N slot chạy, 10−N slot còn lại bypass
+  - Tỉ lệ → node 24 `ResolutionSelector` "ASPECT RATIO"
+  - Kích thước → node 20 `PrimitiveBoolean` "16 MP (off = 4 MP draft)": True = mức Full, False = mức Draft; số MP thật đọc động từ node 22 (Full) / node 21 (Draft) trong file workflow đang dùng — với file chuẩn hiện tại Full = 16 MP, Draft = 4 MP
+- App **không sửa file workflow** — chỉ override các chỗ trên khi submit. Converter loại node muted (mode 2: chuỗi upsampler 12–17) và bypassed (mode 4: Picture 2–10 khi không chọn) khỏi payload; slot Picture chỉ đưa trở lại khi người dùng đã chọn ảnh cho slot đó.
+
+## Tính năng v0.1 (đã chốt — xem `TINH-NANG-v01.md`)
+
+1. **Form + batch treo máy + giải phóng tài nguyên:** Style (preset prompt), tỉ lệ, ý tưởng/prompt, Seed, nút Tạo ảnh; batch chế độ "Theo chủ đề" (chủ đề chung + số lượng 1–40, seed +1 mỗi ảnh); app tự giải phóng VRAM (`POST /free`) trước/sau batch, chặn máy ngủ trong lúc batch chạy; nút "Giải phóng VRAM" bấm tay ở header. **Ảnh tham chiếu (tính năng 9):** nút "Ảnh tham chiếu" mở khung upload 10 ô đúng 10 slot Picture 1–10 — ô 1 là ảnh để edit (nhận diện), ô 2–10 tham chiếu thêm; ảnh xếp theo thứ tự từ Picture 1 trở lên, xóa ảnh thì các ảnh sau dồn lên, upload N ảnh thì N slot chạy, 10−N slot còn lại bypass; job lưu danh sách ảnh để Tạo lại dùng lại (không upload lại), viewer hiện danh sách ảnh.
+2. **Gallery kèm prompt + Tạo lại:** ảnh xong sang cột phải kèm đủ prompt/seed/tỉ lệ/style; bấm "Tạo lại" chạy 1 tác vụ đơn với seed random mới, xong mở popup compare cũ/mới (Lưu ảnh mới ghi đè / Hủy giữ ảnh cũ / Tạo lại thay seed — file bị loại vào Recycle Bin, cần đặt thư mục output trong Cài đặt). Ảnh batch không popup.
+3. **Nút chọn agent** ở header (chỗ pill "ComfyUI Online"): v0.1 chỉ có Off / Gemini. Off thì tắt checkbox AI + nút sao; Gemini thì bật nhưng v0.1 chưa gọi API thật (nhập key ở Cài đặt làm sau). Về sau agent còn render ảnh qua API thay local khi không tiện PC (cần model tạo ảnh).
+4. **Nút sao "sử dụng AI":** icon sao dưới ô ý tưởng, tooltip "sử dụng AI" — agent viết prompt đầy đủ từ Style đã chọn + prompt đơn giản, ghi vào ô prompt (không tự submit). Chưa có API key thì báo rõ, không bịa prompt.
+5. **Tạo batch prompt:** thay nút "+ Thêm ô nhập prompt nữa" — mở khung nhập nhiều dòng, mỗi dòng là 1 prompt riêng = 1 tác vụ riêng trong hàng đợi, dòng trống bỏ qua.
+- **Bố cục:** y như Krea 2 (header trên + 3 cột), chỉ khác tính năng. 2 tab Xưởng Edit / Tách nền để mờ "sắp có" (v0.3). Không có nút Sửa mặt / 4K ở v0.1.
+- **Style preset** mặc định: 9 style (Realistic, Vintage, Monochrome, Anime, Surrealism, Canvas, Sketch, 3D, Cyberpunk — "All" chỉ là chip lọc "Tất cả" trên gallery). Mỗi style có tên + thư mục lưu ảnh (`h3_image/<thư-mục>`) + hậu tố prompt + mô tả tiếng Việt cho agent viết prompt; sửa/thêm trong Cài đặt → mục Style. Seed mặc định nằm trong `src/lib/styles.ts`.
+- **Chủ đề ảnh** (dropdown ngay dưới Style, mặc định Chân dung): 13 chủ đề (Chân dung, Thể thao, Thời trang, Nghệ thuật, Sự kiện, Phong cảnh, Kiến trúc, Nội Thất, Macro, Sản phẩm, Poster, Ẩm thực, Phóng sự), mỗi chủ đề có mô tả tiếng Việt cho agent. Chủ đề ghi vào job + hiện trong meta, đưa cho agent cùng với style — không đổi thư mục lưu, không gắn hậu tố prompt; sửa/thêm trong Cài đặt → mục Chủ đề. Khác với ô "Chủ đề chung" (text tự do) của batch Theo chủ đề.
+
+## Lưu ý
+
+- **Không chạy ComfyUI + VideoAI Studio cùng lúc** (card 8GB).
+- Ảnh lưu ở thư mục output của ComfyUI; app không copy ảnh về máy riêng. Đặt thư mục output trong Cài đặt để dùng "Mở thư mục" và đưa file loại vào Recycle Bin.
+- Job lưu trong `jobs.json` (userData) nên tắt app mở lại vẫn thấy task/gallery; job "Tạo lại" đang chờ so sánh thì mở app lại popup compare tự mở lại.
+- `npm run dev` chạy Vite + Electron; bản đóng gói load file local, không cần server dev.
+
+## Đẩy code (quy tắc git)
+
+- **Không đẩy `package-lock.json`.** Bump version chỉ sửa `package.json`.
+- Đẩy lẻ tẻ khi cần edit là bình thường, nhưng gom đủ thay đổi rồi đẩy **1 lần mỗi lượt** để số lần accept là ít nhất có thể (đã kiểm tra: không có chế độ accept 1 lần cho 1 repo — mỗi lệnh push qua connector GitHub đều xin approval mới).
+- Chỉ đẩy sau khi build + kiểm chứng pass, và báo cáo trước khi đẩy.

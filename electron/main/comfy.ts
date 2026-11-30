@@ -1,0 +1,548 @@
+// ComfyUI client: status, queue, history, submit (graph -> API conversion),
+// image upload. No dependencies — plain fetch (Node 18+).
+// ComfyUI HTTP API surface used:
+//   GET  /system_stats   devices + VRAM
+//   GET  /queue          { queue_running, queue_pending }
+//   GET  /history        { prompt_id: { prompt, outputs } }
+//   GET  /history/{id}
+//   GET  /object_info    node definitions (for graph -> API conversion)
+//   POST /prompt         { prompt: <api-format json>, client_id }
+//   POST /upload/image   multipart image -> input/ folder
+//   POST /interrupt      stop current run
+//   POST /queue          { clear: true } to clear the pending queue
+//   GET  /view?filename=&subfolder=&type=  image/video bytes
+
+export type ComfyDevice = {
+  name: string
+  type: string
+  vram_total?: number
+  vram_free?: number
+  vram_used?: number
+}
+
+export type ComfyStatus = {
+  online: boolean
+  devices: ComfyDevice[]
+  running: number
+  pending: number
+  error?: string
+}
+
+export type QueueEntry = {
+  prompt_id: string
+  prompt: unknown
+  extra_data?: { client_id?: string }
+}
+
+export type HistoryOutputFile = {
+  filename: string
+  subfolder: string
+  type: 'output' | 'temp' | 'input'
+}
+
+// Alias kept for main.ts (OutputFileInfo is the name the job store uses).
+export type OutputFileInfo = HistoryOutputFile
+
+export type HistoryEntry = {
+  prompt_id: string
+  prompt: unknown
+  outputs: Record<string, { images?: HistoryOutputFile[] }>
+}
+
+export type ObjectInfo = Record<
+  string,
+  {
+    input?: {
+      required?: Record<string, unknown>
+      optional?: Record<string, unknown>
+      hidden?: Record<string, unknown>
+    }
+  }
+>
+
+const FETCH_TIMEOUT_MS = 15000
+
+async function fetchJson(
+  url: string,
+  init?: RequestInit
+): Promise<unknown> {
+  const ctrl = new AbortController()
+  const t = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS)
+  try {
+    const res = await fetch(url, { ...init, signal: ctrl.signal })
+    if (!res.ok) {
+      const text = await res.text().catch(() => '')
+      throw new Error(`HTTP ${res.status} ${url} ${text.slice(0, 200)}`)
+    }
+    return (await res.json()) as unknown
+  } finally {
+    clearTimeout(t)
+  }
+}
+
+function base(comfyUrl: string): string {
+  return comfyUrl.replace(/\/+$/, '')
+}
+
+export async function getStatus(comfyUrl: string): Promise<ComfyStatus> {
+  try {
+    const [stats, queue] = await Promise.all([
+      fetchJson(`${base(comfyUrl)}/system_stats`) as Promise<{
+        devices?: ComfyDevice[]
+      }>,
+      fetchJson(`${base(comfyUrl)}/queue`) as Promise<{
+        queue_running?: unknown[]
+        queue_pending?: unknown[]
+      }>,
+    ])
+    return {
+      online: true,
+      devices: stats.devices ?? [],
+      running: queue.queue_running?.length ?? 0,
+      pending: queue.queue_pending?.length ?? 0,
+    }
+  } catch (e) {
+    return {
+      online: false,
+      devices: [],
+      running: 0,
+      pending: 0,
+      error: e instanceof Error ? e.message : String(e),
+    }
+  }
+}
+
+export async function getQueue(comfyUrl: string): Promise<{
+  running: QueueEntry[]
+  pending: QueueEntry[]
+}> {
+  const q = (await fetchJson(`${base(comfyUrl)}/queue`)) as {
+    queue_running?: [number, string, unknown, { client_id?: string }?][]
+    queue_pending?: [number, string, unknown, { client_id?: string }?][]
+  }
+  const toEntry = (
+    row: [number, string, unknown, { client_id?: string }?]
+  ): QueueEntry => ({
+    prompt_id: row[1],
+    prompt: row[2],
+    extra_data: row[3],
+  })
+  return {
+    running: (q.queue_running ?? []).map(toEntry),
+    pending: (q.queue_pending ?? []).map(toEntry),
+  }
+}
+
+export async function getHistory(
+  comfyUrl: string,
+  maxItems = 100
+): Promise<HistoryEntry[]> {
+  const h = (await fetchJson(
+    `${base(comfyUrl)}/history?max_items=${maxItems}`
+  )) as Record<string, { prompt: unknown; outputs: HistoryEntry['outputs'] }>
+  return Object.entries(h).map(([prompt_id, v]) => ({
+    prompt_id,
+    prompt: v.prompt,
+    outputs: v.outputs ?? {},
+  }))
+}
+
+export async function getHistoryOne(
+  comfyUrl: string,
+  promptId: string
+): Promise<HistoryEntry | null> {
+  try {
+    const h = (await fetchJson(
+      `${base(comfyUrl)}/history/${promptId}`
+    )) as Record<string, { prompt: unknown; outputs: HistoryEntry['outputs'] }>
+    const v = h[promptId]
+    if (!v) return null
+    return { prompt_id: promptId, prompt: v.prompt, outputs: v.outputs ?? {} }
+  } catch {
+    return null
+  }
+}
+
+let objectInfoCache: { at: number; data: ObjectInfo } | null = null
+
+export async function getObjectInfo(comfyUrl: string): Promise<ObjectInfo> {
+  const now = Date.now()
+  if (objectInfoCache && now - objectInfoCache.at < 60_000) {
+    return objectInfoCache.data
+  }
+  const data = (await fetchJson(
+    `${base(comfyUrl)}/object_info`
+  )) as ObjectInfo
+  objectInfoCache = { at: now, data }
+  return data
+}
+
+export function viewUrl(
+  comfyUrl: string,
+  file: HistoryOutputFile
+): string {
+  const q = new URLSearchParams({
+    filename: file.filename,
+    subfolder: file.subfolder,
+    type: file.type,
+  })
+  return `${base(comfyUrl)}/view?${q.toString()}`
+}
+
+export async function interrupt(comfyUrl: string): Promise<void> {
+  await fetchJson(`${base(comfyUrl)}/interrupt`, { method: 'POST' })
+}
+
+/**
+ * Free VRAM/RAM on the ComfyUI server — the same endpoint the ComfyUI
+ * toolbar "Free model and node cache" button calls.
+ */
+export async function freeMemory(comfyUrl: string): Promise<void> {
+  await fetchJson(`${base(comfyUrl)}/free`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ unload_models: true, free_memory: true }),
+  })
+}
+
+export async function clearQueue(comfyUrl: string): Promise<void> {
+  await fetchJson(`${base(comfyUrl)}/queue`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ clear: true }),
+  })
+}
+
+export async function uploadImage(
+  comfyUrl: string,
+  filename: string,
+  data: Buffer,
+  overwrite = true
+): Promise<{ name: string; subfolder: string; type: string }> {
+  const form = new FormData()
+  form.append(
+    'image',
+    new Blob([data as unknown as BlobPart], {
+      type: 'application/octet-stream',
+    }),
+    filename
+  )
+  form.append('overwrite', overwrite ? 'true' : 'false')
+  const res = await fetch(`${base(comfyUrl)}/upload/image`, {
+    method: 'POST',
+    body: form,
+  })
+  if (!res.ok) {
+    const text = await res.text().catch(() => '')
+    throw new Error(`Upload ảnh thất bại: HTTP ${res.status} ${text.slice(0, 200)}`)
+  }
+  return (await res.json()) as { name: string; subfolder: string; type: string }
+}
+
+// ---------------------------------------------------------------------------
+// Graph (ComfyUI UI save format) -> API format conversion.
+// Mirrors ComfyUI's own export: widget values map to the node's declared
+// inputs in definition order (required, then optional), skipping inputs
+// that are already linked. A widget input is an INT / FLOAT / STRING /
+// BOOLEAN spec, or a combo (array of choices). Anything else (MODEL, CLIP,
+// IMAGE, LATENT, ...) is a connection, not a widget.
+// ---------------------------------------------------------------------------
+
+export type GraphNode = {
+  id: number
+  type: string
+  title?: string
+  mode?: number
+  widgets_values?: unknown[]
+  inputs?: { name: string; type: string; link: number | null }[]
+}
+
+export type GraphWorkflow = {
+  nodes: GraphNode[]
+  links: [number, number, number, number, number, string][]
+  version?: number
+}
+
+export type ApiPrompt = Record<
+  string,
+  { class_type: string; inputs: Record<string, unknown> }
+>
+
+export type Conversion = {
+  api: ApiPrompt
+  /** node id -> widget index -> input name, so overrides can target the
+   *  same input the converter used. */
+  widgetMap: Record<number, Record<number, string>>
+  /** Node đã loại khỏi payload vì muted (mode 2) hoặc bypassed (mode 4). */
+  excludedNodeIds: number[]
+}
+
+const PRIMITIVE_WIDGET_TYPES = new Set(['INT', 'FLOAT', 'STRING', 'BOOLEAN'])
+
+function isWidgetSpec(spec: unknown): boolean {
+  if (Array.isArray(spec)) return true // combo dropdown
+  if (typeof spec !== 'string') return false
+  return PRIMITIVE_WIDGET_TYPES.has(spec)
+}
+
+export function graphToApi(
+  graph: GraphWorkflow,
+  objectInfo: ObjectInfo,
+  opts?: { includeNodeIds?: Set<number> }
+): Conversion {
+  const api: ApiPrompt = {}
+  const widgetMap: Record<number, Record<number, string>> = {}
+
+  const linkById = new Map<number, [number, number, number, number, number, string]>()
+  for (const link of graph.links ?? []) linkById.set(link[0], link)
+
+  // BUG (tính năng 9, đọc từ file workflow thật): ComfyUI export loại node
+  // muted (mode 2) và bypassed (mode 4) khỏi API payload — converter cũ
+  // đưa MỌI node vào nên mỗi lần submit đều có nguy cơ: (a) ComfyUI nhận
+  // cả 9 ảnh tham chiếu cũ (node 42–50 Picture 2–10, mode 4) dù người dùng
+  // không chọn, (b) chuỗi upsampler 9B (node 12–17, mode 2) chạy theo dù
+  // "Enhance prompt" đang tắt. Sửa: loại node mode 2/4, TRỪ node nào
+  // người gọi chỉ định đưa trở lại qua opts.includeNodeIds (slot Picture
+  // người dùng đã chọn ảnh — coi như mode 0). Link nào bắt nguồn từ node
+  // bị loại cũng bỏ theo, không để node còn sống trỏ tới node đã mất
+  // (vd node 18 ComfySwitchNode bỏ input on_true từ node 17 muted;
+  // node 30 H3 bỏ images.image_2..image_10 từ node 42–50 bypassed).
+  // widgetMap vẫn ghi cho MỌI node (kể cả node bị loại) để detectOverrides
+  // tìm được slot Picture khi cần đưa trở lại.
+  const include = opts?.includeNodeIds ?? new Set<number>()
+  const excluded = new Set<number>()
+  for (const node of graph.nodes ?? []) {
+    if ((node.mode === 2 || node.mode === 4) && !include.has(node.id)) {
+      excluded.add(node.id)
+    }
+  }
+
+  for (const node of graph.nodes ?? []) {
+    const map: Record<number, string> = {}
+    widgetMap[node.id] = map
+
+    // Linked inputs first — bỏ link từ node đã bị loại.
+    const linked: Record<string, unknown> = {}
+    const linkedNames = new Set<string>()
+    for (const inp of node.inputs ?? []) {
+      if (inp.link == null) continue
+      const link = linkById.get(inp.link)
+      if (!link) continue
+      if (excluded.has(link[1])) continue
+      linked[inp.name] = [link[1], link[2]]
+      linkedNames.add(inp.name)
+    }
+
+    // Widget values in definition order. Ghi map cho MỌI node (kể cả node
+    // bị loại) để detectOverrides tìm được slot Picture khi cần đưa trở
+    // lại payload — chỉ phần `api` mới bỏ node bị loại.
+    const spec = objectInfo[node.type]?.input
+    const ordered: [string, unknown][] = []
+    if (spec?.required) ordered.push(...Object.entries(spec.required))
+    if (spec?.optional) ordered.push(...Object.entries(spec.optional))
+    const widgets = node.widgets_values ?? []
+    let wi = 0
+    for (const [name, typeSpec] of ordered) {
+      if (linkedNames.has(name)) continue
+      const type = Array.isArray(typeSpec) ? typeSpec : (typeSpec as [unknown, unknown])[0]
+      if (!isWidgetSpec(type)) continue
+      if (wi >= widgets.length) break
+      map[wi] = name
+      wi++
+    }
+
+    if (excluded.has(node.id)) continue
+
+    const inputs: Record<string, unknown> = { ...linked }
+    for (const [wiStr, name] of Object.entries(map)) {
+      inputs[name] = widgets[Number(wiStr)]
+    }
+    api[String(node.id)] = { class_type: node.type, inputs }
+  }
+
+  return { api, widgetMap, excludedNodeIds: [...excluded].sort((a, b) => a - b) }
+}
+
+// ---------------------------------------------------------------------------
+// Override detection: find the nodes the user actually edits, by type +
+// title, so the app keeps working across workflow variants (v7 facepass,
+// v8 original-only, ...). Returns node ids + the input name of each widget.
+// ---------------------------------------------------------------------------
+
+export type PictureSlotRef = {
+  /** Số slot Picture trong workflow (1–10). */
+  slot: number
+  nodeId: number
+  /** Tên input chứa tên file ảnh (LoadImage: widget đầu, thường "image"). */
+  input: string
+}
+
+export type DetectedOverrides = {
+  prompt?: { nodeId: number; input: string }
+  seed?: { nodeId: number; input: string; controlInput?: string }
+  picture1?: { nodeId: number; input: string }
+  /** 10 slot Picture (tính năng 9): mọi node LoadImage có title
+   *  "Picture N", xếp theo số slot. Node bypassed (mode 4) vẫn detect
+   *  được ở đây — graphToApi chỉ đưa slot trở lại payload khi người
+   *  dùng đã chọn ảnh cho slot đó. */
+  pictures?: PictureSlotRef[]
+  aspect?: { nodeId: number; input: string; options?: string[] }
+  /** Kích thước ảnh (tính năng 6): node 20 PrimitiveBoolean "16 MP".
+   *  fullMp / draftMp đọc động từ widgets_values của node 22
+   *  ("Full megapixels") và node 21 ("Draft megapixels") — KHÔNG hard-code
+   *  vì số MP khác nhau theo từng file workflow (file chuẩn hiện tại:
+   *  Full = 16, Draft = 4). */
+  size?: { nodeId: number; input: string; fullMp: number; draftMp: number }
+  /** Lưu ảnh (tính năng 7): node SaveImage — widget đầu là filename_prefix. */
+  saveImage?: { nodeId: number; input: string }
+}
+
+export function detectOverrides(
+  graph: GraphWorkflow,
+  conversion: Conversion,
+  objectInfo: ObjectInfo
+): DetectedOverrides {
+  const nodes = graph.nodes ?? []
+  const out: DetectedOverrides = {}
+  const widgetInput = (nodeId: number, index: number): string | undefined =>
+    conversion.widgetMap[nodeId]?.[index]
+
+  // Prompt: PrimitiveStringMultiline titled exactly "PROMPT" first, then
+  // one whose title contains PROMPT, else the first one. Exact-first
+  // matters: node 13/14 ("Upsampler system prompt") also contain PROMPT.
+  const promptNode =
+    nodes.find(
+      (n) =>
+        n.type === 'PrimitiveStringMultiline' &&
+        (n.title ?? '').toUpperCase() === 'PROMPT'
+    ) ??
+    nodes.find(
+      (n) =>
+        n.type === 'PrimitiveStringMultiline' &&
+        (n.title ?? '').toUpperCase().includes('PROMPT')
+    ) ?? nodes.find((n) => n.type === 'PrimitiveStringMultiline')
+  if (promptNode) {
+    const input = widgetInput(promptNode.id, 0)
+    if (input) out.prompt = { nodeId: promptNode.id, input }
+  }
+
+  // Seed: RandomNoise or SeedNode — first widget is the seed number.
+  const seedNode =
+    nodes.find((n) => n.type === 'RandomNoise') ??
+    nodes.find((n) => n.type === 'SeedNode')
+  if (seedNode) {
+    const input = widgetInput(seedNode.id, 0)
+    if (input) {
+      out.seed = { nodeId: seedNode.id, input }
+      const control = widgetInput(seedNode.id, 1)
+      if (control) out.seed.controlInput = control
+    }
+  }
+
+  // Picture 1: LoadImage titled "Picture 1", else the first LoadImage.
+  const picNode =
+    nodes.find(
+      (n) =>
+        n.type === 'LoadImage' && (n.title ?? '').includes('Picture 1')
+    ) ?? nodes.find((n) => n.type === 'LoadImage')
+  if (picNode) {
+    const input = widgetInput(picNode.id, 0)
+    if (input) out.picture1 = { nodeId: picNode.id, input }
+  }
+
+  // 10 slot Picture (tính năng 9): mọi node LoadImage có title
+  // "Picture N" (N = 1–10), xếp theo số slot. Workflow khác không đặt
+  // tên Picture thì fallback: LoadImage đầu tiên = slot 1.
+  const picSlots: PictureSlotRef[] = []
+  for (const n of nodes) {
+    if (n.type !== 'LoadImage') continue
+    const m = (n.title ?? '').match(/Picture\s*(\d+)/i)
+    if (!m) continue
+    const input = widgetInput(n.id, 0)
+    if (input) picSlots.push({ slot: Number(m[1]), nodeId: n.id, input })
+  }
+  if (picSlots.length === 0 && picNode) {
+    const input = widgetInput(picNode.id, 0)
+    if (input) picSlots.push({ slot: 1, nodeId: picNode.id, input })
+  }
+  picSlots.sort((a, b) => a.slot - b.slot)
+  if (picSlots.length > 0) out.pictures = picSlots
+
+  // Aspect ratio: ResolutionSelector — first widget is the ratio combo.
+  const aspectNode = nodes.find((n) => n.type === 'ResolutionSelector')
+  if (aspectNode) {
+    const input = widgetInput(aspectNode.id, 0)
+    if (input) {
+      const spec = objectInfo['ResolutionSelector']?.input
+      const first = spec?.required
+        ? Object.values(spec.required)[0]
+        : undefined
+      // Combo trong /object_info có dạng [danh-sách-lựa-chọn, config]
+      // (tuple 2 phần tử) — lấy phần tử [0] mới là danh sách; đừng lấy
+      // nguyên tuple (lỗi cũ: options thành [[...tỉ-lệ], {}]).
+      let options: string[] | undefined
+      if (Array.isArray(first) && Array.isArray(first[0])) {
+        options = first[0] as string[]
+      } else if (
+        Array.isArray(first) &&
+        first.every((v) => typeof v === 'string')
+      ) {
+        options = first as string[]
+      }
+      out.aspect = { nodeId: aspectNode.id, input, options }
+    }
+  }
+
+  // Kích thước ảnh (tính năng 6): node 20 PrimitiveBoolean
+  // "16 MP (off = 4 MP draft)" — widget đầu là boolean True/False.
+  // Số MP đọc ĐỘNG từ node 22 ("Full megapixels") và node 21
+  // ("Draft megapixels") — không hard-code vì số MP khác nhau theo từng
+  // file workflow (file chuẩn hiện tại: Full = 16, Draft = 4).
+  const sizeNode = nodes.find(
+    (n) =>
+      n.type === 'PrimitiveBoolean' &&
+      (n.title ?? '').toUpperCase().includes('16 MP')
+  )
+  if (sizeNode) {
+    const input = widgetInput(sizeNode.id, 0)
+    const draftNode = nodes.find(
+      (n) =>
+        n.type === 'PrimitiveFloat' &&
+        (n.title ?? '').toUpperCase().includes('DRAFT MEGAPIXELS')
+    )
+    const fullNode = nodes.find(
+      (n) =>
+        n.type === 'PrimitiveFloat' &&
+        (n.title ?? '').toUpperCase().includes('FULL MEGAPIXELS')
+    )
+    const draftMp = Number(draftNode?.widgets_values?.[0])
+    const fullMp = Number(fullNode?.widgets_values?.[0])
+    if (input && Number.isFinite(draftMp) && Number.isFinite(fullMp)) {
+      out.size = { nodeId: sizeNode.id, input, fullMp, draftMp }
+    }
+  }
+
+  // Lưu ảnh (tính năng 7): node SaveImage — widget đầu là filename_prefix
+  // (images là input nối link nên bị bỏ qua, filename_prefix là widget 0).
+  const saveImageNode = nodes.find((n) => n.type === 'SaveImage')
+  if (saveImageNode) {
+    const input = widgetInput(saveImageNode.id, 0)
+    if (input) out.saveImage = { nodeId: saveImageNode.id, input }
+  }
+
+  return out
+}
+
+export async function submitPrompt(
+  comfyUrl: string,
+  apiPrompt: ApiPrompt,
+  clientId: string
+): Promise<string> {
+  const res = (await fetchJson(`${base(comfyUrl)}/prompt`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: apiPrompt, client_id: clientId }),
+  })) as { prompt_id: string }
+  if (!res.prompt_id) throw new Error('ComfyUI không trả prompt_id')
+  return res.prompt_id
+}

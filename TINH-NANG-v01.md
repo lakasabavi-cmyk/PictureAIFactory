@@ -1,0 +1,232 @@
+# TÍNH NĂNG v0.1 — đã chốt với Hung (từng bước một)
+
+File này là danh sách tính năng đã xác nhận, để trong repo cạnh code (theo skill shared_repo_desktop_app_build). Chỉ ghi cái nào Hung đã nói rõ; cái nào chưa nói thì không tự thêm.
+
+## Bố cục — chốt 18:08 ngày 30/11/2026
+**Hung nói (kèm screenshot toàn màn hình app Krea 2):**
+> "Bố cục anh thấy làm như họ là hợp lý, chỉ khác tính năng"
+
+- **Bố cục làm y như Krea 2:** header trên cùng (logo + 3 tab Xưởng tạo ảnh / Xưởng Edit / Xưởng Tách nền + CPU/RAM/VRAM + ComfyUI Online) + 3 cột dưới (Danh sách Task | Form tạo ảnh | Gallery). Chỉ khác **tính năng** bên trong (tính năng H3 của mình, ghi dưới đây).
+- Hệ quả cho code: `App.tsx` hiện tại dùng sidebar trái kiểu VideoAI Studio — **sửa lại thành header trên + 3 cột như Krea 2**; Cài đặt mở từ header (nút/icon) thay vì mục sidebar. Ghi vào KE-HOACH-CHI-TIET.md §5 mục 6.
+
+
+## Tạm thời đủ — Hung chốt 18:31 ngày 30/11/2026
+Danh sách tính năng dừng ở đây (tính năng 1–5 + bố cục). Sang bước tiếp theo (sửa lỗi code → viết 2 trang → build → kiểm chứng) khi anh nói.
+
+## Tính năng 1 — Tạo ảnh H3 từ form + batch treo máy + giải phóng tài nguyên
+**Hung nói 17:56 ngày 30/11/2026 (kèm 2 screenshot app Krea 2):**
+> "Tạo ảnh H3 bằng cách nhập thông số, prompt trên form của app cho phép batch hàng loạt để treo máy đi ngủ, có lệnh giải phóng tài nguyên trước hoặc sau mỗi lượt tạo"
+
+### 1a. Form nhập thông số + prompt (bám screenshot)
+- Style (dropdown), Tỉ lệ ảnh (dropdown), checkbox "Nhờ AI viết prompt từ ý tưởng" + ô "Ý tưởng cho AI", ô "Prompt tự viết / Prompt bổ sung", nút "+ Thêm ô nhập prompt nữa (chạy nhiều prompt)", checkbox "Dùng ảnh tham chiếu" + nút "Vẽ phác thảo bố cục", Seed + "Ngẫu nhiên", nút "Tạo ảnh".
+- Submit 1 prompt = 1 job vào hàng đợi ComfyUI (`POST /prompt`), app theo dõi qua `/queue` + `/history`, ảnh về hiện trong gallery kèm prompt/seed/tỉ lệ/thời gian chạy thật.
+
+### 1b. Batch hàng loạt — chế độ "Theo chủ đề" (đọc từ screenshot 1)
+- Mục "⚡ Tạo hàng loạt (Batch)" có nút "Rút gọn".
+- `Chế độ` — dropdown, đang chọn `Theo chủ đề`.
+- `Chủ đề (ví dụ: phố cổ đêm mưa, surreal liminal tôn giáo...)` — ô "Nhập chủ đề chung...".
+- `Số lượng (1–40)` — đang nhập `4`.
+- Nút `Tạo hàng loạt`.
+- Cơ chế: 1 chủ đề chung + số lượng N → app tạo N job (mỗi job 1 seed khác nhau, seed +1 mỗi ảnh), ComfyUI chạy tuần tự. Thời gian thật trong video: ~109–151 giây/ảnh → batch 40 ≈ 1,5–2 giờ, hợp để treo máy qua đêm.
+- Các chế độ batch khác (nếu có trong dropdown) chưa thấy trong video/screenshot — đợi Hung gửi thêm hoặc quyết sau, không đoán mò.
+
+### 1c. Treo máy đi ngủ (chạy qua đêm, không cần ngồi canh)
+- Job lưu trong `jobs.json` (đã có code) nên tắt app mở lại vẫn thấy đủ, không mất hàng đợi.
+- App chặn máy ngủ trong lúc batch đang chạy bằng Electron `powerSaveBlocker` (`prevent-display-sleep`) — vì Windows ngủ thì ComfyUI dừng theo. Hết batch thì thả khóa.
+- ComfyUI phải đang chạy trước khi bấm batch (app không tự bật ComfyUI — ComfyUI là process riêng của anh). App báo rõ nếu ComfyUI offline lúc bấm.
+
+### 1d. Lệnh giải phóng tài nguyên trước/sau mỗi lượt tạo (đã kiểm chứng cơ chế)
+- Cơ chế dùng: `POST /free` với body `{"unload_models": true, "free_memory": true}` — đúng endpoint nút "Free model and node cache" trên toolbar ComfyUI dùng, đã kiểm chứng qua tài liệu API ComfyUI (3 nguồn khớp nhau). Không cần node lạ, không cần restart ComfyUI.
+- "Lượt" ở đây = 1 batch (mặc định): **giải phóng 1 lần trước khi batch bắt đầu** (để chắc VRAM trống) **+ 1 lần sau khi batch xong**. Tùy chọn trong Cài đặt: "giải phóng sau mỗi ảnh" — chỉ bật khi VRAM căng, vì mỗi lần giải phóng là lần sau model phải load lại từ đầu (chậm hơn).
+- Hiện trạng VRAM trước/sau khi giải phóng đọc từ `GET /system_stats`, hiện luôn ở header để anh thấy lệnh có tác dụng thật.
+- Nút bấm tay "Giải phóng VRAM" đặt ở header, cạnh chỉ báo VRAM — bấm lúc nào cũng được, không cần đợi batch.
+
+## Tính năng 2 — Ảnh tạo xong sang cột phải kèm prompt, chạy lại với seed khác
+**Hung nói 17:58 ngày 30/11/2026:**
+> "ảnh tạo xong chuyển sang cột bên phải kèm prompt để có thể chạy lại với seed khác khi chưa thấy đạt yêu cầu"
+
+### Cơ chế
+- Ảnh chạy xong → job chuyển `Xong` → ảnh xuất hiện ở **cột phải (gallery)** thành 1 card mới, **không ghi đè** ảnh cũ, ảnh chưa ưng vẫn nằm đó (muốn xóa thì bấm xóa trên card).
+- Mỗi card **gắn đủ prompt + seed + tỉ lệ + style** của lần chạy đó (lưu trong `jobs.json`, đã có code). Nút `Hiện prompt` mở prompt ngay dưới card, nút `Copy` copy prompt để dán sang form.
+- **Chưa ưng → bấm `Tạo lại` trên chính card đó:** thực chất là chạy **1 tác vụ đơn** — 1 job, 1 dòng trong Danh sách Task (cùng prompt, cùng tỉ lệ, cùng Picture 1, seed random mới; không dùng seed cũ, không +1 như batch — vì mục đích là ra ảnh khác hẳn). Khi tác vụ đơn đó xong thì popup compare mở ra.
+- **Popup so sánh khi ảnh tạo lại về (Hung sửa 18:05 ngày 30/11 — thay luồng cũ "ảnh mới thành card mới"):** khi job tạo lại xong, app mở **popup compare giống node Compare trong ComfyUI — 2 ảnh cạnh nhau cùng kích thước**, bên trái `Ảnh cũ` bên phải `Ảnh mới`, dưới mỗi ảnh ghi seed + thời gian chạy. Bấm vào ảnh để xem lớn. Popup có 3 nút, anh chọn 1:
+  - **`Lưu ảnh mới (ghi đè)`** — card đổi sang ảnh mới (cập nhật luôn seed + thời gian mới, prompt giữ nguyên); file ảnh cũ đưa vào **Recycle Bin**, không xóa hẳn.
+  - **`Hủy (giữ ảnh cũ)`** — card giữ nguyên ảnh cũ; file ảnh mới đưa vào **Recycle Bin** để thư mục output không đầy ảnh loại.
+  - **`Tạo lại (thay seed)`** — app chạy tiếp 1 job nữa (cùng prompt, seed random mới), ảnh loại trước đó đưa vào Recycle Bin; khi ảnh mới về, popup cập nhật thành ảnh cũ vs ảnh mới nhất, chọn tiếp tới khi ưng.
+- Popup chỉ mở với **tạo lại bấm tay từng cái**. Ảnh từ **batch không popup** (không chặn batch chạy qua đêm) — ảnh batch về thẳng gallery thành card mới như thường.
+- Nếu app tắt lúc job tạo lại đang chạy: job được đánh dấu `chờ so sánh` trong `jobs.json`; mở app lại thì popup tự mở lại để anh chọn. Không mất ảnh, không tự ghi đè.
+- Muốn chạy lại với **seed cụ thể** (không phải random): bấm `Copy` lấy prompt → dán vào form → gõ seed vào ô Seed → bấm `Tạo ảnh`. Không làm thêm ô nhập seed trên card, vì form đã có sẵn.
+- Thứ tự gallery: ảnh mới nhất lên đầu, để ảnh vừa chạy lại luôn thấy ngay không phải cuộn tìm.
+## Tính năng 3 — Nút chọn agent chạy bằng API (nút "ComfyUI Online" trên header)
+**Hung nói 18:15 ngày 30/11/2026:**
+> "sử dụng API (nút hiện tại của họ đang on comfyUI online). Nút đấy sẽ cho phép lựa chọn các agent để chạy (danh sách agent và api sẽ tạo sau trong setting, trước mắt chỉ có off và gemini)"
+
+### Cơ chế
+- Nút ở header phải, đúng chỗ pill `ComfyUI Online` của Krea 2, thành **nút chọn agent** (bấm mở dropdown).
+- Dropdown v0.1 chỉ có 2 lựa chọn: **`Off`** và **`Gemini`**. Danh sách agent + API (thêm agent mới, nhập API key, endpoint) sẽ làm sau trong **Cài đặt** — v0.1 chưa có mục đó, chỉ hard-code 2 lựa chọn này.
+- Nút hiển thị agent đang chọn (vd `Gemini` / `Off`) + **chấm màu trạng thái ComfyUI** (xanh = online, đỏ = offline) để không mất chỉ báo ComfyUI. Trạng thái chi tiết (đang chạy bao nhiêu job, lỗi gì) vẫn xem ở Cài đặt / header stats.
+- Tác dụng của lựa chọn:
+  - **`Off`:** không dùng agent AI nào. Checkbox "Nhờ AI viết prompt từ ý tưởng" trong form bị tắt (mờ) — chỉ nhập prompt tay.
+  - **`Gemini`:** checkbox AI được bật. **v0.1 chưa gọi API Gemini thật** (API key nhập ở Cài đặt — làm sau theo lời anh), nên khi tick thì app tạm ghép ý tưởng vào prompt theo mẫu cố định (đã chốt ở KE-HOACH-CHI-TIET.md §0b-9); giao diện ghi rõ "chưa có API key" để không tưởng là AI đã chạy. Khi nào nhập key xong thì gọi Gemini thật để viết prompt từ ý tưởng.
+- Nút `Hỏi Gemini` riêng trên header của Krea 2: **không làm nút riêng nữa** — chức năng chọn Gemini gộp vào nút chọn agent này (Hung sửa thì ghi lại).
+- Agent sau này (thêm trong Cài đặt): mỗi agent có tên + API key + endpoint riêng; chọn agent nào thì checkbox AI dùng agent đó.
+
+### Mở rộng — agent không chỉ viết prompt, còn có thể render thay local (Hung sửa 18:18 ngày 30/11)
+> "API không chỉ riêng viết prompt đâu, có thể sẽ dùng đến API để render thay cho local khi không tiện PC" + "dĩ nhiên khi đó phải gọi những model tạo ảnh"
+
+- Agent có **2 khả năng** (không phải chỉ viết prompt): (a) **viết prompt** từ ý tưởng, (b) **render ảnh** thay cho ComfyUI local.
+- **Render qua API dùng khi local không tiện:** ComfyUI chưa chạy, GPU đang bận việc khác, hoặc muốn chạy nền trên cloud cho khỏi chiếm máy. Khi đó job không đi qua `POST /prompt` local nữa mà gửi sang API của agent đang chọn; ảnh kết quả vẫn về **gallery như ảnh local** (cùng card, cùng prompt/seed/tỉ lệ, cùng luồng Tạo lại + popup compare).
+- **Render qua API thì phải gọi model tạo ảnh** (không phải model chat/viết chữ) — mỗi agent render có cấu hình **model ảnh riêng**, chọn trong Cài đặt (làm sau cùng mục API).
+- **Phạm vi:** v0.1 chỉ làm agent viết prompt (Off/Gemini, chưa gọi API thật). Render qua API là **phase sau** (ghi vào KE-HOACH-CHI-TIET.md v0.3), nhưng kiến trúc từ đầu phải để agent có 2 khả năng và đường submit phải rẽ nhánh theo backend (local / API) — không khóa agent chỉ làm prompt.
+- Lưu ý khi làm tới đó: seed qua API tùy model có hỗ trợ không (không phải model ảnh nào cũng nhận seed như ComfyUI) — tới lúc đó ghi rõ model nào giữ được seed để chạy lại, model nào không.
+
+## Tính năng 4 — Nút sao "sử dụng AI" gợi ý prompt từ style + prompt đơn giản
+**Hung nói 18:22 ngày 30/11/2026:**
+> "agent để gợi ý prompt thì tạo icon hình mấy ngôi sao ở dưới ô nhập prompt với mouse over 'sử dụng AI' ý. Agent sẽ căn cứ style đã chọn và prompt đơn giản để tạo prompt"
+
+### Cơ chế
+- **Vị trí:** icon hình ngôi sao (Sparkles) đặt **dưới ô "Ý tưởng cho AI"** — ô nhập prompt đơn giản. Rê chuột vào hiện tooltip **`sử dụng AI`**.
+- **Bấm sao → agent viết prompt đầy đủ:** agent đang chọn (xem tính năng 3) đọc 2 thứ — **Style đã chọn** trong form + **prompt đơn giản** anh gõ trong ô ý tưởng — rồi viết 1 prompt đầy đủ, chi tiết, ghi vào ô **"Prompt tự viết / Prompt bổ sung"**. App **không tự submit** — anh xem/sửa prompt đó rồi mới bấm `Tạo ảnh`.
+- **Ô ý tưởng trống:** bấm sao thì báo "nhập ý tưởng trước đã" (không gọi agent với ô rỗng).
+- **Điều kiện bật/tắt:**
+  - Agent = **Off** → icon sao ẩn (không có AI để gợi ý).
+  - Agent = **Gemini, đã có API key** → bấm sao gọi agent thật.
+  - Agent = **Gemini, chưa có API key** (v0.1) → bấm sao báo "chưa nhập API key — vào Cài đặt để nhập", không bịa prompt giả làm AI. (Khác với checkbox "Nhờ AI viết prompt" ở tính năng 3 — chỗ đó v0.1 tạm ghép theo mẫu cố định và ghi rõ chưa có key.)
+- Đây là cách dùng cụ thể của khả năng viết prompt của agent (tính năng 3) — nút sao là lối bấm tay theo nhu cầu, checkbox "Nhờ AI viết prompt" là lối tự động khi submit.
+
+## Tính năng 5 — "Tạo batch prompt" thay cho "+ Thêm ô nhập prompt nữa"
+**Hung nói 18:29 ngày 30/11/2026:**
+> "Phần +thêm ô nhập prompt nữa (chạy nhiều prompt) của chính chủ thay bằng tạo batch prompt, khi nhấn chọn sẽ mở 1 khung nhập với hint hướng dẫn cách tạo batch (ví dụ như cách dòng là 1 queue riêng biệt hoặc gì đó)"
+
+### Cơ chế
+- **Bỏ hẳn nút `+ Thêm ô nhập prompt nữa`** của app gốc (bấm mỗi lần thêm 1 ô prompt — rối khi nhiều prompt). Thay bằng nút **`Tạo batch prompt`** đặt đúng chỗ đó trong form.
+- **Bấm nút → mở 1 khung nhập (popup):** ô text lớn nhiều dòng + dòng hint hướng dẫn ngay trong khung + số đếm prompt + 2 nút `Thêm vào hàng đợi` / `Hủy`.
+- **Cách tạo batch (hint trong khung, ghi nguyên văn hướng dẫn):** **mỗi dòng là 1 prompt riêng — mỗi dòng chạy thành 1 tác vụ riêng trong hàng đợi.** Dòng trống được bỏ qua, không tạo job. Ví dụ hint trong khung:
+  > "Mỗi dòng là 1 prompt riêng, mỗi dòng chạy thành 1 tác vụ riêng trong hàng đợi. Dòng trống sẽ được bỏ qua."
+- **Chạy:** bấm `Thêm vào hàng đợi` → mỗi dòng không trống thành 1 job (cùng Style, tỉ lệ, Picture 1 đã chọn trong form; seed gốc lấy từ ô Seed, mỗi dòng +1; ô Seed trống thì mỗi dòng 1 seed random). Các job xếp hàng chạy tuần tự như batch thường, hiện trong Danh sách Task và gallery như mọi job khác.
+- **Khác với batch "Theo chủ đề" (tính năng 1):** batch chủ đề = 1 chủ đề chung × số lượng N (app tự sinh N job cùng 1 ý); batch prompt = N prompt viết sẵn, mỗi dòng 1 prompt khác nhau. Hai đường batch cùng tồn tại, không thay thế nhau.
+- **Không giới hạn cứng số dòng** (giới hạn thực tế là hàng đợi ComfyUI + thời gian chạy ~2 phút/ảnh — khung nhập hiện luôn số dòng hợp lệ để anh tự cân).
+
+## Tính năng 6 — Lựa chọn kích thước ảnh dưới phần Tỉ lệ ảnh
+**Hung nói 18:42 ngày 30/11/2026:**
+> "dưới phần tỷ lệ ảnh thêm phần lựa chọn kích thước ảnh nhé"
+
+### Cơ chế (đã đọc từ file workflow thật — không đoán)
+- Kích thước trong workflow không phải nhập width/height tay, mà là **số megapixels** đưa vào node ResolutionSelector (node 24 "ASPECT RATIO", tính width/height từ tỉ lệ + megapixels):
+  - Node 21 `PrimitiveFloat` "Draft megapixels" = **4**
+  - Node 22 `PrimitiveFloat` "Full megapixels (max 16)" = **16**
+  - Node 20 `PrimitiveBoolean` "16 MP (off = 4 MP draft)" = **True** (hiện workflow đang chạy 16 MP)
+  - Node 23 `ComfySwitchNode` "Megapixels: draft / 16 MP" chọn 4 hay 16 theo node 20.
+- **Form thêm mục `Kích thước ảnh` ngay dưới `Tỉ lệ ảnh`**, dạng dropdown 2 lựa chọn — NHÃN ĐỌC ĐỘNG từ giá trị thật của node 21/22 trong file workflow đang dùng (không hard-code "16 MP / 4 MP"):
+  - **`Full (X MP)`** → node 20 = True (X = giá trị node 22 "Full megapixels")
+  - **`Draft (Y MP)`** → node 20 = False (Y = giá trị node 21 "Draft megapixels")
+- Mặc định theo đúng file workflow hiện tại: node 20 = True.
+- **Lưu ý 18:48: Hung đổi Full lại 16** — node 22 trong `workflows/minimax_h3_image_8gb_vram_original.json` đã sửa từ 2 → 16 (cả `widgets_values` và `widgets_values_named`), Draft vẫn 4. Dropdown hiển thị đúng số thật ("Full (16 MP)" / "Draft (4 MP)"). File gốc anh gửi ở `workspace/user/files/` vẫn giữ nguyên số 2 — chưa động vào, nếu anh muốn đồng bộ thì bảo em.
+- Code: thêm detect node 20 (PrimitiveBoolean, title chứa "16 MP") + node 21/22 (PrimitiveFloat, title chứa "Draft/Full megapixels", lấy widgets_values làm số MP) vào `detectOverrides` + override khi submit (như prompt/seed/Picture 1/tỉ lệ đã làm). Không sửa file workflow.
+- Về sau (không phải v0.1): có thể cho nhập số MP tùy ý bằng cách override luôn node 21/22 — ghi để đó, chưa làm.
+
+## Tính năng 7 — Prefix lưu ảnh theo Style, mỗi style một thư mục riêng
+**Hung nói 18:50 ngày 30/11/2026:**
+> "prefix lưu ảnh dựa theo style đi, mỗi style là một thư mục riêng, cho phép sửa, thêm style trong setting"
+
+### Thiết kế
+- Mỗi style có 3 thứ: **tên hiển thị** (vd "Chân dung 85mm"), **thư mục** (slug, vd `chan-dung-85mm`), **hậu tố prompt** (như cũ).
+- Khi submit, app override node SaveImage (node 34) — `filename_prefix` = **`h3_image/<thư-mục-style>`** (giữ gốc `h3_image/`, thay phần sau bằng thư mục của style đang chọn; prefix cũ trong file workflow là `h3_image/aibolit/caochongnang` sẽ không dùng nữa). ComfyUI tự tạo thư mục con khi lưu, không cần tạo tay.
+- Dropdown Style trong form lấy từ danh sách style trong Cài đặt (không hard-code nữa). Danh sách mặc định ban đầu = 6 preset sẵn có trong `src/lib/styles.ts` (Mặc định → `mac-dinh`, Chân dung 85mm → `chan-dung-85mm`, Toàn thân → `toan-than`, Phong cảnh → `phong-canh`, Anime đời thường → `anime-doi-thuong`, Đạp xe Ba Vì → `dap-xe-ba-vi`).
+- **Cài đặt → mục Style:** xem danh sách, **sửa** (tên / thư mục / hậu tố prompt), **thêm** style mới. Slug thư mục: chữ thường, không dấu, khoảng trắng → `-`, chỉ `[a-z0-9-]`; trùng thư mục hoặc để trống thì báo lỗi, không lưu.
+- Tạo lại (regenerate) giữ nguyên style → ảnh mới vào cùng thư mục. Đổi style trong viewer (`jobs:updateStyle`) chỉ đổi tag của job, **file không dời thư mục** (chưa làm tính năng dời file).
+- Ảnh đã tạo trước đó vẫn nằm ở thư mục cũ, không dời theo; chỉ các ảnh submit mới mới dùng thư mục theo style.
+
+### Danh sách style gốc (Hung chốt 18:58 ngày 30/11/2026)
+> "style gốc bao gồm: All / Realistic / Vintage / Monochrome / Anime / Surrealism / Canvas / Sketch / 3D / Cyberpunk"
+
+- **Danh sách mặc định trong app = 9 style này** (thay 6 preset do assistant tự đặt trước đó — Chân dung 85mm / Toàn thân / Phong cảnh / Anime đời thường / Đạp xe Ba Vì / Mặc định — các preset đó chưa từng được Hung chốt, bỏ hẳn):
+  | Tên | Thư mục | Hậu tố prompt mặc định (sửa được trong Cài đặt) |
+  |---|---|---|
+  | Realistic | `realistic` | photorealistic, natural skin texture with visible pores, natural light, true-to-life colors |
+  | Vintage | `vintage` | vintage film photography, warm faded tones, soft grain, nostalgic mood |
+  | Monochrome | `monochrome` | black and white photography, monochrome, high contrast, timeless |
+  | Anime | `anime` | anime style, clean line art, vibrant colors, detailed background |
+  | Surrealism | `surrealism` | surrealist art, dreamlike, unexpected juxtapositions, vivid imagination |
+  | Canvas | `canvas` | oil painting on canvas, visible brushstrokes, rich texture |
+  | Sketch | `sketch` | pencil sketch, hand-drawn, fine lines, paper texture |
+  | 3D | `3d` | 3D render, smooth shading, detailed modeling, studio lighting |
+  | Cyberpunk | `cyberpunk` | cyberpunk, neon lights, futuristic city, high-tech atmosphere |
+- **"All" không phải style** — chỉ là chip lọc "Tất cả" trên gallery (đã có sẵn), không có trong dropdown Style của form và không có thư mục riêng.
+- Style mặc định khi mở app: **Realistic**.
+- Hậu tố prompt trên là bản đề xuất mặc định — Hung sửa/thêm trong Cài đặt (tính năng 7).
+
+### Mô tả style cho agent viết prompt (Hung dặn 18:59: "ghi style thế này sau agent tạo prompt mới dễ")
+Mỗi style lưu thêm 1 trường **mô tả** (bằng tiếng Việt, ngắn gọn, tả cái nhìn của style đó) — khi agent (tính năng 3/4) viết prompt từ Style + ý tưởng đơn giản, nó đọc mô tả này để viết đúng chất style, thay vì chỉ gắn hậu tố ngắn ở cuối. Mô tả cũng sửa được trong Cài đặt như tên/thư mục/hậu tố.
+
+| Style | Mô tả cho agent |
+|---|---|
+| Realistic | Ảnh chụp thật như máy ảnh ghi lại: ánh sáng tự nhiên đúng hướng, màu đúng đời thực, da thật có lỗ chân lông và khuyết điểm nhỏ, không làm mịn, không stylize. |
+| Vintage | Ảnh phim cũ: tông ấm phai màu, hạt film rõ, tương phản dịu, ánh sáng mềm hoài cổ như thập niên 70–90. |
+| Monochrome | Ảnh đen trắng: chỉ có thang xám, tương phản cao, chú trọng ánh sáng, bóng đổ và kết cấu bề mặt, không một chút màu. |
+| Anime | Phong cách anime Nhật: nét vẽ sạch, màu tươi rực, nhân vật mắt to biểu cảm, nền vẽ chi tiết. |
+| Surrealism | Siêu thực mơ mộng: vật thể đặt cạnh nhau phi logic, tỉ lệ bất thường, ánh sáng kỳ ảo, cảm giác như trong giấc mơ. |
+| Canvas | Tranh sơn dầu trên vải: nét cọ thấy rõ, màu dày xếp lớp, kết cấu vải canvas, ánh sáng hội họa cổ điển. |
+| Sketch | Phác thảo chì tay: nét vẽ mảnh, giấy trắng lộ nền, chi tiết gợi ý không tô kín, cảm giác đang vẽ dở. |
+| 3D | Render 3D: bề mặt mịn, ánh sáng studio mềm, chiều sâu rõ, nhân vật như figure phim hoạt hình 3D. |
+| Cyberpunk | Thành phố tương lai: đèn neon xanh-hồng-tím, đường ướt phản chiếu, mưa, khói, công nghệ cao đời sống thấp. |
+
+## Tính năng 8 — Chọn Chủ đề dưới phần chọn Style
+**Hung nói 19:08 ngày 30/11/2026:**
+> "Dưới phần chọn style là chọn chủ đề: Chân dung / Thể thao / Thời trang / Nghệ thuật / Sự kiện / Phong cảnh / Kiến trúc / Nội Thất / Macro / Sản phẩm / Poster / Ẩm thực / Phóng sự (Cũng cho phép thay đổi, tạo mới trong setting)"
+
+### Thiết kế
+- Form thêm dropdown **Chủ đề** ngay dưới dropdown **Style**. Mặc định: **Chân dung**.
+- Danh sách mặc định (13 chủ đề, theo đúng thứ tự Hung ghi):
+  | Chủ đề | Mô tả cho agent |
+  |---|---|
+  | Chân dung | Chụp người: mặt, bán thân, toàn thân; biểu cảm, thần thái, ánh sáng chân dung. |
+  | Thể thao | Vận động và hành động: chuyển động, năng lượng, mồ hôi, sân đấu, khoảnh khắc quyết định. |
+  | Thời trang | Trang phục và phong cách: người mẫu, catwalk, studio, phụ kiện, xu hướng. |
+  | Nghệ thuật | Sáng tạo và ý tưởng: thử nghiệm, bố cục phá cách, cảm xúc, chất liệu nghệ thuật. |
+  | Sự kiện | Lễ hội, cưới hỏi, biểu diễn, đám đông, khoảnh khắc đáng nhớ của một dịp. |
+  | Phong cảnh | Thiên nhiên: núi, biển, rừng, hoàng hôn, thời tiết, không gian rộng. |
+  | Kiến trúc | Nhà và công trình: đường nét, hình khối, vật liệu, không gian, ánh sáng kiến trúc. |
+  | Nội Thất | Không gian trong nhà: phòng, đồ nội thất, cách bài trí, ánh sáng nội thất. |
+  | Macro | Cận cảnh cực gần: chi tiết nhỏ, côn trùng, giọt nước, kết cấu bề mặt. |
+  | Sản phẩm | Hàng hóa: chụp quảng cáo, nền sạch, sản phẩm nổi bật, ánh sáng thương mại. |
+  | Poster | Thiết kế áp phích: bố cục đồ họa, chữ, thông điệp, màu sắc ấn tượng. |
+  | Ẩm thực | Món ăn và đồ uống: bàn ăn, hơi nóng, màu sắc hấp dẫn, cảm giác ngon miệng. |
+  | Phóng sự | Đời thường kể chuyện: khoảnh khắc thật, không dàn dựng, con người và cuộc sống. |
+- Chủ đề **không** đổi thư mục lưu ảnh (prefix vẫn theo Style — tính năng 7) và **không** gắn hậu tố vào prompt. Tác dụng của nó:
+  1. Ghi vào job (như style), hiện trong meta card/viewer.
+  2. Đưa cho agent khi viết prompt (tính năng 3/4): agent đọc mô tả chủ đề + mô tả style + ý tưởng đơn giản để viết prompt đúng loại ảnh.
+- **Cài đặt → mục Chủ đề:** sửa (tên / mô tả), thêm chủ đề mới — cùng cách làm với mục Style (tính năng 7). Xóa chủ đề: không làm ở v0.1 (job cũ còn trỏ tới tên đó).
+- Chủ đề áp dụng cho cả batch (form-level, như style): mọi ảnh trong 1 lần batch cùng 1 chủ đề.
+- **Tránh nhầm tên:** batch "Theo chủ đề" (tính năng 1) dùng ô nhập **"Chủ đề chung"** (text tự do, 1 chủ đề cho N ảnh) — khác với dropdown **"Chủ đề"** (loại ảnh) ở form. Trong UI ghi rõ nhãn để không lẫn.
+
+## Ví dụ chuẩn: agent viết prompt từ Style + Chủ đề + ý tưởng (Hung nói 19:11 ngày 30/11/2026)
+> "anh nghĩ agent hiểu cái này. Ví dụ người dùng chọn style Vintage, chủ đề kiến trúc, nhập thêm vào ô prompt ngôi nhà ngoại ô thì agent biết ngay phải làm gì rồi"
+
+- **Đầu vào:** Style = Vintage, Chủ đề = Kiến trúc, ô prompt = "ngôi nhà ngoại ô".
+- **Agent phải hiểu:** ảnh kiến trúc (đường nét, hình khối, vật liệu, không gian) chụp theo chất Vintage (phim cũ, tông ấm phai màu, hạt film, ánh sáng mềm hoài cổ) — chủ thể là một ngôi nhà ngoại ô.
+- **Đầu ra mong đợi (ghi vào ô prompt, không tự submit):** một prompt đầy đủ kiểu như: "A vintage film photograph of a suburban house, warm faded tones, soft film grain, gentle nostalgic light, gabled roof and brick facade, quiet garden in front, late afternoon sun, 35mm lens, timeless countryside mood."
+- Đây là test case chuẩn cho đường agent viết prompt (tính năng 4): đầu vào 3 mảnh (style + chủ đề + ý tưởng ngắn) → prompt đầy đủ đúng chất style, đúng loại ảnh của chủ đề, giữ nguyên chủ thể người dùng nhập.
+- Đã cài vào code: `AGENT_PROMPT_EXAMPLE` + ví dụ few-shot trong `agentStyleBrief()` (`src/lib/styles.ts`) — hộp preview "Hướng dẫn sẽ gửi cho agent" ở Workshop hiện ví dụ này, dùng cho cả bản template tạm (v0.1, chưa có API key) lẫn khi gọi Gemini thật sau này. Kiểm chứng bằng driver `verify/drive.cjs` bước 3c (19/19 PASS 30/11/2026).
+
+## Tính năng 9 — Nút "Ảnh tham chiếu" mở khung upload, tối đa 10 ảnh như workflow
+**Hung nói 19:14 ngày 30/11/2026:**
+> "check box dùng ảnh tham chiếu nên thay bằng button, nhấn vào sẽ có khung upload, tối đa 10 ảnh như workflow"
+
+### Thiết kế
+- **Bỏ checkbox "Dùng ảnh tham chiếu"** trong form (Workshop.tsx:906). Thay bằng **nút "Ảnh tham chiếu"** — bấm mở **khung upload** với các ô slot Picture của workflow.
+- **Không list cả 10 ô cùng lúc (Hung sửa 19:27): lúc đầu khung chỉ hiện đúng 1 ô trống (Picture 1); thêm 1 ảnh vào thì ô trống tiếp theo mới hiện; cứ thế tới tối đa 10 ô.** Upload 1 ảnh → hiện ô 2; upload 2 → hiện ô 3…; đủ 10 ảnh thì không còn ô trống. Chỉ có đúng 1 ô trống hiện tại một thời điểm.
+- **Nút + thêm ảnh (Hung thêm 19:28): khi đã upload ít nhất 1 ảnh tham chiếu thì khung hiện nút "+" ("Thêm ảnh tham chiếu")** — bấm vào là mở hộp chọn file cho slot tiếp theo (không cần bấm vào ô trống). Chưa upload ảnh nào thì chưa có nút + (chỉ có ô trống Picture 1). Đủ 10 ảnh thì nút + biến mất.
+- Ô 1 ghi rõ: **"Picture 1 — ảnh để edit (nhận diện)"**. Ô 2–10: "Picture 2–10 — ảnh tham chiếu thêm". Mỗi ô: xem thumbnail, bấm để chọn/thay ảnh, nút xóa để bỏ ảnh khỏi ô. Hiện số lượng đã chọn, vd "3/10".
+- Khi submit: mỗi ảnh đã chọn được upload lên ComfyUI `input/` (dùng `uploadImage` sẵn có), rồi override đúng node LoadImage của slot đó bằng tên file đã upload. Job lưu danh sách ảnh tham chiếu để Tạo lại dùng lại (không cần upload lại) và viewer hiện được.
+- Không chọn ảnh ô nào thì slot đó để trống — **không** dùng ảnh cũ trong file workflow. Riêng Picture 1: nếu để trống thì giữ hành vi cũ (dùng ảnh mặc định trong file workflow, hiện là IMG_0680.jpg).
+- **Quy tắc bypass theo số ảnh (Hung chốt 19:18): upload N ảnh → N slot chạy, 10−N slot bypass.** Upload 1 ảnh → bypass 9 slot; upload 2 → bypass 8; upload 10 → không bypass slot nào. Ảnh xếp vào slot theo thứ tự từ 1 trở lên; xóa ảnh ở một slot thì các ảnh sau dồn lên (không để lỗ trống giữa), đúng như ghi chú trong file workflow ("Fill slots from 1 upward").
+- Nhắc trong UI như cũ: chỉ ảnh của đúng nhân vật mới làm Picture 1 (luật Hung chốt 20/11).
+- Nút "Vẽ phác thảo bố cục" giữ nguyên (v0.2, mờ "sắp có").
+
+### BUG BẮT ĐƯỢC KHI LÀM TÍNH NĂNG NÀY — converter đang đưa cả node tắt vào prompt (phải sửa cùng lượt)
+Đã đọc file workflow thật (`minimax_h3_image_8gb_vram_original.json`):
+- Node 42–50 (Picture 2–10) đang ở **mode 4 = bypassed**; node 12–17 (chuỗi upsampler: CLIPLoader Qwen3.5 9B + TextGenerateV2 + …) đang ở **mode 2 = muted**. Picture 1 (node 41) mode 0, đang chạy.
+- `graphToApi` trong `electron/main/comfy.ts` hiện đưa **mọi** node vào API payload, không trừ node muted/bypassed — tức mỗi lần submit đều có nguy cơ: (a) ComfyUI nhận cả 9 ảnh tham chiếu cũ (bacsi, vacvara…) dù người dùng không chọn, (b) chuỗi upsampler 9B chạy theo dù "Enhance prompt" đang tắt.
+- **Cách sửa (theo đúng cách ComfyUI export): submit phải loại node mode 2 (muted) và mode 4 (bypassed) khỏi API payload; chỉ đưa một slot Picture trở lại khi người dùng đã chọn ảnh cho slot đó** (coi như mode 0). Slot trống thì loại hẳn. (Sau này nếu mở tính năng "Enhance prompt" thì mới đưa lại chuỗi node 12–17 — không phải v0.1.)
+- Đã cài vào code (30/11/2026): `graphToApi` (`electron/main/comfy.ts`) loại node mode 2/4 + link từ node bị loại, `detectOverrides` detect đủ 10 slot Picture; submit (`electron/main/main.ts`) upload từng ảnh rồi đưa đúng slot trở lại; form Workshop dùng danh sách ảnh có thứ tự (xóa thì dồn lên); job lưu `pictures` (slot + tên file) để Tạo lại dùng lại không upload lại; `lastPicture1Name` trong settings đã bỏ. Kiểm chứng: unit test `verify/graphToApi.test.cjs` 18/18 + driver `verify/drive.cjs` bước 8, tổng 31/31 PASS.
