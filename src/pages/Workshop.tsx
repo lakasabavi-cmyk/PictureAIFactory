@@ -145,6 +145,11 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
 
   // --- Viewer ---
   const [viewerJobId, setViewerJobId] = useState<string | null>(null)
+  // Job nào ảnh gallery tải lỗi (onError) — hiện khung báo lỗi thay vì ô đen
+  // (chẩn đoán vụ 23:06 30/11: job Xong nhưng cột phải đen thui).
+  const [brokenImageJobIds, setBrokenImageJobIds] = useState<Set<string>>(
+    new Set()
+  )
   const [lensOn, setLensOn] = useState(true)
   const [zoom, setZoom] = useState<1.5 | 2.5>(1.5)
   const [lens, setLens] = useState<{ x: number; y: number; w: number } | null>(
@@ -1267,12 +1272,51 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                     className="overflow-hidden rounded-xl border border-slate-800 bg-slate-950"
                   >
                     <div className="relative">
-                      <img
-                        src={file.url}
-                        alt=""
-                        onClick={() => setViewerJobId(job.id)}
-                        className="aspect-[4/3] w-full cursor-pointer object-cover"
-                      />
+                      {brokenImageJobIds.has(job.id) ? (
+                        <div
+                          className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-1 bg-red-950/60 p-3 text-center"
+                          title={file.url}
+                        >
+                          <span className="text-xs font-semibold text-red-300">
+                            Không tải được ảnh
+                          </span>
+                          <span className="break-all text-[11px] text-red-200/80">
+                            {file.subfolder ? `${file.subfolder}/` : ''}
+                            {file.filename}
+                          </span>
+                          <span className="text-[11px] text-slate-400">
+                            Kiểm tra file có trong thư mục output không, rồi
+                            xem log (Cài đặt → Nhật ký) dòng "Job xong".
+                          </span>
+                          <button
+                            className="mt-1 rounded-md border border-red-400/50 px-2 py-0.5 text-[11px] text-red-200 hover:bg-red-900/50"
+                            onClick={() => {
+                              setBrokenImageJobIds((prev) => {
+                                const next = new Set(prev)
+                                next.delete(job.id)
+                                return next
+                              })
+                            }}
+                          >
+                            Thử tải lại
+                          </button>
+                        </div>
+                      ) : (
+                        <img
+                          src={file.url}
+                          alt=""
+                          onClick={() => setViewerJobId(job.id)}
+                          onError={() => {
+                            setBrokenImageJobIds((prev) => {
+                              if (prev.has(job.id)) return prev
+                              const next = new Set(prev)
+                              next.add(job.id)
+                              return next
+                            })
+                          }}
+                          className="aspect-[4/3] w-full cursor-pointer object-cover"
+                        />
+                      )}
                       <span className="absolute left-2 top-2 rounded-md bg-indigo-600/90 px-2 py-0.5 text-[11px] font-semibold text-white">
                         {job.style || DEFAULT_STYLE}
                       </span>

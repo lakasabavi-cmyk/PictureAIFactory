@@ -221,10 +221,13 @@ export function viewUrl(
   comfyUrl: string,
   file: HistoryOutputFile
 ): string {
+  // Phòng thủ: history ở vài bản ComfyUI có thể thiếu `type` (→ "undefined"
+  // trong query làm /view 404), và subfolder trên Windows có thể lẫn '\'.
+  // Chuẩn hóa về type='output' + subfolder dùng '/' trước khi build URL.
   const q = new URLSearchParams({
     filename: file.filename,
-    subfolder: file.subfolder,
-    type: file.type,
+    subfolder: (file.subfolder || '').replace(/\\/g, '/'),
+    type: file.type || 'output',
   })
   return `${base(comfyUrl)}/view?${q.toString()}`
 }

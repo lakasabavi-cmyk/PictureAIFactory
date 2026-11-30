@@ -400,3 +400,15 @@ Mỗi style lưu thêm 1 trường **mô tả** (bằng tiếng Việt, ngắn g
 - `src/pages/Workshop.tsx`: truyền `aspect` (tỉ lệ đang chọn trong form) vào `sizeDescription`; `src/pages/Settings.tsx`: truyền `settings.aspectRatio` (tỉ lệ mặc định) vào `sizeDescription`.
 - Kiểm chứng: công thức khớp 3 mốc đã biết — 4 MP 3:4 → 1760×2368 (đúng ví dụ Hung đưa), 16 MP 3:4 → 3552×4736, 16 MP 9:16 → 3072×5472 (đúng bảng node 60 trong workflow); thêm: Draft 2 MP 3:4 → 1248×1664, 4 MP 9:16 → 1536×2720, 4 MP 1:1 → 2048×2048, 8 MP 16:9 → 3872×2176. `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS.
 - Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần, đổi kích thước + tỉ lệ trong form rồi xem dòng mô tả dưới dropdown đổi số pixel theo (vd 4 MP + 3:4 → 1760×2368 px).
+
+## v0.1.15 (30/11/2026 tối) — Gallery không hiện ảnh: URL phòng thủ + khung báo lỗi
+
+### Vấn đề Hung báo (23:06, kèm ảnh chụp màn hình)
+- Job "Realistic • Chân dung • 3:4, Seed 66354484421723" đã Xong (68.6s) nhưng cột Gallery bên phải chỉ hiện ô đen, không thấy ảnh vừa tạo. Thẻ gallery có đủ metadata (style/topic/seed/thời gian) nhưng vùng ảnh đen thui.
+
+### Sửa
+1. **`viewUrl` phòng thủ** (`electron/main/comfy.ts`): history ở vài bản ComfyUI có thể thiếu `type` (→ query `type=undefined` làm /view 404), và subfolder trên Windows có thể lẫn `\`. Chuẩn hóa về `type='output'` (khi thiếu) + subfolder dùng `/` trước khi build URL `.../view?filename=...&subfolder=...&type=output`.
+2. **Log "Job xong" ghi đủ output** (`electron/main/main.ts` — jobs:refresh): thêm `files` = từng output `{filename, subfolder, type, url}` để chẩn đoán URL nào bị sai khi gallery không hiện ảnh.
+3. **Gallery hiện khung báo lỗi thay vì ô đen** (`src/pages/Workshop.tsx`): thêm state `brokenImageJobIds`; `<img>` gắn `onError` → khi tải lỗi, thẻ hiện khung đỏ "Không tải được ảnh" + `subfolder/filename` + hướng dẫn kiểm tra file trong thư mục output và xem log dòng "Job xong" + nút "Thử tải lại" (xóa khỏi danh sách lỗi để thử lại).
+- Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS.
+- Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần. Nếu ảnh vẫn không hiện, thẻ gallery giờ hiện tên file + thư mục thay vì ô đen — gửi em tên file đó + dòng log "Job xong" (Cài đặt → Nhật ký) để em xem URL sai ở đâu. Ngoài ra kiểm tra giúp: file ảnh có nằm trong thư mục output không (vd `output/h3_image/realistic/realistic_chan-dung_00001_.png`)?

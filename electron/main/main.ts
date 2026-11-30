@@ -388,6 +388,14 @@ ipcMain.handle('jobs:refresh', async (): Promise<JobRecord[]> => {
           log('info', 'Job xong', {
             promptId: job.promptId,
             outputs: files.length,
+            // Ghi đủ filename/subfolder/url để chẩn đoán khi gallery không
+            // hiện ảnh (vụ 23:06 30/11: job Xong nhưng cột phải đen thui).
+            files: files.map((f) => ({
+              filename: f.filename,
+              subfolder: f.subfolder,
+              type: f.type,
+              url: f.url,
+            })),
           })
         } else if (!runningIds.has(job.promptId) && !pendingIds.has(job.promptId)) {
           // Finished in history but produced no image — log the entry's
