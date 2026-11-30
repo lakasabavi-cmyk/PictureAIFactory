@@ -227,8 +227,16 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
     new Set()
   )
   const [lensOn, setLensOn] = useState(true)
-  const [zoom, setZoom] = useState<1.5 | 2.5>(1.5)
+  // Mức phóng đại kính lúp 1x–5x, chỉnh bằng cử chỉ (không chọn bằng select):
+  // lăn chuột / chụm 2 ngón trên trackpad / chụm 2 ngón cảm ứng khi bật
+  // Kính lúp. Mặc định 2x.
+  const [zoom, setZoom] = useState<number>(2)
   const [lens, setLens] = useState<{ x: number; y: number; w: number } | null>(
+    null
+  )
+  // Ref ảnh viewer + trạng thái chụm 2 ngón (cảm ứng) để zoom kính lúp.
+  const viewerImgRef = useRef<HTMLImageElement | null>(null)
+  const pinchRef = useRef<{ startDist: number; startZoom: number } | null>(
     null
   )
 
@@ -728,6 +736,26 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewerFile?.filename, viewerFile?.subfolder])
+
+  // Zoom kính lúp bằng lăn chuột / chụm 2 ngón trackpad (trình duyệt đưa
+  // pinch thành sự kiện wheel kèm ctrlKey) khi bật Kính lúp. Dùng listener
+  // native non-passive để preventDefault chặn cuộn khung viewer. Mức zoom
+  // kẹp trong 1x–5x; 1 nấc lăn chuột ≈ ±15%.
+  useEffect(() => {
+    if (!lensOn || !viewerFile) return
+    const img = viewerImgRef.current
+    if (!img) return
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      setZoom((z) =>
+        Math.min(5, Math.max(1, z * Math.exp(-e.deltaY * 0.0015)))
+      )
+    }
+    img.addEventListener('wheel', onWheel, { passive: false })
+    return () => {
+      img.removeEventListener('wheel', onWheel)
+    }
+  }, [lensOn, viewerFile?.filename, viewerFile?.subfolder])
 
   const reveal = async (f: OutputFileInfo) => {
     try {
@@ -1499,6 +1527,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
           >
             <div className="relative mx-auto w-fit max-w-full">
               <img
+                ref={viewerImgRef}
                 src={viewerSrc ?? viewerFile.url}
                 alt=""
                 onMouseMove={(e) => {
@@ -1511,6 +1540,52 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                   })
                 }}
                 onMouseLeave={() => setLens(null)}
+                onTouchStart={(e) => {
+                  if (!lensOn) return
+                  if (e.touches.length === 2) {
+                    // Chụm 2 ngón cảm ứng: ghi khoảng cách + mức zoom lúc bắt đầu.
+                    const [a, b] = [e.touches[0], e.touches[1]]
+                    const dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+                    pinchRef.current = { startDist: dist, startZoom: zoom }
+                  } else if (e.touches.length === 1) {
+                    // 1 ngón: di chuyển kính lúp tới điểm chạm.
+                    const r = e.currentTarget.getBoundingClientRect()
+                    const t = e.touches[0]
+                    setLens({
+                      x: t.clientX - r.left,
+                      y: t.clientY - r.top,
+                      w: r.width,
+                    })
+                  }
+                }}
+                onTouchMove={(e) => {
+                  if (!lensOn) return
+                  if (e.touches.length === 2 && pinchRef.current) {
+                    // Chụm 2 ngón: zoom theo tỉ lệ khoảng cách, kẹp 1x–5x.
+                    const [a, b] = [e.touches[0], e.touches[1]]
+                    const dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+                    if (dist > 0 && pinchRef.current.startDist > 0) {
+                      const ratio = dist / pinchRef.current.startDist
+                      setZoom(
+                        Math.min(
+                          5,
+                          Math.max(1, pinchRef.current.startZoom * ratio)
+                        )
+                      )
+                    }
+                  } else if (e.touches.length === 1) {
+                    const r = e.currentTarget.getBoundingClientRect()
+                    const t = e.touches[0]
+                    setLens({
+                      x: t.clientX - r.left,
+                      y: t.clientY - r.top,
+                      w: r.width,
+                    })
+                  }
+                }}
+                onTouchEnd={() => {
+                  pinchRef.current = null
+                }}
                 className="max-h-[68vh] max-w-full cursor-crosshair rounded-lg"
               />
               {lensOn && lens ? (
@@ -1556,15 +1631,14 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                     : 'border-slate-700 text-slate-300 hover:bg-slate-800'
                 }`}
               >
-                Soi ảnh {lensOn ? '✓' : ''}
+                Kính lúp {lensOn ? '✓' : ''}
               </button>
-              <button
-                onClick={() => setZoom((z) => (z === 1.5 ? 2.5 : 1.5))}
-                title="Đổi mức phóng đại kính lúp"
-                className="rounded-md border border-slate-700 px-2.5 py-1.5 text-xs hover:bg-slate-800"
+              <span
+                title="Lăn chuột / chụm 2 ngón để đổi mức phóng đại (1x–5x)"
+                className="rounded-md border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300"
               >
-                {zoom}x
-              </button>
+                {zoom.toFixed(1)}x
+              </span>
               <button
                 onClick={() => void regenerate(viewerJob)}
                 className="rounded-md border border-indigo-600 px-2.5 py-1.5 text-xs text-indigo-300 hover:bg-indigo-600/20"

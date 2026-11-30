@@ -510,3 +510,16 @@ Mỗi style lưu thêm 1 trường **mô tả** (bằng tiếng Việt, ngắn g
 - `src/lib/sizes.ts`: `sizeDescription` giờ chỉ trả kích thước pixel dạng `2944x3936px` (x thường, không khoảng trắng, px dính liền), bỏ hết phần "Full N MP — ..." (cả Workshop lẫn Cài đặt đều dùng chung hàm này nên cùng gọn).
 - Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS.
 - Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — form gọn hơn: Style "Chọn phong cách", Chủ đề "Chọn chủ đề", kích thước chỉ còn "2944x3936px", nhãn prompt mới, không còn dòng Picture 1.
+
+## v0.1.24 (01/12/2026) — Kính lúp zoom bằng cử chỉ 1x–5x
+
+### Hung sửa (00:20)
+- Ở phần xem chi tiết ảnh: "Soi ảnh" đổi thành "Kính lúp", tỷ lệ zoom từ 1x đến 5x nhưng không phải chọn bằng select mà là dùng 2 ngón tay zoom ra trên trackpad, cảm ứng hoặc scroll chuột nếu dùng chuột khi ở chế độ Kính lúp.
+
+### Sửa (chỉ `src/pages/Workshop.tsx`)
+- Nút "Soi ảnh" → "Kính lúp". Bỏ nút bấm đổi zoom 1.5x/2.5x; thay bằng ô hiển thị mức zoom hiện tại (`2.0x`, title gợi ý "Lăn chuột / chụm 2 ngón để đổi mức phóng đại (1x–5x)").
+- State `zoom` đổi từ `1.5 | 2.5` (mặc định 1.5) thành `number` (mặc định 2), kẹp trong 1–5.
+- Lăn chuột / chụm 2 ngón trackpad: listener wheel native non-passive gắn vào ảnh viewer (chỉ khi bật Kính lúp), `preventDefault` chặn cuộn khung viewer; zoom nhân theo `exp(-deltaY × 0.0015)` — 1 nấc lăn chuột ≈ ±15%, pinch trackpad (trình duyệt đưa thành wheel kèm ctrlKey) zoom mượt liên tục.
+- Cảm ứng: `onTouchStart`/`onTouchMove` trên ảnh — chụm 2 ngón thì zoom theo tỉ lệ khoảng cách 2 điểm chạm (ghi khoảng cách + mức zoom lúc bắt đầu vào `pinchRef`); 1 ngón thì kéo di chuyển kính lúp tới điểm chạm; `onTouchEnd` xóa trạng thái chụm.
+- Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS. (Cử chỉ pinch/trackpad/cảm ứng chỉ kiểm chứng được trên máy Hung vì máy dev Linux không có trackpad/cảm ứng.)
+- Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — mở ảnh chi tiết, bật Kính lúp rồi lăn chuột / chụm 2 ngón trên trackpad / chụm 2 ngón cảm ứng để zoom 1x–5x, ô hiển thị đổi theo.
