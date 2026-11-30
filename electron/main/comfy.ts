@@ -86,7 +86,14 @@ async function fetchJson(
       const text = await res.text().catch(() => '')
       throw new Error(`HTTP ${res.status} ${url} ${text.slice(0, 4000)}`)
     }
-    return (await res.json()) as unknown
+    // Một số endpoint ComfyUI trả 200 với body RỖNG (POST /free,
+    // /interrupt, /queue đều `web.Response(status=200)`) — res.json()
+    // trên body rỗng ném "SyntaxError: Unexpected end of JSON input"
+    // (lỗi Hung gặp ở handler 'comfy:free' 21:58). Đọc text trước, rỗng
+    // thì trả null, có nội dung mới parse.
+    const text = await res.text()
+    if (!text.trim()) return null
+    return JSON.parse(text) as unknown
   } finally {
     clearTimeout(t)
   }

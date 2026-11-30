@@ -285,3 +285,15 @@ Mỗi style lưu thêm 1 trường **mô tả** (bằng tiếng Việt, ngắn g
 1. `electron/main/comfy.ts`: `HistoryEntry` thêm `status?: { status_str: 'success' | 'error'; completed: boolean; messages: string[] }`; `getHistory` và `getHistoryOne` truyền qua `v.status`.
 2. `electron/main/main.ts` (`jobs:refresh`): khi entry history có `status_str === 'error'` → job `failed`, `job.error` = messages nối lại (cắt 2000 ký tự), ghi log `[error] Job lỗi lúc chạy` với promptId + error. Các nhánh còn lại không đổi (có ảnh → done; success không ảnh → done (không có ảnh)).
 - Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS (không đổi); test `getHistory` với server mock trả entry `status_str: 'error'` + message → status và message chảy đúng, entry success vẫn đọc đúng outputs (STATUS FLOW OK).
+
+## v0.1.6 (30/11/2026 tối) — Lỗi `comfy:free`: `SyntaxError: Unexpected end of JSON input` chỉ hiện ở console PowerShell
+
+### Nguyên nhân: ComfyUI trả 200 body rỗng, app `res.json()` trên body rỗng
+- Hung paste lỗi từ console PowerShell: `Error occurred in handler for 'comfy:free': SyntaxError: Unexpected end of JSON input` (stack `JSON.parse` trong undici). Job trong app KHÔNG báo lỗi — lỗi chỉ hiện ở console, vì các chỗ gọi `freeMemory()` ở renderer đều catch và bỏ qua (`.catch(() => undefined)` / try-catch), còn Electron log lỗi handler ra console.
+- Cơ chế (đối chiếu source ComfyUI master): `POST /free` trả `web.Response(status=200)` — body RỖNG (`server.py:1303`); tương tự `POST /interrupt` và `POST /queue` (clear) cũng trả 200 rỗng. `fetchJson` (`electron/main/comfy.ts`) làm `await res.json()` trên mọi response OK → body rỗng ném `SyntaxError: Unexpected end of JSON input`. Lỗi này không chặn submit (freeMemory được gọi trước batch trong try-catch, server vẫn giải phóng xong rồi mới ném ở phía parse), nhưng ồn và gây nhầm với lỗi job.
+- Ba endpoint bị ảnh hưởng: `/free` (nút Giải phóng VRAM + trước/sau batch), `/interrupt` (hủy job), `/queue` clear (hủy job). Cả ba đều qua `fetchJson`.
+
+### Sửa (1 chỗ, `electron/main/comfy.ts` — `fetchJson`)
+- Đọc body bằng `res.text()` trước: rỗng (chỉ whitespace) thì trả `null`, có nội dung mới `JSON.parse(text)`. Nhánh lỗi non-OK giữ nguyên (đọc text làm message). `freeMemory` / `interrupt` / `clearQueue` trả `Promise<void>` nên `null` là đúng.
+- Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS; test mock server trả 200 body rỗng cho cả 3 endpoint → `freeMemory` / `interrupt` / `clearQueue` đều OK, không ném lỗi (EMPTY-BODY FIX OK). Lưu ý: lần test đầu FAIL chỉ vì bundle `verify/comfy-test.cjs` chưa build lại sau khi sửa source — phải chạy `verify/run-graphtoapi-test.sh` (nó build lại bundle bằng esbuild) rồi mới test.
+- Vẫn mở: nguyên nhân lỗi lúc chạy 0.09s của prompt (job không báo lỗi trong app, chỉ console) vẫn chưa rõ — v0.1.5 đã cho app đọc `status` history để hiện đúng lỗi; cần Hung pull v0.1.5/v0.1.6 rồi submit lại để app ghi đúng message lỗi, hoặc gửi dòng lỗi đỏ trong console ComfyUI.
