@@ -283,9 +283,13 @@ ipcMain.handle(
           ? `Write exactly ${count} different image generation prompts in English based on the idea above. Translate the idea to English if it is in Vietnamese. Each prompt must follow the exact form: "a ${topicEn} image in ${req.style} style, <content>" — keep the same subject from the idea in every prompt, vary the setting, time of day, and composition across the ${count} prompts, keep the same topic and style. End each prompt with "highly detailed, natural lighting, sharp focus". Output ONLY the numbered list (1. ... ${count}. ...), one prompt per line, no explanation, no quotes.`
           : `Write exactly ${count} different image generation prompts in English about the topic "${topicEn}" above. Each prompt must follow the exact form: "a ${topicEn} image in ${req.style} style, <content>" — vary the setting, time of day, and composition across the ${count} prompts, keep the same topic and style. End each prompt with "highly detailed, natural lighting, sharp focus". Output ONLY the numbered list (1. ... ${count}. ...), one prompt per line, no explanation, no quotes.`
     const geminiPrompt = `${brief}\n\n${task}`
-    // Gọi 1 model, trả {ok, text?, error?, status?}. Model chính lỗi
-    // 404 (không có cho key này) hoặc 503 (quá tải) thì gọi lại 1 lần
-    // bằng model dự phòng (mẫu của connector Gemini chat).
+    // Gọi 1 model, trả {ok, text?, error?, status?, timedOut?}. Model
+    // chính lỗi 404 (không có cho key này), 503 (quá tải) hoặc TIMEOUT
+    // (phản hồi quá chậm — vd model quá tải với key này) thì gọi lại 1
+    // lần bằng model dự phòng nhanh hơn (mẫu của connector Gemini chat).
+    // Timeout mỗi lần gọi là 120s (v0.1.35: 60s quá ngắn — Hung nhập mẫu
+    // tiếng Việt bị timeout 02:14 01/12/2026; batch 10 prompt cần thời
+    // gian sinh dài hơn, model quá tải càng chậm).
     const callModel = async (
       m: string
     ): Promise<{
@@ -293,6 +297,7 @@ ipcMain.handle(
       text?: string
       error?: string
       status?: number
+      timedOut?: boolean
     }> => {
       try {
         const res = await fetch(
@@ -304,7 +309,7 @@ ipcMain.handle(
               contents: [{ parts: [{ text: geminiPrompt }] }],
               generationConfig: { temperature: 0.9, maxOutputTokens: 2048 },
             }),
-            signal: AbortSignal.timeout(60000),
+            signal: AbortSignal.timeout(120000),
           }
         )
         if (!res.ok) {
@@ -332,21 +337,32 @@ ipcMain.handle(
         if (!text) return { ok: false, error: 'Gemini trả về prompt trống' }
         return { ok: true, text }
       } catch (e) {
+        // AbortSignal.timeout ném TimeoutError ("The operation timed out").
+        const timedOut =
+          (e instanceof Error && e.name === 'TimeoutError') ||
+          (e instanceof Error && /timed out|aborted/i.test(e.message))
         return {
           ok: false,
-          error: e instanceof Error ? e.message : String(e),
+          error: timedOut
+            ? 'Gemini phản hồi quá chậm (timeout)'
+            : e instanceof Error
+              ? e.message
+              : String(e),
+          timedOut,
         }
       }
     }
     let result = await callModel(model)
     if (
       !result.ok &&
-      (result.status === 404 || result.status === 503) &&
+      (result.status === 404 ||
+        result.status === 503 ||
+        result.timedOut === true) &&
       model !== FALLBACK_AGENT_MODEL
     ) {
       log(
         'warn',
-        `[agent] model ${model} lỗi ${result.status}, thử lại bằng ${FALLBACK_AGENT_MODEL}`
+        `[agent] model ${model} lỗi ${result.status ?? 'timeout'}, thử lại bằng ${FALLBACK_AGENT_MODEL}`
       )
       result = await callModel(FALLBACK_AGENT_MODEL)
     }

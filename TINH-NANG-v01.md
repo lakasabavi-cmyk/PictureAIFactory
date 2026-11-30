@@ -650,3 +650,16 @@ Mỗi style lưu thêm 1 trường **mô tả** (bằng tiếng Việt, ngắn g
 - **main.ts — lệnh Gemini cho batch:** có ý tưởng thì "Write exactly 10 different image generation prompts in English based on the idea above. Translate the idea to English if it is in Vietnamese... keep the same subject from the idea in every prompt, vary the setting, time of day, and composition... dạng chuẩn + hậu tố chi tiết, chỉ trả danh sách đánh số". Không có ý tưởng (đường dự phòng) thì giữ lệnh cũ theo chủ đề. Lệnh prompt đơn cũng ghi rõ "Translate the idea to English if it is in Vietnamese" (trước đây chỉ ngầm hiểu).
 - Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS. **Test end-to-end** đúng prompt app sẽ gửi (Chân dung / Realistic / ý tưởng tiếng Việt "cô gái mặc áo dài trắng") qua gemini-3.5-flash-lite → trả đúng 10 prompt đánh số 1.–10., cùng chủ thể (cô gái áo dài trắng, đã dịch sang tiếng Anh), khác bối cảnh/thời gian (sân trường sáng, phố cổ Hội An chiều, quán cà phê Hà Nội, đường đại học giờ vàng, vườn hoa loa kèn, hiên nhà gỗ, ruộng lúa, thuyền trên sông, sân đình, cổng đền lúc hoàng hôn), đúng dạng chuẩn, đúng cụm da mịn, đúng hậu tố, không giải thích thừa.
 - Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — mở "Tạo hàng loạt (Batch)", nhập ý tưởng vào ô "Ý tưởng (cho AI soạn batch)" (tiếng Việt cũng được), chọn Style/Chủ đề ở form chính rồi bấm ✨ trong popup — Gemini viết 10 prompt từ ý tưởng đó, xem lại rồi nhấn "Nạp prompt".
+
+## v0.1.35 (01/12/2026) — Sửa timeout khi soạn prompt bằng mẫu tiếng Việt
+
+### Hung sửa (02:19)
+- Nhập mẫu bằng tiếng Việt bị timeout.
+
+### Nguyên nhân
+- Timeout mỗi lần gọi Gemini trong `agent:composePrompt` chỉ 60s — quá ngắn khi model quá tải với key của anh (3.8-flash đã 503 với key chat) và batch 10 prompt cần thời gian sinh dài. Lại thêm fallback cũ chỉ bắt 404/503, KHÔNG bắt timeout: model chính chậm thì cháy 60s rồi báo lỗi luôn, không thử model lite nhanh hơn.
+
+### Sửa
+- `electron/main/main.ts` — `callModel`: timeout mỗi lần gọi **60s → 120s** (`AbortSignal.timeout(120000)`). Lỗi timeout được nhận diện (`TimeoutError` hoặc message "timed out"/"aborted") và báo rõ "Gemini phản hồi quá chậm (timeout)". Fallback mở rộng: model chính lỗi **404, 503 HOẶC timeout** thì thử lại 1 lần bằng gemini-3.5-flash-lite (ghi log warn). Lỗi 404/503/timeout đều không thử lại khi model đang dùng đã là lite.
+- Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS. (Timeout thật với key của anh không tái tạo được từ máy này — key khác, mạng khác; sửa theo cơ chế: nới timeout + fallback cả khi timeout.)
+- Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — nhập lại mẫu tiếng Việt rồi bấm ✨ (đơn hoặc batch). Nếu vẫn timeout thì báo lại cho em kèm thời gian chờ bao lâu và lỗi hiện ra là gì — có thể model 3.8-flash quá tải với key anh, lúc đó đổi ô Model trong form agent sang gemini-3.5-flash-lite để gọi thẳng model nhanh.
