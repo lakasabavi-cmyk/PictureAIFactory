@@ -579,12 +579,31 @@ ipcMain.handle(
       // Prefix lưu ảnh theo Style (tính năng 7): node SaveImage
       // filename_prefix = h3_image/<folder-của-style>. Giữ gốc h3_image/,
       // thay phần sau bằng thư mục style (prefix cũ trong file workflow là
-      // h3_image/aibolit/caochongnang sẽ không dùng nữa). ComfyUI tự tạo
-      // thư mục con khi lưu, không cần tạo tay.
+      // h3_image/aibolit/caochongnang sẽ không dùng nữa).
+      // Tạo thư mục style trong thư mục output (nếu chưa có) ngay khi tạo
+      // ảnh lần đầu với style đó — thư mục đã có thì cứ lưu vào đấy (mkdir
+      // recursive không lỗi khi đã tồn tại). Nhờ vậy cột Gallery bên phải
+      // mở được thư mục chứa ảnh (cần thư mục output trong Cài đặt; nếu
+      // chưa đặt thì ComfyUI tự tạo thư mục khi lưu, app bỏ qua bước này).
+      const styleDirName = styleFolder(req.style || '', settings.styles)
       if (detected.saveImage) {
         apiPrompt[String(detected.saveImage.nodeId)].inputs[
           detected.saveImage.input
-        ] = `h3_image/${styleFolder(req.style || '', settings.styles)}`
+        ] = `h3_image/${styleDirName}`
+      }
+      if (settings.outputDir) {
+        try {
+          fs.mkdirSync(
+            path.join(settings.outputDir, 'h3_image', styleDirName),
+            { recursive: true }
+          )
+        } catch (e) {
+          log('warn', 'Không tạo được thư mục style trong output', {
+            style: req.style || '',
+            dir: styleDirName,
+            error: e instanceof Error ? e.message : String(e),
+          })
+        }
       }
 
       const { promptId, nodeErrors } = await submitPrompt(

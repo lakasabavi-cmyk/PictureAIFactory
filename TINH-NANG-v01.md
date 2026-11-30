@@ -366,3 +366,13 @@ Mỗi style lưu thêm 1 trường **mô tả** (bằng tiếng Việt, ngắn g
 3. `verify/graphToApi.test.cjs` — thêm mục 4 dùng định dạng `/object_info` thật: combo kiểu chuỗi `'COMBO'`, RandomNoise spec chỉ có `noise_seed` (widgets_values `[seed, 'randomize']`). Kiểm tra node 37 (scheduler='simple', steps=6, denoise=1), node 24 (aspect_ratio='9:16…', multiple=32, megapixels link), node 35 (noise_seed đúng, không đưa control_after_generate vào payload).
 - Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS (cả mục 4 mới: 9/9, tổng 35+).
 - Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần, submit 1 lần kèm ảnh tham chiếu, gửi log — kỳ vọng job chạy vài phút và có ảnh. Nếu submit lỗi validation thì app báo lỗi ngay (không còn "Job xong" giả).
+
+## v0.1.12 (30/11/2026 tối) — Tạo thư mục style trong output khi tạo ảnh lần đầu
+
+### Yêu cầu của Hung (22:50)
+- Sửa `filename_prefix` để thêm thư mục nếu chưa có, theo tên style, khi tạo ảnh lần đầu với style đó; nếu thư mục trùng tên đã có thì cứ lưu ảnh vào đấy. Nhờ vậy thư mục chứa ảnh ở cột Gallery bên phải mới hoạt động (nút "Mở thư mục chứa ảnh" mở được thư mục).
+
+### Sửa (1 chỗ, `electron/main/main.ts` — handler submit, ngay chỗ đặt `filename_prefix`)
+- Trước khi submit, app tạo thư mục `outputDir/h3_image/<folder-của-style>` bằng `fs.mkdirSync(..., { recursive: true })` (không lỗi khi thư mục đã tồn tại — cứ lưu vào đấy). Lỗi tạo thư mục chỉ ghi log `[warn]` chứ không chặn submit (ComfyUI vẫn tự tạo thư mục khi lưu). Nếu chưa đặt thư mục output trong Cài đặt thì bỏ qua bước này (ComfyUI tự tạo khi lưu).
+- Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS.
+- Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần, submit 1 lần với 1 style (vd Realistic) rồi bấm nút "Mở thư mục chứa ảnh" ở cột Gallery để kiểm tra thư mục `h3_image/realistic` đã có và mở được.
