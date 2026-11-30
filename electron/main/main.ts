@@ -345,6 +345,25 @@ ipcMain.handle('jobs:refresh', async (): Promise<JobRecord[]> => {
 
     let changed = false
     for (const job of jobs) {
+      // Job đã xong vẫn cần build lại URL ảnh bằng viewUrl hiện tại — URL
+      // lưu lúc job xong có thể sai dấu '\'/' (vụ 23:06 30/11: subfolder
+      // Windows lẫn '\' làm /view 404, gallery đen thui; Hung chốt 23:12
+      // "sai dấu đường dẫn \ /"). Build lại ở mỗi lần refresh để bản sửa
+      // viewUrl áp dụng cho cả job cũ, không chỉ job mới xong.
+      if (job.outputs && job.outputs.length > 0) {
+        for (const f of job.outputs) {
+          const cleanSub = (f.subfolder || '').replace(/\\/g, '/')
+          if (cleanSub !== f.subfolder) {
+            f.subfolder = cleanSub
+            changed = true
+          }
+          const fixed = viewUrl(settings.comfyUrl, f)
+          if (fixed !== f.url) {
+            f.url = fixed
+            changed = true
+          }
+        }
+      }
       if (
         job.status === 'done' ||
         job.status === 'failed' ||

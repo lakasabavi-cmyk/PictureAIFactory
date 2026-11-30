@@ -412,3 +412,16 @@ Mỗi style lưu thêm 1 trường **mô tả** (bằng tiếng Việt, ngắn g
 3. **Gallery hiện khung báo lỗi thay vì ô đen** (`src/pages/Workshop.tsx`): thêm state `brokenImageJobIds`; `<img>` gắn `onError` → khi tải lỗi, thẻ hiện khung đỏ "Không tải được ảnh" + `subfolder/filename` + hướng dẫn kiểm tra file trong thư mục output và xem log dòng "Job xong" + nút "Thử tải lại" (xóa khỏi danh sách lỗi để thử lại).
 - Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS.
 - Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần. Nếu ảnh vẫn không hiện, thẻ gallery giờ hiện tên file + thư mục thay vì ô đen — gửi em tên file đó + dòng log "Job xong" (Cài đặt → Nhật ký) để em xem URL sai ở đâu. Ngoài ra kiểm tra giúp: file ảnh có nằm trong thư mục output không (vd `output/h3_image/realistic/realistic_chan-dung_00001_.png`)?
+
+## v0.1.16 (30/11/2026 tối) — Build lại URL ảnh cho cả job đã xong (dấu `\`/`)
+
+### Chẩn đoán Hung chốt (23:12–23:13)
+- "sai dấu đường dẫn \ /" + đường dẫn thật: `h3_image\realistic/realistic_chan-dung_00001_.png` — tức `subfolder` ComfyUI trả về trên Windows là `h3_image\realistic` (dấu `\`), còn tên file là `realistic_chan-dung_00001_.png`. Ghép vào URL `/view` thành `subfolder=h3_image%5Crealistic` → ComfyUI không tìm thấy file → 404 → gallery đen thui.
+
+### Vì sao v0.1.15 chưa đủ
+- v0.1.15 đã sửa `viewUrl` (chuẩn hóa `\` → `/`), nhưng `jobs:refresh` bỏ qua job đã 'done' (`continue`) nên URL lưu trong `jobs.json` lúc job xong vẫn giữ dấu `\` sai, không được build lại. Job cũ cứ đen mãi dù đã cập nhật app.
+
+### Sửa (1 chỗ, `electron/main/main.ts` — jobs:refresh)
+- Đầu vòng lặp mỗi job, trước khi bỏ qua job đã xong: nếu job có outputs thì chuẩn hóa `subfolder` (`\` → `/`) và build lại `url` bằng `viewUrl` hiện tại; URL đổi thì ghi `changed = true` để lưu lại `jobs.json`. Nhờ vậy bản sửa `viewUrl` áp dụng cho cả job cũ ngay lần refresh đầu sau khi cập nhật, không chỉ job mới xong.
+- Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS; mô phỏng: URL cũ `subfolder=h3_image%5Crealistic` → URL mới `subfolder=h3_image%2Frealistic`.
+- Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — lần refresh đầu sẽ tự build lại URL cho job cũ, ảnh trong gallery hiện ra (không cần tạo lại ảnh).
