@@ -390,11 +390,20 @@ ipcMain.handle('jobs:refresh', async (): Promise<JobRecord[]> => {
             outputs: files.length,
           })
         } else if (!runningIds.has(job.promptId) && !pendingIds.has(job.promptId)) {
-          // Finished in history but produced no image — check the entry.
+          // Finished in history but produced no image — log the entry's
+          // status + output nodes so we can tell success / no-status /
+          // error apart (chẩn đoán vụ job 0.09s: log cũ không ghi status
+          // nên không biết entry có status 'error' hay không, hay ComfyUI
+          // bản cũ không trả status).
           job.status = 'done'
           job.doneAt = Date.now()
           changed = true
-          log('info', 'Job xong (không có ảnh)', { promptId: job.promptId })
+          log('info', 'Job xong (không có ảnh)', {
+            promptId: job.promptId,
+            status: h.status?.status_str ?? 'none',
+            messages: h.status?.messages ?? [],
+            outputNodes: Object.keys(h.outputs ?? {}),
+          })
         }
       } else if (runningIds.has(job.promptId)) {
         if (job.status !== 'running') {

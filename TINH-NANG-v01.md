@@ -297,3 +297,15 @@ Mỗi style lưu thêm 1 trường **mô tả** (bằng tiếng Việt, ngắn g
 - Đọc body bằng `res.text()` trước: rỗng (chỉ whitespace) thì trả `null`, có nội dung mới `JSON.parse(text)`. Nhánh lỗi non-OK giữ nguyên (đọc text làm message). `freeMemory` / `interrupt` / `clearQueue` trả `Promise<void>` nên `null` là đúng.
 - Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS; test mock server trả 200 body rỗng cho cả 3 endpoint → `freeMemory` / `interrupt` / `clearQueue` đều OK, không ném lỗi (EMPTY-BODY FIX OK). Lưu ý: lần test đầu FAIL chỉ vì bundle `verify/comfy-test.cjs` chưa build lại sau khi sửa source — phải chạy `verify/run-graphtoapi-test.sh` (nó build lại bundle bằng esbuild) rồi mới test.
 - Vẫn mở: nguyên nhân lỗi lúc chạy 0.09s của prompt (job không báo lỗi trong app, chỉ console) vẫn chưa rõ — v0.1.5 đã cho app đọc `status` history để hiện đúng lỗi; cần Hung pull v0.1.5/v0.1.6 rồi submit lại để app ghi đúng message lỗi, hoặc gửi dòng lỗi đỏ trong console ComfyUI.
+
+## v0.1.7 (30/11/2026 tối) — Log "xong (không có ảnh)" giờ ghi thêm status để chẩn đoán dứt điểm
+
+### Vấn đề: sau khi build lại bằng `npm run dev`, log vẫn là câu cũ
+- Hung chạy app bằng `npm run dev` (đã gửi log build:preload) và submit lại lúc 22:06, log vẫn `Job xong (không có ảnh)` (promptId 30327604...), anh nói "vẫn lỗi đấy mà".
+- Câu cũ không phân biệt được 2 trường hợp: (a) app đang chạy vẫn là bản cũ (process Electron main chỉ load `dist/electron/main.cjs` lúc khởi động — chỉ chạy `npm run build` mà không tắt hẳn app rồi chạy lại `npm run dev` thì main vẫn cũ; bản .exe đóng gói thì phải `npm run dist` mới cập nhật), và (b) bản mới đã chạy nhưng entry history có `status` KHÔNG phải `'error'` (là `'success'` hoặc không có status — ComfyUI bản cũ có thể không trả `status` trong history), nên nhánh lỗi v0.1.5 không bắt được và rơi về câu cũ.
+- Nếu là (b) thì prompt "thành công" nhưng không ra ảnh, chạy 0.09s — tức là gần như không có node nặng nào chạy (khác hẳn lỗi runtime throw). Cần biết status thật mới phân biệt được.
+
+### Sửa (1 chỗ, `electron/main/main.ts` — nhánh "xong (không có ảnh)" trong `jobs:refresh`)
+- Log thêm `status` (`h.status?.status_str ?? 'none'`), `messages`, và `outputNodes` (các key trong `h.outputs`). Lần submit tới log sẽ hiện rõ entry là `success` / `error` / `none` và có node output nào — đủ để kết luận là (a), (b), hay lỗi thật.
+- Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS.
+- Cần Hung làm: tắt hẳn app đang chạy (Ctrl+C ở cửa sổ `npm run dev`, đóng cửa sổ app) rồi chạy lại `npm run dev` từ đầu để process main load code mới, submit 1 lần, gửi log.
