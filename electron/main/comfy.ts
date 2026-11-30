@@ -12,6 +12,8 @@
 //   POST /queue          { clear: true } to clear the pending queue
 //   GET  /view?filename=&subfolder=&type=  image/video bytes
 
+import { log } from './logger'
+
 export type ComfyDevice = {
   name: string
   type: string
@@ -75,7 +77,7 @@ async function fetchJson(
     const res = await fetch(url, { ...init, signal: ctrl.signal })
     if (!res.ok) {
       const text = await res.text().catch(() => '')
-      throw new Error(`HTTP ${res.status} ${url} ${text.slice(0, 200)}`)
+      throw new Error(`HTTP ${res.status} ${url} ${text.slice(0, 4000)}`)
     }
     return (await res.json()) as unknown
   } finally {
@@ -300,7 +302,18 @@ export type Conversion = {
 const PRIMITIVE_WIDGET_TYPES = new Set(['INT', 'FLOAT', 'STRING', 'BOOLEAN'])
 
 function isWidgetSpec(spec: unknown): boolean {
-  if (Array.isArray(spec)) return true // combo dropdown
+  // Spec /object_info: [type, options] — type là string ('INT', 'IMAGE'…)
+  // hoặc mảng lựa chọn (combo dropdown). Chỉ INT/FLOAT/STRING/BOOLEAN và
+  // combo mới có widget; MODEL/CLIP/VAE/LATENT/IMAGE… chỉ nối bằng link.
+  // (Bản cũ trả true cho MỌI spec dạng mảng — kể cả ['IMAGE', {}] — nên
+  // input nối link mà không phải widget vẫn "ăn" 1 slot widgets_values;
+  // lỗi này lộ ra ở v0.1.2 khi vòng lặp map widget bắt đầu tiêu thụ slot
+  // cho input đã link: node 34 SaveImage mất filename_prefix, node 33
+  // VAEDecodeTiled lệch tile_size.)
+  if (Array.isArray(spec)) {
+    if (Array.isArray(spec[0])) return true // combo dropdown
+    return typeof spec[0] === 'string' && PRIMITIVE_WIDGET_TYPES.has(spec[0])
+  }
   if (typeof spec !== 'string') return false
   return PRIMITIVE_WIDGET_TYPES.has(spec)
 }
@@ -378,11 +391,28 @@ export function graphToApi(
     const widgets = node.widgets_values ?? []
     let wi = 0
     for (const [name, typeSpec] of ordered) {
-      if (linkedNames.has(name)) continue
-      const type = Array.isArray(typeSpec) ? typeSpec : (typeSpec as [unknown, unknown])[0]
-      if (!isWidgetSpec(type)) continue
+      if (!isWidgetSpec(typeSpec)) continue
+      // BUG v0.1.2 (30/11 tối): widgets_values có 1 giá trị cho MỖI input
+      // dạng widget theo thứ tự spec, KỂ CẢ input đã link (vd node 24
+      // ResolutionSelector widgets [<tỉ lệ>, 16, 32] dù megapixels đã
+      // link từ node 23; node 18 widgets [False] dù switch đã link).
+      // Vòng lặp cũ bỏ qua input đã link mà KHÔNG tiêu thụ slot nên các
+      // widget sau bị lệch trái 1 ô — node 24 nhận multiple=16 (giá trị
+      // stale của megapixels) thay vì 32 đúng theo workflow (bảng node 60:
+      // 3:4/16 MP = 3552x4736, 9:16/16 MP = 3072x5472, đều là bội của 32;
+      // target MP tính theo MiP). LƯU Ý: ở 16 MP hai multiple cho cùng
+      // kích thước (3552/4736 chia hết cho cả 32 lẫn 16) nên lỗi multiple
+      // một mình KHÔNG giải thích được lỗi 400 lần này nếu Hung chạy 16 MP;
+      // ở Draft 1 MP (880x1184) và 8 MP (2512x3344) thì multiple=16 cho
+      // chiều rộng sai chuẩn 32 thật. Fix này vẫn bắt buộc và đúng (khôi
+      // phục đúng giá trị workflow), nhưng đừng coi là nguyên nhân chắc
+      // chắn duy nhất — nguyên nhân thật còn tùy cỡ ảnh (đang hỏi Hung);
+      // log đủ node_errors (FIX 2) mới chỉ đúng nguyên nhân nếu sau fix
+      // vẫn lỗi. Sửa: input dạng widget LUÔN tiêu thụ 1 slot (wi++);
+      // chỉ ghi map khi CHƯA link (link thắng, giá trị widget stale chỉ
+      // chiếm chỗ).
       if (wi >= widgets.length) break
-      map[wi] = name
+      if (!linkedNames.has(name)) map[wi] = name
       wi++
     }
 
@@ -595,11 +625,88 @@ export async function submitPrompt(
   apiPrompt: ApiPrompt,
   clientId: string
 ): Promise<string> {
-  const res = (await fetchJson(`${base(comfyUrl)}/prompt`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt: apiPrompt, client_id: clientId }),
-  })) as { prompt_id: string }
+  let res: { prompt_id: string }
+  try {
+    res = (await fetchJson(`${base(comfyUrl)}/prompt`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: apiPrompt, client_id: clientId }),
+    })) as { prompt_id: string }
+  } catch (e) {
+    throw toShortPromptError(e)
+  }
   if (!res.prompt_id) throw new Error('ComfyUI không trả prompt_id')
   return res.prompt_id
+}
+
+// v0.1.2: lỗi submit trước đây chỉ còn 200 ký tự (fetchJson cắt body) nên
+// extra_info/node_errors bị mất, không biết node nào sai — và lỗi 400 tối
+// 30/11 ghi node 18/33 nhưng server từng gán nhầm node, nên chưa chắc đó
+// là nguyên nhân thật (còn tùy cỡ ảnh Hung dùng). Giờ: log đủ chi tiết
+// từng node ra console (PowerShell) dạng đọc được, ghi TOÀN BỘ body lỗi
+// (gồm node_errors) vào file log, và ném lại lỗi NGẮN cho toast trong app
+// (không nhét cả JSON lỗi vào toast).
+function toShortPromptError(err: unknown): Error {
+  const raw = err instanceof Error ? err.message : String(err)
+  try {
+    const parsed = JSON.parse(raw.slice(raw.indexOf('{'))) as {
+      error?: {
+        type?: string
+        message?: string
+        details?: string
+        extra_info?: {
+          node_errors?: Record<
+            string,
+            {
+              errors?: {
+                message?: string
+                details?: string
+                extra_info?: {
+                  input_name?: string
+                  received_value?: unknown
+                }
+              }[]
+            }
+          >
+        }
+      }
+    }
+    const e = parsed.error
+    if (!e) {
+      log('error', 'Submit lỗi', raw.slice(0, 4000))
+      return err instanceof Error ? err : new Error(raw)
+    }
+    const nodeErrors = e.extra_info?.node_errors
+    if (nodeErrors && Object.keys(nodeErrors).length > 0) {
+      const lines: string[] = []
+      for (const [id, ne] of Object.entries(nodeErrors)) {
+        for (const sub of ne.errors ?? []) {
+          const parts = [`node ${id}`, sub.message ?? sub.details ?? '']
+          const xi = sub.extra_info
+          if (xi?.input_name) parts.push(`input ${xi.input_name}`)
+          if (xi && 'received_value' in xi)
+            parts.push(`nhận: ${JSON.stringify(xi.received_value)}`)
+          lines.push('  ' + parts.filter(Boolean).join(' — '))
+        }
+      }
+      if (lines.length > 0) {
+        console.error(
+          `ComfyUI từ chối prompt (${e.type ?? 'validation'}):\n${lines.join('\n')}`
+        )
+        log('error', 'Submit lỗi — ComfyUI từ chối prompt', e)
+        return new Error(`ComfyUI từ chối prompt: ${lines[0].trim()}`)
+      }
+    }
+    if (e.details || e.message) {
+      console.error(
+        `ComfyUI từ chối prompt (${e.type ?? ''}): ${e.message ?? ''} ${e.details ?? ''}`.trim()
+      )
+      log('error', 'Submit lỗi — ComfyUI từ chối prompt', e)
+      return new Error(`ComfyUI từ chối prompt: ${e.message ?? e.details}`)
+    }
+  } catch {
+    // Không parse được JSON lỗi — giữ nguyên lỗi gốc, vẫn ghi file log.
+    log('error', 'Submit lỗi', raw.slice(0, 4000))
+  }
+  return err instanceof Error ? err : new Error(raw)
 }

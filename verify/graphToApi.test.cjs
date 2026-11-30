@@ -27,6 +27,24 @@ assert(c1.api['30'].inputs['images.image_1'] && JSON.stringify(c1.api['30'].inpu
 assert(!('images.image_2' in c1.api['30'].inputs) && !('images.image_10' in c1.api['30'].inputs), 'node 30 bỏ image_2..image_10 từ node bypassed')
 assert(!keys1.includes('60') && !keys1.includes('61'), 'MarkdownNote 60-61 (không link) loại khỏi payload')
 assert(JSON.stringify(c1.excludedNodeIds) === JSON.stringify([12,13,14,15,16,17,42,43,44,45,46,47,48,49,50,60,61]), 'excludedNodeIds đủ 17 node: ' + c1.excludedNodeIds.join(','))
+// v0.1.2 (30/11 tối): map widget lệch khi input đã link vẫn giữ giá trị
+// trong widgets_values — node 24 ResolutionSelector widgets ['9:16…', 16,
+// 32] dù megapixels đã link từ node 23: multiple phải là widgets[2] = 32,
+// không phải widgets[1] = 16 (stale của megapixels). Bảng node 60: 3:4/16 MP
+// = 3552x4736, 9:16/16 MP = 3072x5472, đều là bội của 32. LƯU Ý: ở 16 MP
+// hai multiple cho cùng kích thước nên lỗi multiple một mình không giải
+// thích được lỗi 400 nếu chạy 16 MP; ở Draft 1 MP (880x1184) và 8 MP
+// (2512x3344) thì multiple=16 cho chiều rộng sai chuẩn 32 thật. Fix này
+// khôi phục đúng giá trị workflow (bắt buộc), nhưng không khẳng định là
+// nguyên nhân duy nhất — log đủ node_errors (FIX 2) mới chỉ đúng nguyên
+// nhân nếu sau fix vẫn lỗi.
+assert(c1.api['24'].inputs.multiple === 32, 'node 24 multiple=32 (không phải 16 stale của megapixels)')
+assert(c1.api['24'].inputs.aspect_ratio === '9:16 (Portrait Widescreen)', 'node 24 giữ tỉ lệ workflow 9:16')
+assert(JSON.stringify(c1.api['24'].inputs.megapixels) === '[23,0]', 'node 24 megapixels vẫn link [23,0] từ node 23')
+assert(JSON.stringify(c1.widgetMap['24']) === JSON.stringify({ 0: 'aspect_ratio', 2: 'multiple' }), 'widgetMap[24] = {0: aspect_ratio, 2: multiple}')
+assert(JSON.stringify(c1.widgetMap['18']) === JSON.stringify({}), 'node 18 map rỗng như cũ')
+assert(JSON.stringify(c1.widgetMap['23']) === JSON.stringify({}), 'node 23 map rỗng như cũ')
+assert(JSON.stringify(c1.widgetMap['30']) === JSON.stringify({}), 'node 30 map rỗng như cũ')
 const d1 = detectOverrides(graph, c1, OI)
 assert(d1.pictures && d1.pictures.length === 10 && d1.pictures[0].nodeId === 41 && d1.pictures[9].nodeId === 50, 'detect đủ 10 slot Picture (node 41..50)')
 assert(d1.pictures[2].slot === 3 && d1.pictures[2].input === 'image', 'slot 3 -> node 43, input image')

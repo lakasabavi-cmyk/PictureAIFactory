@@ -21,6 +21,13 @@ import {
   defaultWorkflowPath,
 } from './settings'
 import {
+  initLogger,
+  log,
+  getLogPath,
+  readLogTail,
+  clearLog,
+} from './logger'
+import {
   getStatus,
   getQueue,
   getHistory,
@@ -86,6 +93,14 @@ function createWindow() {
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null)
+  // Nhật ký bền vững (v0.1.2): ghi từ lúc khởi động, xem lại ở Cài đặt.
+  initLogger(app.getPath('userData'))
+  const bootSettings = loadSettings()
+  log('info', 'App khởi động', {
+    version: app.getVersion(),
+    comfyUrl: bootSettings.comfyUrl,
+    workflow: path.basename(workflowFile(bootSettings)),
+  })
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
@@ -148,6 +163,27 @@ ipcMain.handle('app:info', (): AppInfo => {
     // keep fallback
   }
   return { version, defaultWorkflowPath: defaultWorkflowPath() }
+})
+
+// --- Nhật ký bền vững (v0.1.2): file log xem lại từ Cài đặt ---
+ipcMain.handle('app:getLogPath', (): string => getLogPath())
+
+ipcMain.handle('app:readLog', (_e, maxLines?: number): string =>
+  readLogTail(typeof maxLines === 'number' ? maxLines : 200)
+)
+
+ipcMain.handle(
+  'app:openLog',
+  async (): Promise<{ ok: boolean; error?: string }> => {
+    const p = getLogPath()
+    if (!p) return { ok: false, error: 'Chưa có file log' }
+    const err = await shell.openPath(p)
+    return err ? { ok: false, error: err } : { ok: true }
+  }
+)
+
+ipcMain.handle('app:clearLog', (): void => {
+  clearLog()
 })
 
 ipcMain.handle('settings:get', (): AppSettings => loadSettings())
@@ -333,11 +369,16 @@ ipcMain.handle('jobs:refresh', async (): Promise<JobRecord[]> => {
           job.outputs = files
           job.doneAt = Date.now()
           changed = true
+          log('info', 'Job xong', {
+            promptId: job.promptId,
+            outputs: files.length,
+          })
         } else if (!runningIds.has(job.promptId) && !pendingIds.has(job.promptId)) {
           // Finished in history but produced no image — check the entry.
           job.status = 'done'
           job.doneAt = Date.now()
           changed = true
+          log('info', 'Job xong (không có ảnh)', { promptId: job.promptId })
         }
       } else if (runningIds.has(job.promptId)) {
         if (job.status !== 'running') {
@@ -351,6 +392,10 @@ ipcMain.handle('jobs:refresh', async (): Promise<JobRecord[]> => {
           job.status = 'failed'
           job.error = 'Không thấy trong hàng đợi/lịch sử — xem console ComfyUI'
           changed = true
+          log('error', 'Job lỗi', {
+            promptId: job.promptId,
+            error: job.error,
+          })
         }
       }
     }
@@ -501,6 +546,13 @@ ipcMain.handle(
       }
 
       const promptId = await submitPrompt(comfyUrl, apiPrompt, clientId)
+      log('info', 'Submit OK', {
+        promptId,
+        aspect: req.aspect || '',
+        sizeMp,
+        style: req.style || '',
+        seed,
+      })
       const slot1 = selectedPictures.find((p) => p.slot === 1)
       jobs.push({
         id: randomUUID(),
@@ -536,6 +588,7 @@ ipcMain.handle('comfy:interrupt', async (): Promise<void> => {
 /** Giải phóng VRAM/RAM trên ComfyUI (POST /free). */
 ipcMain.handle('comfy:free', async (): Promise<void> => {
   await freeMemory(loadSettings().comfyUrl)
+  log('info', 'Giải phóng VRAM')
 })
 
 // --- Ngăn máy ngủ trong lúc batch chạy (tính năng 1: treo máy qua đêm) ---

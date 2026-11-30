@@ -304,7 +304,29 @@ async function main() {
     check('Payload job 1: node 10 chứa prompt đã nhập', typeof n10 === 'string' && n10.includes('red bicycle'), String(n10).slice(0, 60))
     check('Payload job 1: node 35 seed là số', typeof n35 === 'number', `seed=${n35}`)
     check('Payload job 1: node 24 giữ tỉ lệ workflow 9:16', n24 === '9:16 (Portrait Widescreen)', `aspect=${n24}`)
+    const n24mult = p1['24'] && p1['24'].inputs.multiple
+    const n24mp = p1['24'] && p1['24'].inputs.megapixels
+    check('Payload job 1 (fix v0.1.2): node 24 multiple=32 (không phải 16 stale), megapixels vẫn link [23,0]', n24mult === 32 && JSON.stringify(n24mp) === '[23,0]', `multiple=${n24mult} megapixels=${JSON.stringify(n24mp)}`)
     check('Payload job 1 (tính năng 7): node 34 prefix = h3_image/realistic (style Realistic)', n34 === 'h3_image/realistic', `prefix=${n34}`)
+
+    // 5b. Nhật ký bền vững (v0.1.2): sau 1 lần submit, file log tồn tại và
+    // có dòng khởi động + dòng Submit OK (prompt id, tỉ lệ, cỡ MP).
+    const logPath = await evalJs('window.electronAPI.getLogPath()')
+    const logExists = !!(logPath && fs.existsSync(logPath))
+    const logContent = logExists ? fs.readFileSync(logPath, 'utf8') : ''
+    check('File log tồn tại sau khi submit (userData/logs/app.log)', logExists, `logPath=${logPath}`)
+    check('File log có dòng khởi động + dòng Submit OK (prompt id, tỉ lệ, cỡ MP)', logContent.includes('App khởi động') && logContent.includes('Submit OK'), logContent.split('\n').slice(0, 4).join(' | ').slice(0, 220))
+    // Trang Cài đặt có mục Nhật ký (log): đường dẫn + nút Mở/Làm mới/Xóa +
+    // khung ~100 dòng cuối (đã có dòng Submit OK nhờ làm mới khi mở trang).
+    await evalJs(`(() => { const b = [...document.querySelectorAll('button')].find(b => (b.textContent || '').includes('Cài đặt')); if (!b) throw new Error('Cài đặt button not found'); b.click(); return true; })()`)
+    const settingsLogOk = await waitFor(async () => {
+      const t = await evalJs('document.body.innerText')
+      return t && t.includes('Nhật ký (log)') && t.includes('Mở file log') && t.includes('Submit OK') ? true : null
+    }, 15000, 'settings log section')
+    check('Trang Cài đặt có mục Nhật ký (log): đường dẫn + nút Mở file log/Làm mới/Xóa log + khung log có dòng Submit OK', !!settingsLogOk)
+    await screenshot('05-settings-log.png')
+    // Quay lại Workshop cho các bước sau.
+    await evalJs(`(() => { const b = [...document.querySelectorAll('button')].find(b => (b.textContent || '').trim() === 'Xưởng tạo ảnh'); if (!b) throw new Error('workshop tab not found'); b.click(); return true; })()`)
 
     // 6. Đổi style sang Vintage + size Draft, submit job 2
     // -> node 34 phải h3_image/vintage, node 20 phải False

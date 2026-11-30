@@ -23,7 +23,7 @@ npm run dist     # build + đóng gói Windows installer (electron-builder)
   - Ảnh tham chiếu (tính năng 9): tối đa 10 ảnh, xếp vào slot Picture 1–10 theo thứ tự từ 1 trở lên; upload N ảnh thì N slot chạy, 10−N slot còn lại bypass
   - Tỉ lệ → node 24 `ResolutionSelector` "ASPECT RATIO"
   - Kích thước → chọn số MP 1–16: 1 MP = Draft (node 20 `PrimitiveBoolean` "16 MP (off = 1 MP draft)" = False + node 21 = 1), 2–16 MP = Full (node 20 = True + node 22 = số MP, tối đa 16); dưới dropdown có dòng mô tả đổi theo lựa chọn; mặc định 16 MP
-- App **không sửa file workflow** — chỉ override các chỗ trên khi submit. Converter loại node muted (mode 2: chuỗi upsampler 12–17) và bypassed (mode 4: Picture 2–10 khi không chọn) khỏi payload; slot Picture chỉ đưa trở lại khi người dùng đã chọn ảnh cho slot đó.
+- App **không sửa file workflow** — chỉ override các chỗ trên khi submit. Converter loại node muted (mode 2: chuỗi upsampler 12–17) và bypassed (mode 4: Picture 2–10 khi không chọn) khỏi payload; slot Picture chỉ đưa trở lại khi người dùng đã chọn ảnh cho slot đó. Map widget theo đúng thứ tự spec — input dạng widget đã link vẫn chiếm 1 slot `widgets_values` (để node 24 ResolutionSelector nhận đúng `multiple=32`, không lấy nhầm giá trị stale của megapixels).
 
 ## Tính năng v0.1 (đã chốt — xem `TINH-NANG-v01.md`)
 
@@ -41,6 +41,7 @@ npm run dist     # build + đóng gói Windows installer (electron-builder)
 - **Không chạy ComfyUI + VideoAI Studio cùng lúc** (card 8GB).
 - Ảnh lưu ở thư mục output của ComfyUI; app không copy ảnh về máy riêng. Đặt thư mục output trong Cài đặt để dùng "Mở thư mục" và đưa file loại vào Recycle Bin.
 - Job lưu trong `jobs.json` (userData) nên tắt app mở lại vẫn thấy task/gallery; job "Tạo lại" đang chờ so sánh thì mở app lại popup compare tự mở lại.
+- Nhật ký: app ghi log vào `userData/logs/app.log` (khởi động, submit, job xong/lỗi, giải phóng VRAM, lỗi ComfyUI đầy đủ gồm `node_errors`) — xem trong Cài đặt → mục "Nhật ký (log)" (đường dẫn + nút Mở file log / Làm mới / Xóa log); file > 1 MB tự xoay thành `app.log.1`.
 - `npm run dev` chạy Vite + Electron; bản đóng gói load file local, không cần server dev.
 
 ## Đẩy code (quy tắc git)

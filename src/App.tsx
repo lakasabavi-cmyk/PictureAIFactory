@@ -233,7 +233,7 @@ export default function App() {
           <Workshop agent={agent} status={status} onRefreshStatus={refreshStatus} />
         </div>
         <div className={`h-full ${page === 'settings' ? '' : 'hidden'}`}>
-          <Settings agent={agent} />
+          <Settings agent={agent} active={page === 'settings'} />
         </div>
       </main>
     </div>

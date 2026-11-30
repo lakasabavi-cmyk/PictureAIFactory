@@ -101,6 +101,20 @@ export const preload = {
 
   openPath: (filePath: string): Promise<void> =>
     ipcRenderer.invoke('file:openPath', filePath),
+
+  /** Nhật ký bền vững (v0.1.2): đường dẫn file log. */
+  getLogPath: (): Promise<string> => ipcRenderer.invoke('app:getLogPath'),
+
+  /** Đọc ~N dòng cuối của file log. */
+  readLog: (maxLines?: number): Promise<string> =>
+    ipcRenderer.invoke('app:readLog', maxLines),
+
+  /** Mở file log bằng app mặc định của hệ thống. */
+  openLog: (): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('app:openLog'),
+
+  /** Xóa trắng file log. */
+  clearLog: (): Promise<void> => ipcRenderer.invoke('app:clearLog'),
 }
 
 export type XuongAnhH3API = typeof preload

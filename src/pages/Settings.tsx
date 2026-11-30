@@ -14,9 +14,11 @@ import type { AgentId, AppSettings, DetectedNodesInfo } from '../types/ipc'
 
 type Props = {
   agent: AgentId
+  /** Trang Cài đặt đang hiển thị (App giữ cả 2 trang mounted) — mở lại thì làm mới khung log. */
+  active?: boolean
 }
 
-export default function Settings({ agent }: Props) {
+export default function Settings({ agent, active }: Props) {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [detected, setDetected] = useState<DetectedNodesInfo | null>(null)
   const [detectError, setDetectError] = useState<string | null>(null)
@@ -47,6 +49,53 @@ export default function Settings({ agent }: Props) {
   useEffect(() => {
     if (settings && topicsDraft === null) setTopicsDraft(settings.topics)
   }, [settings, topicsDraft])
+
+  // --- Nhật ký bền vững (v0.1.2): file log xem lại từ Cài đặt ---
+  const [logPath, setLogPath] = useState<string>('')
+  const [logText, setLogText] = useState<string>('')
+  const [logMsg, setLogMsg] = useState<string | null>(null)
+  const refreshLog = async () => {
+    try {
+      const [p, t] = await Promise.all([
+        window.electronAPI.getLogPath(),
+        window.electronAPI.readLog(100),
+      ])
+      setLogPath(p)
+      setLogText(t)
+    } catch {
+      // ignore
+    }
+  }
+  useEffect(() => {
+    void refreshLog()
+  }, [])
+  // Trang giữ mounted khi ẩn — mở lại Cài đặt thì làm mới khung log.
+  useEffect(() => {
+    if (active) void refreshLog()
+  }, [active])
+
+  const openLog = async () => {
+    try {
+      const r = await window.electronAPI.openLog()
+      if (!r.ok) setLogMsg(`Mở file log thất bại: ${r.error ?? ''}`)
+    } catch (e) {
+      setLogMsg(
+        `Mở file log thất bại: ${e instanceof Error ? e.message : String(e)}`
+      )
+    }
+  }
+  const clearLogView = async () => {
+    try {
+      await window.electronAPI.clearLog()
+      setLogText('')
+      setLogMsg('Đã xóa log')
+      window.setTimeout(() => setLogMsg(null), 3000)
+    } catch (e) {
+      setLogMsg(
+        `Xóa log thất bại: ${e instanceof Error ? e.message : String(e)}`
+      )
+    }
+  }
 
   if (!settings) {
     return (
@@ -604,6 +653,44 @@ export default function Settings({ agent }: Props) {
         {topicsError ? (
           <p className="mt-2 text-xs text-red-400">{topicsError}</p>
         ) : null}
+      </div>
+
+      <div className="mb-4 rounded-xl border border-slate-800 bg-slate-900 p-4">
+        <h2 className="mb-1 text-sm font-semibold">Nhật ký (log)</h2>
+        <p className="mb-2 text-xs leading-relaxed text-slate-400">
+          App ghi lại quá trình chạy (khởi động, submit, job xong/lỗi, giải
+          phóng VRAM, lỗi ComfyUI đầy đủ) vào file log — để xem lại khi lỗi
+          toast ẩn quá nhanh.
+        </p>
+        <p className="mb-2 break-all text-xs text-slate-400">
+          {logPath || 'Đang tải…'}
+        </p>
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => void openLog()}
+            className="rounded-lg border border-slate-700 px-3 py-1.5 text-sm hover:bg-slate-800"
+          >
+            Mở file log
+          </button>
+          <button
+            onClick={() => void refreshLog()}
+            className="rounded-lg border border-slate-700 px-3 py-1.5 text-sm hover:bg-slate-800"
+          >
+            Làm mới
+          </button>
+          <button
+            onClick={() => void clearLogView()}
+            className="rounded-lg border border-slate-700 px-3 py-1.5 text-sm hover:bg-slate-800"
+          >
+            Xóa log
+          </button>
+          {logMsg ? (
+            <span className="text-sm text-emerald-400">{logMsg}</span>
+          ) : null}
+        </div>
+        <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-slate-950 p-3 font-mono text-[11px] leading-relaxed text-slate-300">
+          {logText || 'Chưa có log.'}
+        </pre>
       </div>
 
       <button
