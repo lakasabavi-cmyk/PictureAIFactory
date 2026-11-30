@@ -530,9 +530,10 @@ export default function Settings({ agent, active }: Props) {
         <p className="text-xs leading-relaxed text-slate-400">
           Mỗi style có tên hiển thị, thư mục (slug), hậu tố prompt và mô tả
           bằng tiếng Việt (agent đọc mô tả để viết prompt đúng chất style).
-          Ảnh submit mới lưu vào h3_image/&lt;thư-mục&gt; (ComfyUI tự tạo thư
-          mục con, không cần tạo tay). Ảnh đã tạo trước đó vẫn nằm thư mục cũ,
-          không dời theo; đổi style trong viewer chỉ đổi tag, không dời file.
+          Ảnh submit mới lưu vào h3_image/&lt;thư-mục&gt;/&lt;thư-mục&gt;_
+          &lt;chủ-đề&gt;_00001_.png (thư mục style tạo khi submit lần đầu, đã
+          có thì lưu vào đấy). Ảnh đã tạo trước đó vẫn nằm thư mục cũ, không
+          dời theo; đổi style trong viewer chỉ đổi tag, không dời file.
         </p>
         {stylesDraft?.map((p, i) => (
           <div
@@ -575,7 +576,9 @@ export default function Settings({ agent, active }: Props) {
               className={`${inputCls} col-span-2 resize-y`}
             />
             <p className="col-span-2 text-[11px] text-slate-500">
-              Ảnh style này sẽ lưu vào h3_image/{p.folder || '…'}
+              Ảnh style này sẽ lưu vào h3_image/{p.folder || '…'}/
+              (tên file {p.folder || '…'}
+              _&lt;chủ-đề&gt;_00001_.png…)
             </p>
           </div>
         ))}

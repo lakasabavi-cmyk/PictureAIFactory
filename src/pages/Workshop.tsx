@@ -16,6 +16,7 @@ import {
   STYLE_PRESETS,
   agentStyleBrief,
   applyStyle,
+  slugifyFolder,
   styleFolder,
   type StylePreset,
 } from '../lib/styles'
@@ -819,7 +820,9 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
           </select>
           <p className="mt-1 text-[11px] text-slate-500">
             Style là preset prompt gắn vào cuối prompt + tag lọc gallery. Ảnh
-            sẽ lưu vào thư mục h3_image/{styleFolder(style, presets)}.
+            sẽ lưu vào thư mục h3_image/{styleFolder(style, presets)}/
+            (tên file {styleFolder(style, presets)}_
+            {slugifyFolder(topic || DEFAULT_TOPIC) || 'chan-dung'}_00001_.png…).
           </p>
         </div>
 

@@ -612,7 +612,7 @@
           ]
         }
       ],
-      "title": "16 MP (off = 1 MP draft)",
+      "title": "16 MP (off = 2 MP draft)",
       "properties": {
         "Node name for S&R": "PrimitiveBoolean"
       },
@@ -652,7 +652,7 @@
         "Node name for S&R": "PrimitiveFloat"
       },
       "widgets_values": [
-        1
+        2
       ],
       "widgets_values_named": {
         "value": 1

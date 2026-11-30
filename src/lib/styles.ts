@@ -1,7 +1,8 @@
 // Style presets (tính năng 1 + 7 / KE-HOACH §0b-2, chốt 18:58 30/11/2026):
 // trong app H3 chỉ có 1 model ảnh nên Style KHÔNG đổi model — Style là
 // preset prompt (hậu tố gắn vào prompt khi submit) + tag để lọc gallery +
-// thư mục lưu ảnh (prefix `h3_image/<folder>` ở node SaveImage) + mô tả
+// thư mục lưu ảnh (prefix `h3_image/<folder>/<folder>_<chủ-đề>` ở node
+// SaveImage — ảnh lưu vào output/h3_image/<folder>/<folder>_<chủ-đề>_00001_.png)
 // bằng tiếng Việt để agent (tính năng 3/4) viết prompt đúng chất style.
 // Danh sách mặc định ban đầu; Hung sửa/thêm trong Cài đặt — danh sách thật
 // nằm trong settings (`AppSettings.styles`), file này chỉ là seed.
@@ -9,7 +10,7 @@
 import type { Topic } from './topics'
 export type StylePreset = {
   name: string
-  /** Thư mục lưu ảnh (slug): ảnh style này lưu vào `h3_image/<folder>`. */
+  /** Thư mục lưu ảnh (slug): ảnh style này lưu vào `h3_image/<folder>/` với tên file `<folder>_<chủ-đề>_00001_.png…`. */
   folder: string
   /** Hậu tố gắn vào cuối prompt khi submit. '' = không gắn gì. */
   suffix: string

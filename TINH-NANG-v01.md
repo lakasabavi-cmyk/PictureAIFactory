@@ -116,22 +116,22 @@ Danh sách tính năng dừng ở đây (tính năng 1–5 + bố cục). Sang b
 
 ### Cơ chế (đã đọc từ file workflow thật — không đoán)
 - Kích thước trong workflow không phải nhập width/height tay, mà là **số megapixels** đưa vào node ResolutionSelector (node 24 "ASPECT RATIO", tính width/height từ tỉ lệ + megapixels):
-  - Node 21 `PrimitiveFloat` "Draft megapixels" = **1** (đã sửa từ 4 → 1 tối 30/11 theo yêu cầu trên)
+  - Node 21 `PrimitiveFloat` "Draft megapixels" = **2** (đã sửa từ 4 → 1 tối 30/11, rồi 1 → 2 tối 30/11 theo yêu cầu Hung "đổi draft size = 2")
   - Node 22 `PrimitiveFloat` "Full megapixels (max 16)" = **16**
-  - Node 20 `PrimitiveBoolean` "16 MP (off = 1 MP draft)" = **True** (hiện workflow đang chạy 16 MP)
+  - Node 20 `PrimitiveBoolean` "16 MP (off = 2 MP draft)" = **True** (hiện workflow đang chạy 16 MP)
   - Node 23 `ComfySwitchNode` "Megapixels: draft / 16 MP" chọn Draft hay Full theo node 20.
-- **Form thêm mục `Kích thước ảnh` ngay dưới `Tỉ lệ ảnh`**, dạng dropdown chọn số MP 1–16 (danh sách đọc động từ Draft tới Full tối đa trong file workflow đang dùng, không hard-code 1/16):
-  - **`1 MP — Draft (nháp)`** → node 20 = False + node 21 = 1
-  - **`X MP — Full`** (X = 2–15) → node 20 = True + node 22 = X
+- **Form thêm mục `Kích thước ảnh` ngay dưới `Tỉ lệ ảnh`**, dạng dropdown chọn số MP 2–16 (danh sách đọc động từ Draft tới Full tối đa trong file workflow đang dùng, không hard-code 2/16):
+  - **`2 MP — Draft (nháp)`** → node 20 = False + node 21 = 2
+  - **`X MP — Full`** (X = 3–15) → node 20 = True + node 22 = X
   - **`16 MP — Full (Max)`** → node 20 = True + node 22 = 16
   - Mặc định mở app: **16 MP (Full Max)**.
 - **Dưới dropdown có dòng mô tả đổi theo lựa chọn** (helper chung `src/lib/sizes.ts`, dùng cho cả form lẫn Cài đặt):
-  - 1 MP: "Bản nháp 1 MP — chạy nhanh nhất, chi tiết thấp, chỉ để duyệt bố cục, màu sắc và tư thế trước khi chạy Full. Lưu ý: đổi sang Full cùng seed vẫn ra ảnh khác, không phải cùng ảnh phóng to."
-  - 2–4 MP: "Full X MP — chi tiết vừa, chạy nhanh, hợp đăng mạng xã hội."
+  - 2 MP: "Bản nháp 2 MP — chạy nhanh nhất, chi tiết thấp, chỉ để duyệt bố cục, màu sắc và tư thế trước khi chạy Full. Lưu ý: đổi sang Full cùng seed vẫn ra ảnh khác, không phải cùng ảnh phóng to."
+  - 3–4 MP: "Full X MP — chi tiết vừa, chạy nhanh, hợp đăng mạng xã hội."
   - 5–8 MP: "Full X MP — chi tiết tốt, cân bằng giữa chất lượng và thời gian chạy. Workflow khuyên dùng 8 MP khi gắn nhiều ảnh tham chiếu để đỡ chậm."
   - 9–15 MP: "Full X MP — chi tiết cao, chạy lâu hơn, hợp ảnh cần crop lại hoặc in ấn."
   - 16 MP: "Full tối đa 16 MP — chi tiết cao nhất, chạy lâu nhất."
-- Cài đặt → "Kích thước mặc định": cùng lựa chọn MP 1–16 + dòng mô tả; job/settings cũ lưu dạng chuỗi 'full'/'draft' được quy ra số MP (draft → 1, full → 16) để tương thích; khi submit kẹp giá trị vào [1, fullMp đọc từ file].
+- Cài đặt → "Kích thước mặc định": cùng lựa chọn MP 2–16 + dòng mô tả; job/settings cũ lưu dạng chuỗi 'full'/'draft' được quy ra số MP (draft → 2, full → 16) để tương thích; khi submit kẹp giá trị vào [1, fullMp đọc từ file].
 - **Lưu ý 18:48: Hung đổi Full lại 16** — node 22 trong `workflows/minimax_h3_image_8gb_vram_original.json` đã sửa từ 2 → 16 (cả `widgets_values` và `widgets_values_named`). File gốc anh gửi ở `workspace/user/files/` vẫn giữ nguyên — chưa động vào, nếu anh muốn đồng bộ thì bảo em.
 - Code: `detectOverrides` đã có sẵn node 20 + node 21/22 (id + widget input); khi submit, main tính `sizeMp` rồi set node 20 boolean + ghi đè node 21 (khi Draft) / node 22 (khi Full). Job lưu `size` dạng số MP.
 
@@ -141,7 +141,7 @@ Danh sách tính năng dừng ở đây (tính năng 1–5 + bố cục). Sang b
 
 ### Thiết kế
 - Mỗi style có 3 thứ: **tên hiển thị** (vd "Chân dung 85mm"), **thư mục** (slug, vd `chan-dung-85mm`), **hậu tố prompt** (như cũ).
-- Khi submit, app override node SaveImage (node 34) — `filename_prefix` = **`h3_image/<thư-mục-style>`** (giữ gốc `h3_image/`, thay phần sau bằng thư mục của style đang chọn; prefix cũ trong file workflow là `h3_image/aibolit/caochongnang` sẽ không dùng nữa). ComfyUI tự tạo thư mục con khi lưu, không cần tạo tay.
+- Khi submit, app override node SaveImage (node 34) — `filename_prefix` = **`h3_image/<thư-mục-style>/<thư-mục-style>_<chủ-đề>`** (giữ gốc `h3_image/`, thay phần sau bằng thư mục của style đang chọn + tên file `<style>_<chủ-đề>`; prefix cũ trong file workflow là `h3_image/aibolit/caochongnang` sẽ không dùng nữa). ComfyUI tách prefix thành thư mục + tên file → ảnh lưu vào `output/h3_image/<thư-mục-style>/<thư-mục-style>_<chủ-đề>_00001_.png` (chủ đề slug hóa, vd "Chân dung" → "chan-dung"). **Lưu ý: chỉ ghi `h3_image/<style>` (không có phần tên file) thì ComfyUI lấy `<style>` làm TÊN FILE (`output/h3_image/<style>_00001_.png`) chứ không tạo thư mục style — sai cấu trúc Hung muốn (`output/h3_image/<tên style>/<tên prefix>`).**
 - Dropdown Style trong form lấy từ danh sách style trong Cài đặt (không hard-code nữa). Danh sách mặc định ban đầu = 6 preset sẵn có trong `src/lib/styles.ts` (Mặc định → `mac-dinh`, Chân dung 85mm → `chan-dung-85mm`, Toàn thân → `toan-than`, Phong cảnh → `phong-canh`, Anime đời thường → `anime-doi-thuong`, Đạp xe Ba Vì → `dap-xe-ba-vi`).
 - **Cài đặt → mục Style:** xem danh sách, **sửa** (tên / thư mục / hậu tố prompt), **thêm** style mới. Slug thư mục: chữ thường, không dấu, khoảng trắng → `-`, chỉ `[a-z0-9-]`; trùng thư mục hoặc để trống thì báo lỗi, không lưu.
 - Tạo lại (regenerate) giữ nguyên style → ảnh mới vào cùng thư mục. Đổi style trong viewer (`jobs:updateStyle`) chỉ đổi tag của job, **file không dời thư mục** (chưa làm tính năng dời file).
@@ -376,3 +376,16 @@ Mỗi style lưu thêm 1 trường **mô tả** (bằng tiếng Việt, ngắn g
 - Trước khi submit, app tạo thư mục `outputDir/h3_image/<folder-của-style>` bằng `fs.mkdirSync(..., { recursive: true })` (không lỗi khi thư mục đã tồn tại — cứ lưu vào đấy). Lỗi tạo thư mục chỉ ghi log `[warn]` chứ không chặn submit (ComfyUI vẫn tự tạo thư mục khi lưu). Nếu chưa đặt thư mục output trong Cài đặt thì bỏ qua bước này (ComfyUI tự tạo khi lưu).
 - Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS.
 - Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần, submit 1 lần với 1 style (vd Realistic) rồi bấm nút "Mở thư mục chứa ảnh" ở cột Gallery để kiểm tra thư mục `h3_image/realistic` đã có và mở được.
+
+## v0.1.13 (30/11/2026 tối) — Draft size = 2 MP + prefix `h3_image/<style>/<style>_<chủ-đề>`
+
+### Yêu cầu của Hung (22:55 + 22:56 + 22:58)
+- "đổi draft size = 2" — Draft từ 1 MP lên 2 MP.
+- "output/h3_image/<tên style>/<tên prefix>" — cấu trúc thư mục phải là `output/h3_image/<tên style>/<tên prefix>`.
+- "tên prefix = tên style_tên chủ đề.xxxx.png" — tên file là `<style>_<chủ-đề>` + số đếm ComfyUI tự thêm (vd `realistic_chan-dung_00001_.png`).
+
+### Sửa
+1. **Draft size = 2 MP** (`workflows/minimax_h3_image_8gb_vram_original.json` — file project, không động file gốc anh gửi): node 21 "Draft megapixels" `widgets_values` 1 → 2; node 20 đổi tiêu đề thành "16 MP (off = 2 MP draft)". App đọc Draft/Full động từ file workflow nên tự nhận draftMp=2 (đã kiểm chứng bằng detectOverrides: draftMp=2, fullMp=16). Dropdown kích thước giờ là 2–16 MP (2 MP = Draft, 3–15 = Full, 16 = Full Max). Comment cập nhật ở `src/lib/sizes.ts` + `electron/main/main.ts` (dòng MP <= Draft).
+2. **Prefix = `h3_image/<style>/<style>_<chủ-đề>`** (`electron/main/main.ts` — handler submit): tên file = `<style-folder>_<topic-slug>` (vd `realistic_chan-dung`). Chủ đề slug hóa bằng `slugifyFolder` có sẵn (không dấu, khoảng trắng → '-', vd "Chân dung" → "chan-dung", "Nội Thất" → "noi-that"; rỗng thì mặc định "chan-dung"). ComfyUI tách prefix thành thư mục + tên file → ảnh lưu vào `output/h3_image/<style>/<style>_<chủ-đề>_00001_.png`, đúng cấu trúc Hung muốn. Chỉ ghi `h3_image/<style>` thì ComfyUI lấy `<style>` làm TÊN FILE (`output/h3_image/<style>_00001_.png`) chứ không tạo thư mục style. Thư mục `outputDir/h3_image/<style>` (v0.1.12) vẫn tạo như cũ — giờ ảnh thật sự nằm trong đó. Chữ mô tả "lưu vào h3_image/…" ở form (Workshop), Cài đặt (Settings) và `src/lib/styles.ts` cập nhật theo cấu trúc mới.
+- Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS; mô phỏng tách prefix: `h3_image/realistic/realistic_chan-dung` → thư mục `h3_image/realistic`, tên file `realistic_chan-dung`, file `output/h3_image/realistic/realistic_chan-dung_00001_.png`.
+- Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần, submit 1 lần với 1 style + 1 chủ đề rồi kiểm tra: dropdown kích thước bắt đầu từ 2 MP (Draft), và ảnh lưu vào `output/h3_image/<style>/<style>_<chủ-đề>_00001_.png` (bấm nút "Mở thư mục chứa ảnh" ở cột Gallery để mở thư mục đó).

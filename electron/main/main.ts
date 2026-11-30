@@ -13,7 +13,7 @@ import path from 'node:path'
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { isDev } from './utils'
-import { styleFolder } from '../../src/lib/styles'
+import { styleFolder, slugifyFolder } from '../../src/lib/styles'
 import { DEFAULT_TOPIC } from '../../src/lib/topics'
 import {
   loadSettings,
@@ -540,7 +540,7 @@ ipcMain.handle(
         ] = req.aspect
       }
       // Kích thước ảnh (tính năng 6, sửa 30/11 tối): chọn số MP 1–16.
-      // MP <= Draft (node 21, chuẩn 1) -> node 20 = False + node 21 = MP;
+      // MP <= Draft (node 21, chuẩn 2 từ 30/11/2026) -> node 20 = False + node 21 = MP;
       // MP > Draft -> node 20 = True + node 22 = MP (Full, tối đa = Full
       // MP đọc từ file, chuẩn 16). Chuỗi cũ 'draft'/'full' (job/settings
       // cũ) quy ra số MP để tương thích. Kẹp vào [1, fullMp].
@@ -577,19 +577,29 @@ ipcMain.handle(
         }
       }
       // Prefix lưu ảnh theo Style (tính năng 7): node SaveImage
-      // filename_prefix = h3_image/<folder-của-style>. Giữ gốc h3_image/,
-      // thay phần sau bằng thư mục style (prefix cũ trong file workflow là
-      // h3_image/aibolit/caochongnang sẽ không dùng nữa).
+      // filename_prefix = h3_image/<folder-của-style>/<style>_<chủ-đề>.
+      // ComfyUI tách prefix thành thư mục + tên file: thư mục =
+      // h3_image/<style>, tên file = <style>_<chủ-đề> → ảnh lưu vào
+      // output/h3_image/<style>/<style>_<chủ-đề>_00001_.png (xxxx là số
+      // đếm ComfyUI tự thêm). Chủ đề slug hóa (không dấu, khoảng trắng →
+      // '-', vd "Chân dung" → "chan-dung") để tên file sạch. (Prefix cũ
+      // trong file workflow là h3_image/aibolit/caochongnang sẽ không dùng
+      // nữa.) Lưu ý: chỉ ghi h3_image/<style> (không có phần tên file)
+      // thì ComfyUI lấy <style> làm TÊN FILE (output/h3_image/
+      // <style>_00001_.png) chứ không tạo thư mục style — sai cấu trúc
+      // Hung muốn (output/h3_image/<tên style>/<tên prefix>).
       // Tạo thư mục style trong thư mục output (nếu chưa có) ngay khi tạo
       // ảnh lần đầu với style đó — thư mục đã có thì cứ lưu vào đấy (mkdir
       // recursive không lỗi khi đã tồn tại). Nhờ vậy cột Gallery bên phải
       // mở được thư mục chứa ảnh (cần thư mục output trong Cài đặt; nếu
       // chưa đặt thì ComfyUI tự tạo thư mục khi lưu, app bỏ qua bước này).
       const styleDirName = styleFolder(req.style || '', settings.styles)
+      const topicSlug =
+        slugifyFolder(req.topic || DEFAULT_TOPIC) || 'chan-dung'
       if (detected.saveImage) {
         apiPrompt[String(detected.saveImage.nodeId)].inputs[
           detected.saveImage.input
-        ] = `h3_image/${styleDirName}`
+        ] = `h3_image/${styleDirName}/${styleDirName}_${topicSlug}`
       }
       if (settings.outputDir) {
         try {

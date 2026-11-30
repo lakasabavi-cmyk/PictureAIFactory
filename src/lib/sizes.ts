@@ -1,7 +1,8 @@
 // Kích thước ảnh (tính năng 6, sửa 30/11 tối): chọn số MP 1–16.
-// MP = mức Draft của workflow là Draft (chuẩn 1 MP), MP cao hơn là Full
-// (tối đa = Full MP đọc từ file workflow, chuẩn 16 MP). Các mức Draft /
-// Full đọc động từ file workflow đang dùng — không hard-code 1/16.
+// MP = mức Draft của workflow là Draft (chuẩn 2 MP từ 30/11/2026, trước
+// đó là 1 MP), MP cao hơn là Full (tối đa = Full MP đọc từ file workflow,
+// chuẩn 16 MP). Các mức Draft / Full đọc động từ file workflow đang dùng
+// — không hard-code 1/16.
 
 /** Các mức MP cho dropdown: số nguyên từ Draft tới Full tối đa. */
 export function sizeOptions(
