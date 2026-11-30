@@ -48,6 +48,69 @@ const FALLBACK_ASPECTS = [
 // thì thay bằng prompt AI viết.
 const IDEA_TEMPLATE_SUFFIX = 'highly detailed, natural lighting, sharp focus'
 
+/** Tách text batch thành các prompt theo số thứ tự (1. 2. 3...) — mỗi prompt
+ *  có thể xuống nhiều dòng; dòng bắt đầu bằng "N." thì mở prompt mới, các
+ *  dòng sau (không có số) là phần tiếp của prompt đó. Nếu không có dòng
+ *  nào đánh số thì fallback về dạng cũ: mỗi dòng không trống là 1 prompt. */
+function parseNumberedPrompts(text: string): string[] {
+  const lines = text.split('\n')
+  const numberedRe = /^(\d+)\.(?:\s+(.*))?$/
+  const hasNumbered = lines.some((l) => numberedRe.test(l.trim()))
+  if (!hasNumbered) {
+    return lines.map((s) => s.trim()).filter(Boolean)
+  }
+  const prompts: string[] = []
+  let current: string[] = []
+  const flush = () => {
+    const joined = current.map((s) => s.trim()).filter(Boolean).join(' ')
+    if (joined) prompts.push(joined)
+    current = []
+  }
+  for (const rawLine of lines) {
+    const line = rawLine.trim()
+    const m = line.match(numberedRe)
+    if (m) {
+      flush()
+      if (m[2]) current.push(m[2])
+    } else if (line) {
+      current.push(line)
+    }
+  }
+  flush()
+  return prompts
+}
+
+/** Chủ thể mặc định theo chủ đề (tiếng Anh) để agent mẫu ghép batch 10 prompt. */
+const BATCH_TOPIC_SUBJECT: Record<string, string> = {
+  'Chân dung': 'a portrait of a young Vietnamese woman',
+  'Thể thao': 'an athlete in dynamic action',
+  'Thời trang': 'a fashion model in a stylish outfit',
+  'Nghệ thuật': 'an artistic creative composition',
+  'Sự kiện': 'a lively event celebration',
+  'Phong cảnh': 'a scenic natural landscape',
+  'Kiến trúc': 'a beautiful architectural building',
+  'Nội Thất': 'a cozy interior space',
+  Macro: 'an extreme macro close-up',
+  'Sản phẩm': 'a product still life',
+  Poster: 'a bold poster design',
+  'Ẩm thực': 'a delicious Vietnamese dish',
+  'Phóng sự': 'a candid documentary moment',
+}
+
+/** 10 biến thể bối cảnh/thời gian để agent mẫu tạo batch 10 prompt. */
+const BATCH_VARIATIONS = [
+  'at golden hour, warm sunlight',
+  'in the early morning, soft light',
+  'at night, warm lights glowing',
+  'on a rainy day, soft reflections',
+  'in soft daylight, gentle shadows',
+  'by the sea, fresh ocean air',
+  'in a quiet garden, green leaves',
+  'on a mountain road, dramatic sky',
+  'in a cozy indoor space, warm light',
+  'at blue hour, calm evening glow',
+]
+
 const STATUS_META: Record<JobStatus, { label: string; cls: string }> = {
   queued: { label: 'Đang đợi', cls: 'text-slate-400' },
   running: { label: 'Đang chạy', cls: 'text-amber-400' },
@@ -534,12 +597,9 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
   }
 
   const submitBatchPrompts = () => {
-    const lines = batchPromptText
-      .split('\n')
-      .map((s) => s.trim())
-      .filter(Boolean)
+    const lines = parseNumberedPrompts(batchPromptText)
     if (lines.length === 0) {
-      showToast('Chưa có dòng prompt nào')
+      showToast('Chưa có prompt nào — đánh số 1. 2. 3... trước mỗi prompt')
       return
     }
     // Chỉ NẠP prompt vào form, không đưa vào hàng đợi: người dùng quay ra
@@ -849,10 +909,26 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
     showToast('Đã soạn prompt — xem lại rồi nhấn Tạo ảnh')
   }
 
-  const batchPromptLines = batchPromptText
-    .split('\n')
-    .map((s) => s.trim())
-    .filter(Boolean)
+  // "Sử dụng AI soạn prompt ✨" trong popup batch: agent căn cứ Style, Chủ đề
+  // và cách ngắt mỗi prompt (đánh số 1. 2. 3...) để tạo 1 batch 10 prompt rồi
+  // điền vào ô nhập để người dùng xem lại trước khi nhấn Nạp prompt.
+  // v0.1 chưa có API key nên agent là mẫu cố định (chủ thể theo chủ đề +
+  // 10 biến thể bối cảnh/thời gian); khi nào nối Gemini thật thì thay bằng
+  // prompt AI viết. Hậu tố style KHÔNG ghi vào ô (applyStyle gắn lúc submit).
+  const onBatchStarClick = () => {
+    if (agent === 'off') {
+      showToast('Chọn agent Gemini ở header để dùng AI soạn prompt')
+      return
+    }
+    const subject = BATCH_TOPIC_SUBJECT[topic] ?? 'a beautiful scene'
+    const lines = BATCH_VARIATIONS.map(
+      (v, i) => `${i + 1}. ${subject} ${v}, ${IDEA_TEMPLATE_SUFFIX}`
+    )
+    setBatchPromptText(lines.join('\n'))
+    showToast('Đã soạn batch 10 prompt — xem lại rồi nhấn Nạp prompt')
+  }
+
+  const batchPromptLines = parseNumberedPrompts(batchPromptText)
 
   const inputCls =
     'w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none'
@@ -1436,24 +1512,36 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
               Tạo hàng loạt (Batch)
             </h3>
             <p className="mb-2 text-xs leading-relaxed text-slate-400">
-              Mỗi dòng là 1 prompt riêng, mỗi dòng chạy thành 1 tác vụ riêng
-              trong hàng đợi. Dòng trống sẽ được bỏ qua. Nút Nạp prompt chỉ
-              điền prompt vào form — quay ra kiểm tra thông số rồi nhấn Tạo
-              ảnh mới đưa batch vào hàng đợi.
+              Đánh số thứ tự 1. 2. 3... trước mỗi prompt khác nhau để phân
+              biệt.
             </p>
             <textarea
               value={batchPromptText}
               onChange={(e) => setBatchPromptText(e.target.value)}
               rows={10}
-              placeholder={'cô gái đi dạo trên phố cổ Hà Nội lúc bình minh\ncô gái ngồi ở bến xe bus, trời đang mưa\n...'}
+              placeholder={'1. cô gái đi dạo trên phố cổ Hà Nội lúc bình minh,\n   áo dài trắng, nắng sớm xuyên qua tán cây\n2. cô gái ngồi ở bến xe bus, trời đang mưa\n...'}
               className={`${inputCls} resize-y font-mono`}
             />
-            <p className="mt-1 text-xs text-slate-400">
-              {batchPromptLines.length} prompt sẽ nạp
-              {batchPromptLines.length > 0
-                ? ` • khoảng ${Math.round(batchPromptLines.length * 2)} phút trở lên (mỗi ảnh ~2 phút)`
-                : ''}
-            </p>
+            <div className="mt-1 flex items-center justify-between gap-2">
+              <p className="text-xs text-slate-400">
+                {batchPromptLines.length} prompt sẽ nạp
+                {batchPromptLines.length > 0
+                  ? ` • khoảng ${Math.round(batchPromptLines.length * 2)} phút trở lên (mỗi ảnh ~2 phút)`
+                  : ''}
+              </p>
+              <button
+                onClick={onBatchStarClick}
+                disabled={agent === 'off'}
+                title={
+                  agent === 'off'
+                    ? 'Chọn agent Gemini ở header để bật'
+                    : 'Nhờ agent soạn batch 10 prompt theo Style và Chủ đề rồi điền vào ô này'
+                }
+                className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs text-amber-300 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Sử dụng AI soạn prompt ✨
+              </button>
+            </div>
             <div className="mt-3 flex justify-end gap-2">
               <button
                 onClick={() => setBatchPromptOpen(false)}
