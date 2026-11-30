@@ -1,6 +1,7 @@
 // Tiny persisted settings (JSON in the app's userData folder).
 import { app } from 'electron'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import type { AppSettings } from '../../src/types/ipc'
 import { STYLE_PRESETS, type StylePreset } from '../../src/lib/styles'
@@ -19,6 +20,43 @@ const DEFAULTS: AppSettings = {
   topics: TOPICS,
 }
 
+/**
+ * Thư mục output mặc định của Comfy Desktop trên Windows:
+ * %LOCALAPPDATA%\Comfy-Desktop\ComfyUI-Shared\output (máy Hung:
+ * C:\Users\Admin\AppData\Local\Comfy-Desktop\ComfyUI-Shared\output).
+ * Project app nằm ở C:\PictureAIFactory, còn ảnh ComfyUI lưu ở thư mục
+ * này — hai chỗ khác nhau nên app không đoán outputDir từ thư mục project.
+ * Trả '' nếu không tìm thấy (vd máy không cài Comfy Desktop) — khi đó app
+ * vẫn chạy, chỉ bỏ qua mkdir thư mục style và nút "Mở thư mục".
+ */
+export function detectComfyOutputDir(): string {
+  const candidates: string[] = []
+  const localAppData = process.env.LOCALAPPDATA
+  if (localAppData) {
+    candidates.push(
+      path.join(localAppData, 'Comfy-Desktop', 'ComfyUI-Shared', 'output')
+    )
+  }
+  candidates.push(
+    path.join(
+      os.homedir(),
+      'AppData',
+      'Local',
+      'Comfy-Desktop',
+      'ComfyUI-Shared',
+      'output'
+    )
+  )
+  for (const c of candidates) {
+    try {
+      if (c && fs.existsSync(c)) return c
+    } catch {
+      // ignore
+    }
+  }
+  return ''
+}
+
 function settingsPath(): string {
   return path.join(app.getPath('userData'), 'settings.json')
 }
@@ -29,6 +67,13 @@ export function loadSettings(): AppSettings {
       fs.readFileSync(settingsPath(), 'utf8')
     ) as Partial<AppSettings>
     const merged: AppSettings = { ...DEFAULTS, ...parsed }
+    // Thư mục output: nếu chưa đặt trong Cài đặt thì tự nhận thư mục output
+    // của Comfy Desktop (máy Hung) để nút "Mở thư mục" + mkdir thư mục
+    // style hoạt động mà không cần cấu hình tay. Đặt tay thì ưu tiên giá
+    // trị đã đặt (không bị detect ghi đè).
+    if (!merged.outputDir) {
+      merged.outputDir = detectComfyOutputDir()
+    }
     // Trường cũ lastPicture1Name (bỏ từ tính năng 9 — ảnh tham chiếu giờ
     // lưu theo job, không lưu "ảnh lần trước" trong settings nữa): dọn
     // khỏi file settings cũ để lần save sau không mang theo.
@@ -67,7 +112,13 @@ export function loadSettings(): AppSettings {
     merged.topics = validTopics.length > 0 ? validTopics : [...TOPICS]
     return merged
   } catch {
-    return { ...DEFAULTS, styles: [...STYLE_PRESETS], topics: [...TOPICS] }
+    const fallback: AppSettings = {
+      ...DEFAULTS,
+      styles: [...STYLE_PRESETS],
+      topics: [...TOPICS],
+    }
+    if (!fallback.outputDir) fallback.outputDir = detectComfyOutputDir()
+    return fallback
   }
 }
 

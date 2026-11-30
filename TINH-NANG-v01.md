@@ -425,3 +425,14 @@ Mỗi style lưu thêm 1 trường **mô tả** (bằng tiếng Việt, ngắn g
 - Đầu vòng lặp mỗi job, trước khi bỏ qua job đã xong: nếu job có outputs thì chuẩn hóa `subfolder` (`\` → `/`) và build lại `url` bằng `viewUrl` hiện tại; URL đổi thì ghi `changed = true` để lưu lại `jobs.json`. Nhờ vậy bản sửa `viewUrl` áp dụng cho cả job cũ ngay lần refresh đầu sau khi cập nhật, không chỉ job mới xong.
 - Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS; mô phỏng: URL cũ `subfolder=h3_image%5Crealistic` → URL mới `subfolder=h3_image%2Frealistic`.
 - Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — lần refresh đầu sẽ tự build lại URL cho job cũ, ảnh trong gallery hiện ra (không cần tạo lại ảnh).
+
+## v0.1.17 (30/11/2026 tối) — Tự nhận thư mục output của Comfy Desktop
+
+### Thông tin Hung đưa (23:17)
+- Project nằm ở `C:\PictureAIFactory`, trong khi ảnh ở `C:\Users\Admin\AppData\Local\Comfy-Desktop\ComfyUI-Shared\output\h3_image\realistic\realistic_chan-dung_00001_.png` — hai chỗ khác nhau, app không đoán outputDir từ thư mục project được.
+
+### Sửa
+- `electron/main/settings.ts`: thêm `detectComfyOutputDir()` — tìm thư mục output của Comfy Desktop trên Windows (`%LOCALAPPDATA%\Comfy-Desktop\ComfyUI-Shared\output`, dự phòng đường dẫn qua `os.homedir()`), trả '' nếu không tìm thấy. `loadSettings()` (cả nhánh đọc file lẫn nhánh fallback khi lỗi) — nếu `outputDir` chưa đặt thì tự điền bằng đường dẫn detect được; đặt tay thì ưu tiên giá trị đã đặt, không bị detect ghi đè.
+- Nhờ vậy nút "Mở thư mục chứa ảnh" + đưa file vào Recycle Bin + mkdir thư mục style (v0.1.12) hoạt động ngay mà không cần cấu hình tay. (Ảnh gallery hiển thị qua URL `/view` của ComfyUI — bản sửa dấu `\`/` ở v0.1.15–v0.1.16 mới là phần sửa hiển thị; outputDir chỉ phục vụ mở thư mục/xóa file/tạo thư mục.)
+- Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS. (Detect chỉ chạy trên máy có thư mục Comfy Desktop thật — máy dev Linux không có nên trả ''.)
+- Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần, vào Cài đặt kiểm tra ô "Thư mục output" đã tự điền `C:\Users\Admin\AppData\Local\Comfy-Desktop\ComfyUI-Shared\output` chưa; bấm nút "Mở thư mục chứa ảnh" ở cột Gallery xem mở đúng thư mục chứa ảnh không.
