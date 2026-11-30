@@ -63,6 +63,13 @@ export const preload = {
   }): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke('file:revealOutput', req),
 
+  /** Đọc 1 file ảnh output từ ổ đĩa local, trả về data URL (base64). */
+  getImageDataUrl: (req: {
+    filename: string
+    subfolder: string
+  }): Promise<{ ok: boolean; dataUrl?: string; error?: string }> =>
+    ipcRenderer.invoke('image:getDataUrl', req),
+
   /** Cập nhật outputs/seed của 1 job (popup compare: lưu ảnh mới ghi đè). */
   updateJobOutputs: (req: {
     id: string

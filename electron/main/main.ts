@@ -817,6 +817,48 @@ ipcMain.handle(
   }
 )
 
+/**
+ * Đọc 1 file ảnh output từ ổ đĩa local, trả về data URL (base64) để gallery
+ * hiển thị. Đường dẫn local = thư mục output trong Cài đặt + subfolder +
+ * filename — `path.join` trên Windows tự xử cả '/' lẫn '\' trong subfolder.
+ * Gallery ưu tiên đọc file local (đường dẫn thật trên đĩa, đã đúng sau
+ * v0.1.17) thay vì URL /view của ComfyUI — URL /view lấy đường dẫn từ
+ * filename_prefix nên vẫn sai (vụ 23:22 30/11). Trả lỗi khi chưa đặt
+ * outputDir hoặc file không có trên đĩa; khi đó gallery dùng lại URL /view.
+ */
+ipcMain.handle(
+  'image:getDataUrl',
+  async (
+    _e,
+    req: { filename: string; subfolder: string }
+  ): Promise<{ ok: boolean; dataUrl?: string; error?: string }> => {
+    const outDir = loadSettings().outputDir
+    if (!outDir) {
+      return { ok: false, error: 'Chưa đặt thư mục output trong Cài đặt' }
+    }
+    const full = path.join(outDir, req.subfolder || '', req.filename)
+    try {
+      if (!fs.existsSync(full)) {
+        return { ok: false, error: 'Không tìm thấy file' }
+      }
+      const buf = fs.readFileSync(full)
+      const ext = path.extname(req.filename).toLowerCase()
+      const mime =
+        ext === '.jpg' || ext === '.jpeg'
+          ? 'image/jpeg'
+          : ext === '.webp'
+            ? 'image/webp'
+            : 'image/png'
+      return { ok: true, dataUrl: `data:${mime};base64,${buf.toString('base64')}` }
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      }
+    }
+  }
+)
+
 /** Cập nhật outputs/seed của 1 job (popup compare: "Lưu ảnh mới (ghi đè)"). */
 ipcMain.handle(
   'jobs:updateOutputs',

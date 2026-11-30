@@ -71,6 +71,80 @@ function jobLabel(job: JobRecord): string {
   return `${job.style || DEFAULT_STYLE} • ${job.topic || DEFAULT_TOPIC} • ${job.aspect || '—'}`
 }
 
+// Cache data URL ảnh gallery theo file (đọc 1 lần / phiên, đổi filter không
+// đọc lại file). Key = subfolder/filename.
+const galleryDataUrlCache = new Map<string, string>()
+
+/**
+ * Ảnh 1 thẻ gallery: ưu tiên đọc file local qua IPC `image:getDataUrl`
+ * (đường dẫn thật trên đĩa: outputDir + subfolder + filename — đã đúng
+ * sau v0.1.17) thay vì URL /view của ComfyUI (URL /view lấy đường dẫn từ
+ * filename_prefix nên vẫn sai, vụ 23:22 30/11). Đọc local lỗi thì dùng lại
+ * URL /view; cả hai lỗi thì gọi onError để thẻ hiện khung báo lỗi.
+ */
+function GalleryImage({
+  file,
+  onOpenViewer,
+  onError,
+}: {
+  file: OutputFileInfo
+  onOpenViewer: () => void
+  onError: () => void
+}) {
+  const cacheKey = `${file.subfolder || ''}/${file.filename}`
+  const [src, setSrc] = useState<string | null>(
+    galleryDataUrlCache.get(cacheKey) ?? null
+  )
+  const [triedViewUrl, setTriedViewUrl] = useState(false)
+  useEffect(() => {
+    if (src) return
+    let cancelled = false
+    window.electronAPI
+      .getImageDataUrl({ filename: file.filename, subfolder: file.subfolder })
+      .then((r) => {
+        if (cancelled) return
+        if (r.ok && r.dataUrl) {
+          galleryDataUrlCache.set(cacheKey, r.dataUrl)
+          setSrc(r.dataUrl)
+        } else {
+          // Không đọc được file local → dùng URL /view như trước.
+          setSrc(file.url)
+          setTriedViewUrl(true)
+        }
+      })
+      .catch(() => {
+        if (cancelled) return
+        setSrc(file.url)
+        setTriedViewUrl(true)
+      })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cacheKey])
+  if (!src) {
+    return <div className="aspect-[4/3] w-full animate-pulse bg-slate-900" />
+  }
+  return (
+    <img
+      src={src}
+      alt=""
+      onClick={onOpenViewer}
+      onError={() => {
+        // Data URL local lỗi (hiếm) mà chưa thử /view thì thử /view;
+        // /view cũng lỗi thì báo hỏng.
+        if (!triedViewUrl && src !== file.url) {
+          setSrc(file.url)
+          setTriedViewUrl(true)
+        } else {
+          onError()
+        }
+      }}
+      className="aspect-[4/3] w-full cursor-pointer object-cover"
+    />
+  )
+}
+
 type Props = {
   agent: AgentId
   status: ComfyStatusInfo | null
@@ -145,6 +219,9 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
 
   // --- Viewer ---
   const [viewerJobId, setViewerJobId] = useState<string | null>(null)
+  // Src ảnh viewer (popup xem lớn): ưu tiên data URL file local (cùng lý do
+  // GalleryImage), chưa tải xong thì dùng URL /view.
+  const [viewerSrc, setViewerSrc] = useState<string | null>(null)
   // Job nào ảnh gallery tải lỗi (onError) — hiện khung báo lỗi thay vì ô đen
   // (chẩn đoán vụ 23:06 30/11: job Xong nhưng cột phải đen thui).
   const [brokenImageJobIds, setBrokenImageJobIds] = useState<Set<string>>(
@@ -609,6 +686,42 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
     ? jobs.find((j) => j.id === viewerJobId) ?? null
     : null
   const viewerFile = viewerJob?.outputs[0] ?? null
+
+  // Viewer mở → tải data URL file local (dùng cache gallery nếu có sẵn).
+  useEffect(() => {
+    if (!viewerFile) {
+      setViewerSrc(null)
+      return
+    }
+    const key = `${viewerFile.subfolder || ''}/${viewerFile.filename}`
+    const cached = galleryDataUrlCache.get(key)
+    if (cached) {
+      setViewerSrc(cached)
+      return
+    }
+    let cancelled = false
+    window.electronAPI
+      .getImageDataUrl({
+        filename: viewerFile.filename,
+        subfolder: viewerFile.subfolder,
+      })
+      .then((r) => {
+        if (cancelled) return
+        if (r.ok && r.dataUrl) {
+          galleryDataUrlCache.set(key, r.dataUrl)
+          setViewerSrc(r.dataUrl)
+        } else {
+          setViewerSrc(viewerFile.url)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setViewerSrc(viewerFile.url)
+      })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewerFile?.filename, viewerFile?.subfolder])
 
   const reveal = async (f: OutputFileInfo) => {
     try {
@@ -1302,10 +1415,9 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                           </button>
                         </div>
                       ) : (
-                        <img
-                          src={file.url}
-                          alt=""
-                          onClick={() => setViewerJobId(job.id)}
+                        <GalleryImage
+                          file={file}
+                          onOpenViewer={() => setViewerJobId(job.id)}
                           onError={() => {
                             setBrokenImageJobIds((prev) => {
                               if (prev.has(job.id)) return prev
@@ -1314,7 +1426,6 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                               return next
                             })
                           }}
-                          className="aspect-[4/3] w-full cursor-pointer object-cover"
                         />
                       )}
                       <span className="absolute left-2 top-2 rounded-md bg-indigo-600/90 px-2 py-0.5 text-[11px] font-semibold text-white">
@@ -1443,7 +1554,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
           >
             <div className="relative mx-auto w-fit max-w-full">
               <img
-                src={viewerFile.url}
+                src={viewerSrc ?? viewerFile.url}
                 alt=""
                 onMouseMove={(e) => {
                   if (!lensOn) return
@@ -1465,7 +1576,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                     height: 180,
                     left: lens.x - 90,
                     top: lens.y - 90,
-                    backgroundImage: `url(${viewerFile.url})`,
+                    backgroundImage: `url(${viewerSrc ?? viewerFile.url})`,
                     backgroundRepeat: 'no-repeat',
                     backgroundSize: `${lens.w * zoom}px auto`,
                     backgroundPosition: `-${lens.x * zoom - 90}px -${lens.y * zoom - 90}px`,

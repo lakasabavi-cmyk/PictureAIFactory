@@ -436,3 +436,16 @@ Mỗi style lưu thêm 1 trường **mô tả** (bằng tiếng Việt, ngắn g
 - Nhờ vậy nút "Mở thư mục chứa ảnh" + đưa file vào Recycle Bin + mkdir thư mục style (v0.1.12) hoạt động ngay mà không cần cấu hình tay. (Ảnh gallery hiển thị qua URL `/view` của ComfyUI — bản sửa dấu `\`/` ở v0.1.15–v0.1.16 mới là phần sửa hiển thị; outputDir chỉ phục vụ mở thư mục/xóa file/tạo thư mục.)
 - Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS. (Detect chỉ chạy trên máy có thư mục Comfy Desktop thật — máy dev Linux không có nên trả ''.)
 - Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần, vào Cài đặt kiểm tra ô "Thư mục output" đã tự điền `C:\Users\Admin\AppData\Local\Comfy-Desktop\ComfyUI-Shared\output` chưa; bấm nút "Mở thư mục chứa ảnh" ở cột Gallery xem mở đúng thư mục chứa ảnh không.
+
+## v0.1.18 (30/11/2026 tối) — Gallery đọc ảnh từ file local, không dùng URL /view nữa
+
+### Vấn đề Hung báo (23:22)
+- Thư mục output đã đúng (v0.1.17 tự nhận) nhưng đường dẫn đến file ảnh vẫn lấy từ `filename_prefix` path nên chưa hiện được ảnh. Tức URL `/view` của ComfyUI (đường dẫn lấy từ `filename_prefix` qua history) vẫn không ra ảnh dù đã sửa dấu `\`/` (v0.1.15–16).
+
+### Sửa
+- **Đọc ảnh từ ổ đĩa local thay vì URL /view.** Đường dẫn thật trên đĩa đã đúng sau v0.1.17 (`outputDir` tự nhận thư mục Comfy Desktop), nên gallery/viewer giờ ưu tiên đọc file local:
+  - `electron/main/main.ts`: thêm IPC `image:getDataUrl` — đọc file `path.join(outputDir, subfolder, filename)` (`path.join` trên Windows tự xử cả `/` lẫn `\` trong subfolder), trả về data URL base64 (`image/png`/`jpeg`/`webp` theo đuôi file). Trả lỗi khi chưa đặt outputDir hoặc file không có trên đĩa.
+  - `electron/preload/index.ts`: expose `getImageDataUrl`.
+  - `src/pages/Workshop.tsx`: thêm component `GalleryImage` — mount thì gọi `getImageDataUrl` lấy data URL (cache theo `subfolder/filename` trong `galleryDataUrlCache` để đổi filter không đọc lại file); đọc local lỗi thì dùng lại URL `/view`; cả hai lỗi thì báo hỏng (khung đỏ cũ). Viewer popup cũng dùng data URL local (state `viewerSrc`, effect tải khi mở viewer, dùng cache gallery nếu có sẵn; ảnh kính lúp dùng cùng src).
+- Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS. (Đọc file local chỉ kiểm chứng được trên máy Hung vì máy dev Linux không có thư mục Comfy Desktop/file ảnh thật.)
+- Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — ảnh gallery cũ (job đã xong) hiện ra ngay vì file đã nằm trên đĩa; không cần tạo lại ảnh.
