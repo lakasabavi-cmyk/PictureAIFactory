@@ -534,3 +534,16 @@ Mỗi style lưu thêm 1 trường **mô tả** (bằng tiếng Việt, ngắn g
 - `electron/main/main.ts`: BrowserWindow trước đây KHÔNG đặt `icon` nên khi chạy dev title bar + taskbar hiện icon mặc định của Electron. Thêm `windowIconPath()` (theo cùng pattern `defaultWorkflowPath`: thử `app.getAppPath()/assets/...` trước, fallback `process.resourcesPath/assets/...`) và đặt `icon: windowIconPath()` — Windows dùng `icon.ico` (đủ size 16/32/48/256), hệ khác dùng `icon.png`. Bản đóng gói đã có `win.icon: "assets/icon.ico"` trong package.json nên taskbar bản cài cũng là icon LA.
 - Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS; grep xác nhận không còn tham chiếu `assets/icon` nào trong renderer; file `assets/icon.ico` + `assets/icon.png` có sẵn ở gốc project (generate-assets.mjs tái tạo khi prebuild/predev).
 - Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — header chỉ còn nút Home (không còn logo vuông), title bar + taskbar hiện icon LA.
+
+## v0.1.26 (01/12/2026) — "Sử dụng AI soạn prompt ✨" dưới ô Prompt
+
+### Hung sửa (00:37, kèm ảnh icon ✨)
+- Bỏ checkbox "Nhờ AI viết prompt từ ý tưởng". Bỏ ô nhập prompt cho AI ("Ý tưởng cho AI"). Thêm dưới góc phải ô nhập "Prompt (Sử dụng tiếng Anh khi tắt AI)" text "Sử dụng AI soạn prompt ✨". Khi nhấn vào icon sẽ sử dụng api agent và điền trực tiếp vào ô nhập prompt cho người dùng nhìn thấy trước khi tạo ảnh.
+
+### Sửa (chỉ `src/pages/Workshop.tsx`)
+- Xóa: state `useAI` + `idea`, checkbox "Nhờ AI viết prompt từ ý tưởng", dòng chú "v0.1 chưa có API key", ô "Ý tưởng cho AI", nút "Gợi ý prompt bằng AI" (Sparkles) và khung preview "Hướng dẫn sẽ gửi cho agent" (agentStyleBrief). Xóa import `Sparkles` + `agentStyleBrief` (hàm `agentStyleBrief` + `AGENT_PROMPT_EXAMPLE` vẫn giữ trong `src/lib/styles.ts` để dùng khi nối Gemini thật).
+- `buildBasePrompt` rút gọn: chỉ lấy ô Prompt (không còn fallback sang ý tưởng).
+- Mới: dưới góc phải ô Prompt có nút chữ "Sử dụng AI soạn prompt ✨" (căn phải, màu amber, disabled khi agent Off — title gợi ý chọn agent Gemini ở header). Bấm vào: lấy ý tưởng thô trong ô Prompt, agent soạn thành prompt đầy đủ rồi điền trực tiếp vào ô để người dùng xem lại trước khi nhấn Tạo ảnh (không tự submit). Hậu tố style KHÔNG ghi vào ô (applyStyle vẫn gắn lúc submit) để đổi Style sau đó không bị kẹt hậu tố cũ trong ô. Bấm lại không nhân đôi hậu tố (kiểm tra đã có thì giữ nguyên).
+- Lưu ý trung thực về "api agent": app v0.1 chưa có API key Gemini nên agent hiện tại là mẫu cố định — mở rộng ý tưởng bằng hậu tố chi tiết (`highly detailed, natural lighting, sharp focus`). Muốn agent viết prompt thật bằng Gemini thì cần nhập API key trong Cài đặt (phạm vi v0.3) — chưa làm trong bản này.
+- Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS; grep xác nhận không còn tham chiếu `useAI`/`idea`/`Sparkles`/`agentStyleBrief` trong Workshop.tsx và không còn ở Settings/types/main.
+- Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần — form không còn checkbox AI và ô ý tưởng; gõ ý tưởng thô vào ô Prompt, chọn agent Gemini ở header rồi bấm "Sử dụng AI soạn prompt ✨" dưới góc phải ô Prompt, prompt đầy đủ hiện ra trong ô để anh xem lại trước khi nhấn Tạo ảnh.

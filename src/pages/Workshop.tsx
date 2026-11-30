@@ -7,14 +7,12 @@ import {
   ImagePlus,
   Plus,
   RefreshCw,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react'
 import {
   DEFAULT_STYLE,
   STYLE_PRESETS,
-  agentStyleBrief,
   applyStyle,
   slugifyFolder,
   styleFolder,
@@ -45,8 +43,9 @@ const FALLBACK_ASPECTS = [
   '4:3 (Landscape Standard)',
 ]
 
-// Mẫu cố định ghép ý tưởng khi tick "Nhờ AI viết prompt" (KE-HOACH §0b-9:
-// v0.1 chưa gọi AI thật). Khi nào nối Gemini thì thay bằng prompt AI viết.
+// Mẫu cố định agent dùng để mở rộng ý tưởng trong ô Prompt khi bấm
+// "Sử dụng AI soạn prompt ✨" (v0.1 chưa gọi AI thật). Khi nào nối Gemini
+// thì thay bằng prompt AI viết.
 const IDEA_TEMPLATE_SUFFIX = 'highly detailed, natural lighting, sharp focus'
 
 const STATUS_META: Record<JobStatus, { label: string; cls: string }> = {
@@ -189,8 +188,6 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
   const [topic, setTopic] = useState<string>(DEFAULT_TOPIC)
   const [aspect, setAspect] = useState<string>('')
   const [sizeMp, setSizeMp] = useState<number>(16) // tính năng 6 (sửa 30/11 tối): số MP 1–16, 1 = Draft, 2–16 = Full
-  const [useAI, setUseAI] = useState(false)
-  const [idea, setIdea] = useState('')
   const [prompt, setPrompt] = useState('')
   // Ảnh tham chiếu (tính năng 9 + quy tắc bypass 19:18): danh sách theo
   // thứ tự — ảnh thứ k xếp vào slot Picture k (1..10), lấp đầy từ 1 trở
@@ -403,15 +400,10 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
     return Number.isFinite(n) ? Math.floor(n) : null
   }
 
-  /** Prompt cuối trước khi gắn style: ô prompt tay ưu tiên, không có thì
-   *  dùng ý tưởng (kèm mẫu cố định khi tick AI). */
+  /** Prompt cuối trước khi gắn style: chỉ lấy ô prompt tay. */
   const buildBasePrompt = (): string | null => {
     const manual = prompt.trim()
-    if (manual) return manual
-    const ideaText = idea.trim()
-    if (useAI && ideaText) return `${ideaText}, ${IDEA_TEMPLATE_SUFFIX}`
-    if (ideaText) return ideaText
-    return null
+    return manual || null
   }
 
   const submitRaw = async (req: {
@@ -833,16 +825,28 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
     })
   }
 
+  // "Sử dụng AI soạn prompt ✨" dưới ô Prompt: lấy ý tưởng thô trong ô
+  // Prompt, nhờ agent soạn thành prompt đầy đủ rồi điền trực tiếp vào ô
+  // để người dùng xem lại trước khi nhấn Tạo ảnh (không tự submit).
+  // v0.1 chưa có API key nên agent là mẫu cố định (mở rộng ý tưởng bằng
+  // hậu tố chi tiết); khi nào nối Gemini thật thì thay bằng prompt AI viết.
+  // Hậu tố style KHÔNG ghi vào ô (applyStyle gắn lúc submit) để đổi Style
+  // sau đó không bị kẹt hậu tố cũ trong ô.
   const onStarClick = () => {
-    if (!idea.trim()) {
-      showToast('Nhập ý tưởng trước đã')
+    if (agent === 'off') {
+      showToast('Chọn agent Gemini ở header để dùng AI soạn prompt')
       return
     }
-    // Hướng dẫn gửi cho agent là agentStyleBrief(style, idea, presets,
-    // topic, topics) — tên style + mô tả style + hậu tố prompt + tên/mô tả
-    // chủ đề (xem khung preview dưới ô ý tưởng). v0.1 chưa có API key nên
-    // chưa gọi AI thật — báo rõ, không bịa prompt.
-    showToast('Chưa nhập API key — vào Cài đặt để nhập (v0.1 chưa gọi AI thật)')
+    const rough = prompt.trim()
+    if (!rough) {
+      showToast('Nhập ý tưởng vào ô Prompt trước đã')
+      return
+    }
+    const expanded = rough.includes(IDEA_TEMPLATE_SUFFIX)
+      ? rough
+      : `${rough}, ${IDEA_TEMPLATE_SUFFIX}`
+    setPrompt(expanded)
+    showToast('Đã soạn prompt — xem lại rồi nhấn Tạo ảnh')
   }
 
   const batchPromptLines = batchPromptText
@@ -1048,66 +1052,6 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
           </p>
         </div>
 
-        <div className="mb-1 flex items-center gap-2">
-          <input
-            id="useAI"
-            type="checkbox"
-            checked={useAI}
-            disabled={agent === 'off'}
-            onChange={(e) => setUseAI(e.target.checked)}
-            className="h-4 w-4 accent-indigo-600 disabled:opacity-40"
-          />
-          <label
-            htmlFor="useAI"
-            className={`text-sm ${agent === 'off' ? 'text-slate-600' : ''}`}
-            title={
-              agent === 'off'
-                ? 'Chọn agent Gemini ở header để bật'
-                : undefined
-            }
-          >
-            Nhờ AI viết prompt từ ý tưởng
-          </label>
-        </div>
-        {agent === 'gemini' ? (
-          <p className="mb-2 text-[11px] text-amber-400/90">
-            v0.1 chưa có API key — tạm ghép ý tưởng theo mẫu cố định.
-          </p>
-        ) : null}
-
-        <div className="mb-1">
-          <label className={labelCls} htmlFor="idea">
-            Ý tưởng cho AI (dùng khi bật công tắc trên)
-          </label>
-          <textarea
-            id="idea"
-            value={idea}
-            onChange={(e) => setIdea(e.target.value)}
-            rows={3}
-            placeholder="cô gái ngồi ở bến xe bus, một con bướm đang đậu trên tay, trời đang mưa."
-            className={`${inputCls} resize-y`}
-          />
-        </div>
-        {agent !== 'off' ? (
-          <button
-            onClick={onStarClick}
-            title="sử dụng AI"
-            className="mb-2 flex w-fit items-center gap-1 rounded-md border border-slate-700 px-2 py-1 text-xs text-amber-300 hover:bg-slate-800"
-          >
-            <Sparkles size={13} /> Gợi ý prompt bằng AI
-          </button>
-        ) : null}
-        {agent !== 'off' && idea.trim() ? (
-          <div className="mb-2 rounded-lg border border-slate-800 bg-slate-900/60 p-2">
-            <p className="mb-1 text-[11px] font-medium text-slate-400">
-              Hướng dẫn sẽ gửi cho agent:
-            </p>
-            <pre className="whitespace-pre-wrap text-[11px] leading-relaxed text-slate-300">
-              {agentStyleBrief(style, idea, presets, topic, topics)}
-            </pre>
-          </div>
-        ) : null}
-
         <div className="mb-3">
           <label className={labelCls} htmlFor="prompt">
             Prompt (Sử dụng tiếng Anh khi tắt AI)
@@ -1120,6 +1064,20 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
             placeholder="Nhập prompt đầy đủ (hoặc dán prompt từ ảnh đã tạo)..."
             className={`${inputCls} resize-y`}
           />
+          <div className="mt-1 flex justify-end">
+            <button
+              onClick={onStarClick}
+              disabled={agent === 'off'}
+              title={
+                agent === 'off'
+                  ? 'Chọn agent Gemini ở header để bật'
+                  : 'Nhờ agent soạn prompt đầy đủ từ ý tưởng trong ô rồi điền vào ô này'
+              }
+              className="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-amber-300 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Sử dụng AI soạn prompt ✨
+            </button>
+          </div>
         </div>
 
         <button
