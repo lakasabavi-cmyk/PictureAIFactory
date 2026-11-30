@@ -432,6 +432,23 @@ ipcMain.handle('jobs:refresh', async (): Promise<JobRecord[]> => {
   }
 })
 
+// Tên file duy nhất mỗi lần upload (timestamp + random, giữ đuôi file):
+// ComfyUI chỉ chạy lại node nào có input thay đổi — cùng tên file +
+// cùng prompt + cùng seed thì cả graph lấy từ cache, xong trong vài
+// chục ms (vụ job 0.03s). Tên mới buộc LoadImage + chuỗi sau nó chạy
+// lại, đồng thời đảm bảo file vừa upload tồn tại khi LoadImage kiểm tra.
+const makeUniqueFilename = (filename: string): string => {
+  const dot = filename.lastIndexOf('.')
+  const base = dot > 0 ? filename.slice(0, dot) : filename
+  const ext = dot > 0 ? filename.slice(dot) : ''
+  const stamp = new Date()
+    .toISOString()
+    .replace(/[-:.TZ]/g, '')
+    .slice(0, 14)
+  const rnd = Math.random().toString(36).slice(2, 8)
+  return `${base}_${stamp}_${rnd}${ext}`
+}
+
 ipcMain.handle(
   'comfy:submit',
   async (_e, req: SubmitRequest): Promise<SubmitResult> => {
@@ -476,7 +493,7 @@ ipcMain.handle(
       if (pic.dataBase64) {
         const up = await uploadImage(
           comfyUrl,
-          pic.filename,
+          makeUniqueFilename(pic.filename),
           Buffer.from(pic.dataBase64, 'base64')
         )
         name = up.name

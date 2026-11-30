@@ -370,6 +370,10 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
         quantity: 1,
       })
       showToast('Đã đưa vào hàng đợi')
+      // Seed dùng 1 lần rồi xóa: ô seed giữ số cũ thì lần submit sau
+      // gửi lại cùng seed + cùng prompt + cùng tên file → ComfyUI lấy
+      // cả graph từ cache, xong trong vài chục ms, không có ảnh mới.
+      setSeedText('')
     } catch (e) {
       showToast(`Tạo ảnh thất bại: ${errText(e)}`)
     } finally {
@@ -421,6 +425,9 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
           ? `Đã đưa batch ${prompts.length} ảnh vào hàng đợi`
           : `Đã đưa ${prompts.length} prompt vào hàng đợi`
       )
+      // Như submit đơn: seed dùng 1 lần rồi xóa để lần sau random mới,
+      // tránh gửi lại cùng seed → ComfyUI lấy cả graph từ cache.
+      setSeedText('')
     } catch (e) {
       // Đã submit được 1 phần thì vẫn theo dõi phần đó.
       if (ids.length > 0) setActiveBatch({ ids })

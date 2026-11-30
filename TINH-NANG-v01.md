@@ -341,3 +341,15 @@ Mỗi style lưu thêm 1 trường **mô tả** (bằng tiếng Việt, ngắn g
 2. `electron/main/main.ts` — sau submit, nếu `nodeErrors` khác rỗng thì log `[error] Submit có node_errors — một số output bị loại` kèm toàn bộ node_errors; log `Submit payload` thêm `picture1` (inputs thật của node LoadImage 41) và `nodeErrors`.
 - Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS.
 - Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần, submit 1 lần, gửi dòng log `Submit payload` + dòng `[error] Submit có node_errors` (nếu có) — sẽ thấy đúng node nào lỗi validation và vì sao (tên file LoadImage đang dùng).
+
+## v0.1.10 (30/11/2026 tối) — Chống cache theo chẩn đoán của Hung: tên file ảnh duy nhất + seed random mỗi lần
+
+### Chẩn đoán của Hung (22:30)
+- ComfyUI chỉ chạy lại node nào có input thay đổi. Nếu app gửi lại cùng seed + cùng prompt + cùng tên file ảnh thì toàn bộ graph lấy từ cache, xong trong vài chục ms. Cách xử lý: random seed mỗi lần chạy; upload ảnh với tên file duy nhất (timestamp/uuid) hoặc overwrite kèm tên mới.
+- Bổ sung từ log: các node nhẹ (10, 11, 18, 19) ĐÃ được lấy từ cache (nằm trong `execution_cached`), còn chuỗi nặng (30/39/33/34) không nằm trong cached lẫn outputNodes — tức là không chỉ cache mà output 34 còn bị loại khỏi hàng đợi ở bước validation (v0.1.9). Hai sửa dưới đây xử cả hai: tên mới buộc LoadImage chạy lại + đảm bảo file tồn tại khi LoadImage kiểm tra; seed mới buộc sampler chạy lại.
+
+### Sửa
+1. `electron/main/main.ts` — thêm `makeUniqueFilename()`: mỗi lần upload ảnh tham chiếu thì đổi tên thành `<tên gốc>_<YYYYMMDDHHMMSS>_<random 6 ký tự><đuôi>` rồi mới upload; LoadImage nhận đúng tên mới trả về (`up.name`). File cũ trên server không bị ghi đè, không mất.
+2. `src/pages/Workshop.tsx` — sau khi submit đơn / submit batch thành công thì xóa ô Seed (`setSeedText('')`): ô seed giữ số cũ thì lần sau gửi lại cùng seed → cache. Seed dùng trong job vẫn xem được ở danh sách job và trong log; muốn ghim 1 seed thì nhập lại cho lần chạy đó.
+- Kiểm chứng: `npx tsc --noEmit` 0 lỗi; `npm run build` PASS; unit test converter PASS.
+- Cần Hung làm: pull về, Ctrl+C + chạy lại `npm run dev` như mọi lần, submit 1 lần (kèm ảnh tham chiếu như mọi khi), gửi log — kỳ vọng job chạy vài phút và có ảnh; nếu vẫn 0.03s thì dòng `[error] Submit có node_errors` (v0.1.9) sẽ cho biết node nào lỗi validation.
