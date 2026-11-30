@@ -249,6 +249,10 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
   // --- Batch prompt (tính năng 5) ---
   const [batchPromptOpen, setBatchPromptOpen] = useState(false)
   const [batchPromptText, setBatchPromptText] = useState('')
+  // Ý tưởng cho AI soạn batch (v0.1.34): người dùng nhập dữ liệu cơ bản
+  // (tiếng Việt cũng được) như ô Prompt của tạo ảnh đơn — agent dịch sang
+  // tiếng Anh rồi căn cứ Style/Chủ đề để viết 10 biến thể từ ý tưởng đó.
+  const [batchIdea, setBatchIdea] = useState('')
   // Nút ✨ đang gọi Gemini thật (v0.1.33): khóa nút + hiện "Đang soạn…".
   const [starLoading, setStarLoading] = useState(false)
   const [batchStarLoading, setBatchStarLoading] = useState(false)
@@ -913,13 +917,21 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
   }
 
   // "Sử dụng AI soạn prompt ✨" trong popup batch: gọi Gemini thật
-  // (v0.1.33) để viết batch 10 prompt theo Style và Chủ đề rồi điền vào
-  // ô nhập để người dùng xem lại trước khi nhấn Nạp prompt. Mỗi prompt
-  // theo dạng chuẩn Hung chốt ("a <chủ đề> image in <phong cách> style,
-  // <nội dung>"), Gemini viết luôn hậu tố chi tiết vào cuối mỗi prompt.
+  // (v0.1.33) để viết batch 10 prompt rồi điền vào ô nhập để người dùng
+  // xem lại trước khi nhấn Nạp prompt. Người dùng phải nhập ý tưởng cơ
+  // bản vào ô Ý tưởng trước (v0.1.34, giống ô Prompt của tạo ảnh đơn) —
+  // agent dịch ý tưởng sang tiếng Anh (nếu nhập tiếng Việt) rồi căn cứ
+  // Style/Chủ đề để viết 10 biến thể từ ý tưởng đó. Mỗi prompt theo dạng
+  // chuẩn Hung chốt ("a <chủ đề> image in <phong cách> style, <nội dung>"),
+  // Gemini viết luôn hậu tố chi tiết vào cuối mỗi prompt.
   const onBatchStarClick = async () => {
     if (agent === 'off') {
       showToast('Chọn agent ở header để dùng AI soạn prompt')
+      return
+    }
+    const idea = batchIdea.trim()
+    if (!idea) {
+      showToast('Nhập ý tưởng vào ô Ý tưởng trước đã')
       return
     }
     setBatchStarLoading(true)
@@ -928,6 +940,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
         agentId: agent,
         topic,
         style,
+        idea,
         count: 10,
       })
       if (!r.ok || !r.text) {
@@ -1530,6 +1543,18 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
               Đánh số thứ tự 1. 2. 3... trước mỗi prompt khác nhau để phân
               biệt.
             </p>
+            <div className="mb-2">
+              <label className={labelCls} htmlFor="batchIdea">
+                Ý tưởng (cho AI soạn batch)
+              </label>
+              <input
+                id="batchIdea"
+                value={batchIdea}
+                onChange={(e) => setBatchIdea(e.target.value)}
+                placeholder="Nhập ý tưởng — vd: cô gái mặc áo dài trắng (tiếng Việt cũng được)"
+                className={inputCls}
+              />
+            </div>
             <textarea
               value={batchPromptText}
               onChange={(e) => setBatchPromptText(e.target.value)}
@@ -1550,7 +1575,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                 title={
                   agent === 'off'
                     ? 'Chọn agent ở header để bật'
-                    : 'Nhờ agent soạn batch 10 prompt theo Style và Chủ đề rồi điền vào ô này'
+                    : 'Nhờ agent dịch ý tưởng sang tiếng Anh rồi soạn batch 10 prompt theo Style và Chủ đề'
                 }
                 className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs text-amber-300 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
               >
