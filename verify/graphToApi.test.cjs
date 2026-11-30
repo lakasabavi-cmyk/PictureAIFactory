@@ -23,7 +23,7 @@ assert(keys1.includes('41'), 'Picture 1 (mode 0) còn trong payload')
 assert(c1.api['41'].inputs.image === 'IMG_0680.jpg', 'Picture 1 giữ ảnh mặc định workflow')
 assert(!('on_true' in c1.api['18'].inputs), 'node 18 bỏ link on_true từ node 17 muted')
 assert(c1.api['18'].inputs.on_false, 'node 18 giữ on_false từ node 10 PROMPT')
-assert(c1.api['30'].inputs['images.image_1'] && JSON.stringify(c1.api['30'].inputs['images.image_1']) === '[41,0]', 'node 30 giữ image_1 từ node 41')
+assert(c1.api['30'].inputs['images.image_1'] && JSON.stringify(c1.api['30'].inputs['images.image_1']) === '["41",0]', 'node 30 giữ image_1 từ node 41')
 assert(!('images.image_2' in c1.api['30'].inputs) && !('images.image_10' in c1.api['30'].inputs), 'node 30 bỏ image_2..image_10 từ node bypassed')
 assert(!keys1.includes('60') && !keys1.includes('61'), 'MarkdownNote 60-61 (không link) loại khỏi payload')
 assert(JSON.stringify(c1.excludedNodeIds) === JSON.stringify([12,13,14,15,16,17,42,43,44,45,46,47,48,49,50,60,61]), 'excludedNodeIds đủ 17 node: ' + c1.excludedNodeIds.join(','))
@@ -40,7 +40,20 @@ assert(JSON.stringify(c1.excludedNodeIds) === JSON.stringify([12,13,14,15,16,17,
 // nhân nếu sau fix vẫn lỗi.
 assert(c1.api['24'].inputs.multiple === 32, 'node 24 multiple=32 (không phải 16 stale của megapixels)')
 assert(c1.api['24'].inputs.aspect_ratio === '9:16 (Portrait Widescreen)', 'node 24 giữ tỉ lệ workflow 9:16')
-assert(JSON.stringify(c1.api['24'].inputs.megapixels) === '[23,0]', 'node 24 megapixels vẫn link [23,0] từ node 23')
+assert(JSON.stringify(c1.api['24'].inputs.megapixels) === '["23",0]', 'node 24 megapixels vẫn link ["23",0] từ node 23')
+// Fix 21:27 (30/11 tối): link origin id PHẢI là string — định dạng API của
+// ComfyUI dùng id chuỗi (frontend: ExecutionId = string). App ghi số (41)
+// khiến server KeyError trong validate_inputs (execution.py: prompt[o_id]
+// không ép kiểu) -> HTTP 400 "Exception when validating node: 33" / "…: 18"
+// cho MỌI submit (cả khi đã upload đúng ảnh 000_19.png), vì 2 output node
+// SaveImage 34 <- [33,0] và PreviewAny 19 <- [18,0] đều raise ở link đầu
+// tiên. Manual trong UI chạy được vì UI ghi ["33",0] / ["18",0].
+assert(JSON.stringify(c1.api['34'].inputs.images) === '["33",0]', 'node 34 images link ["33",0] (đúng case lỗi 33 của Hung)')
+assert(JSON.stringify(c1.api['19'].inputs.source) === '["18",0]', 'node 19 source link ["18",0] (đúng case lỗi 18 của Hung)')
+const allLinksString = Object.values(c1.api).every((n) =>
+  Object.values(n.inputs).every((v) => !(Array.isArray(v) && v.length === 2) || typeof v[0] === 'string')
+)
+assert(allLinksString, 'mọi link trong payload có origin id dạng string (["41",0], không phải [41,0])')
 assert(JSON.stringify(c1.widgetMap['24']) === JSON.stringify({ 0: 'aspect_ratio', 2: 'multiple' }), 'widgetMap[24] = {0: aspect_ratio, 2: multiple}')
 assert(JSON.stringify(c1.widgetMap['18']) === JSON.stringify({}), 'node 18 map rỗng như cũ')
 assert(JSON.stringify(c1.widgetMap['23']) === JSON.stringify({}), 'node 23 map rỗng như cũ')
@@ -53,7 +66,7 @@ assert(d1.pictures[2].slot === 3 && d1.pictures[2].input === 'image', 'slot 3 ->
 const c2 = graphToApi(graph, OI, { includeNodeIds: new Set([42]) })
 assert(c2.api['42'] && c2.api['42'].inputs.image === 'bacsi_00002_.png', 'include node 42 trở lại với ảnh workflow')
 assert(!c2.api['43'], 'node 43 vẫn loại khi không chọn')
-assert(JSON.stringify(c2.api['30'].inputs['images.image_2']) === '[42,0]', 'node 30 có lại image_2 từ node 42')
+assert(JSON.stringify(c2.api['30'].inputs['images.image_2']) === '["42",0]', 'node 30 có lại image_2 từ node 42')
 assert(!('images.image_3' in c2.api['30'].inputs), 'node 30 vẫn bỏ image_3 (node 43 chưa chọn)')
 // override tên file như main.ts làm
 c2.api['42'].inputs.image = 'upload_anh_moi.png'

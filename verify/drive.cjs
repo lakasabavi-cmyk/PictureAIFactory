@@ -306,7 +306,11 @@ async function main() {
     check('Payload job 1: node 24 giữ tỉ lệ workflow 9:16', n24 === '9:16 (Portrait Widescreen)', `aspect=${n24}`)
     const n24mult = p1['24'] && p1['24'].inputs.multiple
     const n24mp = p1['24'] && p1['24'].inputs.megapixels
-    check('Payload job 1 (fix v0.1.2): node 24 multiple=32 (không phải 16 stale), megapixels vẫn link [23,0]', n24mult === 32 && JSON.stringify(n24mp) === '[23,0]', `multiple=${n24mult} megapixels=${JSON.stringify(n24mp)}`)
+    check('Payload job 1 (fix v0.1.2): node 24 multiple=32 (không phải 16 stale), megapixels vẫn link ["23",0]', n24mult === 32 && JSON.stringify(n24mp) === '["23",0]', `multiple=${n24mult} megapixels=${JSON.stringify(n24mp)}`)
+    // Fix 21:27: mọi link trong payload phải có origin id dạng string —
+    // số gây KeyError ở server -> HTTP 400 "Exception when validating node".
+    const linksString1 = Object.values(p1).every((n) => Object.values(n.inputs).every((v) => !(Array.isArray(v) && v.length === 2) || typeof v[0] === 'string'))
+    check('Payload job 1 (fix 21:27): mọi link có origin id dạng string (["33",0], không phải [33,0])', linksString1)
     check('Payload job 1 (tính năng 7): node 34 prefix = h3_image/realistic (style Realistic)', n34 === 'h3_image/realistic', `prefix=${n34}`)
 
     // 5b. Nhật ký bền vững (v0.1.2): sau 1 lần submit, file log tồn tại và
@@ -466,7 +470,7 @@ async function main() {
     const picKeys = ['42', '43', '44', '45', '46', '47', '48', '49', '50'].filter((k) => k in p3)
     check('Payload job 3: upload 2 ảnh -> đúng 2 slot chạy (41+42), 8 slot còn lại bypass', picKeys.length === 1 && picKeys[0] === '42', `extra picture nodes=${picKeys.join(',') || 'none'}`)
     check('Payload job 3: node 41 = ref_a.png, node 42 = ref_b.png', p3['41'] && p3['41'].inputs.image === 'ref_a.png' && p3['42'] && p3['42'].inputs.image === 'ref_b.png', `41=${p3['41'] && p3['41'].inputs.image} 42=${p3['42'] && p3['42'].inputs.image}`)
-    check('Payload job 3: node 30 có image_1=[41,0] + image_2=[42,0], không có image_3', JSON.stringify(p3['30'].inputs['images.image_1']) === '[41,0]' && JSON.stringify(p3['30'].inputs['images.image_2']) === '[42,0]' && !('images.image_3' in p3['30'].inputs))
+    check('Payload job 3: node 30 có image_1=["41",0] + image_2=["42",0], không có image_3', JSON.stringify(p3['30'].inputs['images.image_1']) === '["41",0]' && JSON.stringify(p3['30'].inputs['images.image_2']) === '["42",0]' && !('images.image_3' in p3['30'].inputs))
     check('Payload job 3: node 12-17 (upsampler muted) vẫn loại', !['12', '13', '14', '15', '16', '17'].some((k) => k in p3))
     check('Job 3 lưu danh sách ảnh (slot + tên file) để Tạo lại dùng lại', Array.isArray(done3.pictures) && done3.pictures.length === 2 && done3.pictures[0].slot === 1 && done3.pictures[0].filename === 'ref_a.png' && done3.pictures[1].slot === 2 && done3.pictures[1].filename === 'ref_b.png' && done3.picture1 === 'ref_a.png', `pictures=${JSON.stringify(done3.pictures)}`)
 

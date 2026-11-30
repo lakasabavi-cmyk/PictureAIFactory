@@ -377,7 +377,15 @@ export function graphToApi(
       const link = linkById.get(inp.link)
       if (!link) continue
       if (excluded.has(link[1])) continue
-      linked[inp.name] = [link[1], link[2]]
+      // Link origin id PHẢI là string: định dạng API của ComfyUI dùng id
+      // dạng chuỗi (frontend: ExecutionId = string; graphToPrompt ghi
+      // [origin_id, origin_slot] với origin_id là string). Ghi số (41)
+      // khiến server lỗi KeyError trong validate_inputs (execution.py:
+      // `prompt[o_id]` không ép kiểu) -> HTTP 400
+      // "Exception when validating node: 33" / "...: 18" cho MỌI submit
+      // (lỗi Hung gặp 20:44 + 21:21 + 21:27:50, cả khi đã upload đúng ảnh
+      // 000_19.png — vì lỗi nằm ở link, không phải ở ảnh/prompt/seed).
+      linked[inp.name] = [String(link[1]), link[2]]
       linkedNames.add(inp.name)
     }
 
@@ -639,6 +647,23 @@ export async function submitPrompt(
   return res.prompt_id
 }
 
+// Hình dạng node_errors trong response 400 của ComfyUI (server.py trả
+// {"error": ..., "node_errors": ...} — node_errors ở top-level, mỗi node có
+// errors[] + dependent_outputs[] + class_type).
+type NodeErrors = Record<
+  string,
+  {
+    errors?: {
+      message?: string
+      details?: string
+      extra_info?: {
+        input_name?: string
+        received_value?: unknown
+      }
+    }[]
+  }
+>
+
 // v0.1.2: lỗi submit trước đây chỉ còn 200 ký tự (fetchJson cắt body) nên
 // extra_info/node_errors bị mất, không biết node nào sai — và lỗi 400 tối
 // 30/11 ghi node 18/33 nhưng server từng gán nhầm node, nên chưa chắc đó
@@ -655,28 +680,23 @@ function toShortPromptError(err: unknown): Error {
         message?: string
         details?: string
         extra_info?: {
-          node_errors?: Record<
-            string,
-            {
-              errors?: {
-                message?: string
-                details?: string
-                extra_info?: {
-                  input_name?: string
-                  received_value?: unknown
-                }
-              }[]
-            }
-          >
+          node_errors?: NodeErrors
         }
       }
+      // node_errors nằm ở TOP-LEVEL của response 400 (server.py trả
+      // {"error": ..., "node_errors": ...}); error.extra_info LUÔN {} khi
+      // validation fail (execution.py validate_prompt) nên đọc extra_info
+      // sẽ mất hết chi tiết node/input sai — đúng lỗi đã gặp: log chỉ còn
+      // extra_info:{} dù server đã gửi đủ node_errors. Fallback extra_info
+      // giữ lại cho server cũ.
+      node_errors?: NodeErrors
     }
     const e = parsed.error
     if (!e) {
       log('error', 'Submit lỗi', raw.slice(0, 4000))
       return err instanceof Error ? err : new Error(raw)
     }
-    const nodeErrors = e.extra_info?.node_errors
+    const nodeErrors = parsed.node_errors ?? e.extra_info?.node_errors
     if (nodeErrors && Object.keys(nodeErrors).length > 0) {
       const lines: string[] = []
       for (const [id, ne] of Object.entries(nodeErrors)) {
@@ -693,7 +713,7 @@ function toShortPromptError(err: unknown): Error {
         console.error(
           `ComfyUI từ chối prompt (${e.type ?? 'validation'}):\n${lines.join('\n')}`
         )
-        log('error', 'Submit lỗi — ComfyUI từ chối prompt', e)
+        log('error', 'Submit lỗi — ComfyUI từ chối prompt', parsed)
         return new Error(`ComfyUI từ chối prompt: ${lines[0].trim()}`)
       }
     }
@@ -701,7 +721,7 @@ function toShortPromptError(err: unknown): Error {
       console.error(
         `ComfyUI từ chối prompt (${e.type ?? ''}): ${e.message ?? ''} ${e.details ?? ''}`.trim()
       )
-      log('error', 'Submit lỗi — ComfyUI từ chối prompt', e)
+      log('error', 'Submit lỗi — ComfyUI từ chối prompt', parsed)
       return new Error(`ComfyUI từ chối prompt: ${e.message ?? e.details}`)
     }
   } catch {
