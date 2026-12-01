@@ -240,6 +240,71 @@ async function main() {
     const p9 = readPromptLog().at(-1).prompt
     check('Job 9: chủ đề Sản phẩm, không người -> không gắn', p9['41'].inputs.image === 'IMG_0680.jpg' && !job9.autoReference, p9['41'].inputs.image)
 
+    // 5c. Cảnh báo 16MP: full body người + kích thước < 16MP -> hiện
+    // thông báo; bấm "Đặt 16MP" -> hết cảnh báo; full body ngựa -> không
+    // cảnh báo; submit khi đang cảnh báo -> toast đúng câu thông báo.
+    const NOTICE = 'Để tạo ảnh fullbody rõ nét bắt buộc phải thiết lập kích thước 16MP'
+    const setSize = async (v) =>
+      evalJs(`(() => {
+        const sel = document.querySelector('#sizeChoice');
+        sel.value = '${v}';
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+        return sel.value;
+      })()`)
+    const setPrompt = async (t) =>
+      evalJs(`(() => {
+        const ta = [...document.querySelectorAll('textarea')].find(t => (t.placeholder || '').includes('Nhập prompt đầy đủ'));
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
+        setter.call(ta, ${JSON.stringify(t)});
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+        return true;
+      })()`)
+    await setSize('4')
+    await setPrompt('full body shot of a woman in a black gown beside a red sports car')
+    const bannerOk = await waitFor(async () => {
+      const t = await evalJs('document.body.innerText')
+      return t && t.includes(NOTICE) ? true : null
+    }, 15000, 'banner 16MP')
+    check('Cảnh báo 16MP hiện khi full body người + 4MP', !!bannerOk)
+    await screenshot('11-fullbody-16mp-notice.png')
+    await evalJs(`(() => {
+      const b = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Đặt 16MP');
+      if (!b) throw new Error('Đặt 16MP button not found');
+      b.click();
+      return true;
+    })()`)
+    const afterFix = await waitFor(async () => {
+      const v = await evalJs(`(() => {
+        const sel = document.querySelector('#sizeChoice');
+        return { size: sel.value, banner: document.body.innerText.includes('${NOTICE}') };
+      })()`)
+      return v && v.size === '16' && !v.banner ? v : null
+    }, 15000, 'Đặt 16MP')
+    check('Bấm "Đặt 16MP": kích thước về 16, cảnh báo biến mất', !!afterFix)
+    await setSize('4')
+    await setPrompt('full body shot of a horse galloping on a beach')
+    await sleep(600)
+    const noBanner = await evalJs(`document.body.innerText.includes('${NOTICE}')`)
+    check('Full body ngựa + 4MP: không cảnh báo', noBanner === false)
+    await setPrompt('full body shot of a woman in a silver gown on a runway')
+    await evalJs(`(() => {
+      const b = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Tạo ảnh');
+      if (!b) throw new Error('Tạo ảnh button not found');
+      b.click();
+      return true;
+    })()`)
+    const toastOk = await waitFor(async () => {
+      const t = await evalJs('document.body.innerText')
+      return t && t.includes(NOTICE) ? true : null
+    }, 20000, 'toast 16MP')
+    check('Submit khi đang cảnh báo: toast hiện đúng câu thông báo', !!toastOk)
+    await waitFor(async () => {
+      const jobs = await evalJs('window.electronAPI.refreshJobs()')
+      const j = jobs && jobs[0]
+      return j && j.status === 'done' ? j : null
+    }, 45000, 'job UI done')
+    await setSize('16')
+
     // 6. UI Cài đặt: mục Kho ảnh close-up + số ảnh
     await evalJs(`(() => {
       const b = [...document.querySelectorAll('button')].find(b => (b.title || '').includes('Cài đặt') || b.textContent.trim() === 'Cài đặt');

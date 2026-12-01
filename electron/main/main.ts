@@ -19,6 +19,7 @@ import {
   slugifyFolder,
 } from '../../src/lib/styles'
 import { DEFAULT_TOPIC, TOPIC_EN } from '../../src/lib/topics'
+import { isHumanFullBody } from '../../src/lib/fullbody'
 import {
   loadSettings,
   updateSettings,
@@ -815,27 +816,8 @@ ipcMain.handle(
     // prompt không nhắc người cũng không gắn. Kho trống thì giữ nguyên
     // hành vi cũ (Picture 1 dùng ảnh mặc định workflow).
     let autoReference = false
-    const FULL_BODY_RE =
-      /full[-\s]?body|full[-\s]?length|head[-\s]to[-\s]toe|toàn\s*thân/i
-    const HUMAN_RE =
-      /\b(woman|women|man|men|girl|boy|lady|ladies|gentleman|person|people|model|female|male|she|her|he|his|bride|groom|dancer|singer|athlete|cyclist|runner|swimmer|mother|father|daughter|son|sister|brother|queen|princess|actress|actor|human)\b|người|phụ nữ|cô gái|chàng trai|đàn ông|đàn bà|thiếu nữ|thiếu niên|cô ấy|anh ấy|em gái|chị gái|người mẫu|nhân vật|cô dâu|chú rể|vũ công|ca sĩ|vận động viên/i
-    const ANIMAL_RE =
-      /\b(dog|puppy|cat|kitten|horse|pony|bird|fish|lion|tiger|elephant|bear|wolf|fox|deer|rabbit|monkey|panda|cow|pig|sheep|goat|duck|chicken|animal|animals|pet|wildlife|butterfly|snake|frog|turtle|eagle|owl|penguin|giraffe|zebra|kangaroo|dolphin|whale|shark|bee|ant|spider|crab|shrimp|buffalo|donkey|camel|llama|alpaca|squirrel|mouse|rat|bat|crocodile|hippo|rhino|leopard|cheetah|jaguar|otter|beaver|raccoon|koala|sloth|peacock|flamingo|swan|goose|pigeon|parrot|hamster|ferret|hedgehog)\b|chó|cún|mèo|ngựa|chim|cá|sư tử|hổ|voi|gấu|sói|cáo|hươu|nai|thỏ|khỉ|bò|lợn|heo|cừu|dê|vịt|gà|động vật|thú cưng|thú|bướm|rắn|ếch|rùa|đại bàng|cú|chim cánh cụt|ngựa vằn|cá heo|cá voi|cá mập|ong|kiến|nhện|cua|tôm|trâu|lừa|lạc đà|sóc|chuột|dơi|cá sấu|hà mã|tê giác|báo|thiên nga|ngỗng|bồ câu|vẹt|nhím/i
-    const NON_HUMAN_TOPICS = new Set([
-      'Phong cảnh',
-      'Kiến trúc',
-      'Nội Thất',
-      'Macro',
-      'Sản phẩm',
-      'Ẩm thực',
-    ])
-    const promptText = req.prompt ?? ''
-    const hasHuman = HUMAN_RE.test(promptText)
-    const hasAnimal = ANIMAL_RE.test(promptText)
-    const humanFullBody =
-      FULL_BODY_RE.test(promptText) &&
-      !(hasAnimal && !hasHuman) &&
-      !(NON_HUMAN_TOPICS.has(req.topic ?? '') && !hasHuman)
+    // Nhận diện "full body của người" dùng chung với form (src/lib/fullbody).
+    const humanFullBody = isHumanFullBody(req.prompt ?? '', req.topic)
     if (
       settings.autoCloseupRef !== false &&
       !selectedPictures.some((p) => p.slot === 1) &&

@@ -19,6 +19,7 @@ import {
   type StylePreset,
 } from '../lib/styles'
 import { DEFAULT_TOPIC, TOPICS, type Topic } from '../lib/topics'
+import { isHumanFullBody, FULLBODY_16MP_NOTICE } from '../lib/fullbody'
 import { formatTime } from '../lib/format'
 import {
   sizeDescription,
@@ -526,6 +527,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
       setSubmitting(true)
       try {
         await startBatch(lines, 'lines')
+        if (fullbodyNeeds16) showToast(FULLBODY_16MP_NOTICE)
       } finally {
         setSubmitting(false)
       }
@@ -543,7 +545,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
         seed: parseSeed(),
         quantity: 1,
       })
-      showToast('Đã đưa vào hàng đợi')
+      showToast(fullbodyNeeds16 ? FULLBODY_16MP_NOTICE : 'Đã đưa vào hàng đợi')
       // Seed dùng 1 lần rồi xóa: ô seed giữ số cũ thì lần submit sau
       // gửi lại cùng seed + cùng prompt + cùng tên file → ComfyUI lấy
       // cả graph từ cache, xong trong vài chục ms, không có ảnh mới.
@@ -992,6 +994,15 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
 
   const batchPromptLines = parseNumberedPrompts(batchPromptText)
 
+  // Cảnh báo 16MP (Hung chốt 02/12/2026): prompt full body của người
+  // (tự nhập hoặc agent soạn, đơn hoặc batch) mà kích thước dưới 16MP
+  // thì nhắc ngay dưới ô Kích thước + toast lúc nhấn Tạo ảnh.
+  const fullbodyNeeds16 =
+    sizeMp < 16 &&
+    (isHumanFullBody(prompt, topic) ||
+      batchLines.some((l) => isHumanFullBody(l, topic)) ||
+      batchPromptLines.some((l) => isHumanFullBody(l, topic)))
+
   const inputCls =
     'w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none'
   const labelCls = 'mb-1 block text-xs font-medium text-slate-400'
@@ -1240,6 +1251,19 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
               ? ' Lưu ý: với workflow này Full nhỏ hơn Draft.'
               : ''}
           </p>
+          {fullbodyNeeds16 ? (
+            <div className="mt-2 flex items-center gap-2 rounded-lg border border-amber-600/60 bg-amber-900/30 px-3 py-2">
+              <p className="flex-1 text-xs leading-snug text-amber-200">
+                {FULLBODY_16MP_NOTICE}
+              </p>
+              <button
+                onClick={() => setSizeMp(16)}
+                className="shrink-0 rounded-lg border border-amber-500 px-2.5 py-1.5 text-xs font-semibold text-amber-100 hover:bg-amber-800/50"
+              >
+                Đặt 16MP
+              </button>
+            </div>
+          ) : null}
         </div>
 
         <div className="mb-3">
