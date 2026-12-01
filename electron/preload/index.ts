@@ -41,6 +41,12 @@ export const preload = {
   detectNodes: (): Promise<DetectedNodesInfo> =>
     ipcRenderer.invoke('comfy:detectNodes'),
 
+  listLoras: (): Promise<string[]> =>
+    ipcRenderer.invoke('comfy:listLoras'),
+
+  closeupPoolInfo: (): Promise<{ dir: string; files: string[] }> =>
+    ipcRenderer.invoke('comfy:closeupPoolInfo'),
+
   getJobs: (): Promise<JobRecord[]> => ipcRenderer.invoke('jobs:get'),
 
   refreshJobs: (): Promise<JobRecord[]> => ipcRenderer.invoke('jobs:refresh'),

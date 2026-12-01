@@ -79,6 +79,23 @@ export type AppSettings = {
   language: 'vi' | 'en'
   /** Giao diện (mục General — Appearance). */
   appearance: 'dark' | 'light'
+  /** Realism LoRA (Facial Realism CloseUp): bật thì submit gắn LoRA vào
+   *  chuỗi model + tự thêm trigger "Facial Realism: " đầu prompt. */
+  realismEnabled: boolean
+  /** Cường độ LoRA Realism 0–1 (mặc định 0.6 — mức Hung đã kiểm chứng
+   *  02/12/2026: da thêm chi tiết lỗ chân lông tự nhiên). */
+  realismStrength: number
+  /** File LoRA đã chọn trong Cài đặt; '' = tự chọn file Realism đầu tiên
+   *  ComfyUI có lúc submit. */
+  realismLora: string
+  /** Tự gắn ảnh tham chiếu close-up: prompt có "full body" mà không chọn
+   *  ảnh tham chiếu thì app lấy ngẫu nhiên 1 ảnh trong kho close-up đưa
+   *  vào Picture 1 (ảnh toàn thân có tham chiếu chân dung thì da sạch —
+   *  chốt 02/12/2026). */
+  autoCloseupRef: boolean
+  /** Thư mục kho ảnh close-up; '' = mặc định (outputDir/closeup-pool,
+   *  chưa có outputDir thì thư mục dữ liệu app/closeup-pool). */
+  closeupPoolDir: string
 }
 
 export type ComfyDeviceInfo = {
@@ -135,6 +152,14 @@ export type JobRecord = {
   promptId: string
   prompt: string
   seed: number
+  /** Cường độ Realism LoRA lúc chạy job (0 = tắt). Job cũ không có
+   *  trường này = chưa có Realism. */
+  realismStrength?: number
+  /** File LoRA Realism đã dùng (để Tạo lại chạy đúng file). */
+  realismLora?: string
+  /** Ảnh Picture 1 do app tự lấy từ kho close-up (prompt full body,
+   *  người dùng không chọn ảnh tham chiếu). */
+  autoReference?: boolean
   /** Tên style (preset prompt) của job — '' là mặc định. */
   style?: string
   /** Kích thước lúc chạy job (tính năng 6, sửa 30/11 tối): số MP 1–16. */
@@ -166,6 +191,8 @@ export type SubmitRequest = {
   aspect: string // '' = keep workflow default
   quantity: number
   style: string
+  /** Realism LoRA cho lượt submit này; vắng = lấy từ Cài đặt. */
+  realism?: { enabled: boolean; strength: number }
   /** Kích thước ảnh (tính năng 6, sửa 30/11 tối): số MP 1–16.
    *  1 = Draft (node 20 = False, node 21 = 1), 2–16 = Full
    *  (node 20 = True, node 22 = số MP). */
@@ -201,6 +228,8 @@ export type DetectedNodesInfo = {
   sizeDraftMp?: number
   /** Node lưu ảnh (tính năng 7): SaveImage, override filename_prefix. */
   saveImageNodeId?: number
+  /** Node Realism LoRA (LoraLoaderModelOnly) nếu workflow có. */
+  loraNodeId?: number
   nodeCount: number
   workflowTitle: string
 }

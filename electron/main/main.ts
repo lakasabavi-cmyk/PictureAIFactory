@@ -23,6 +23,8 @@ import {
   loadSettings,
   updateSettings,
   defaultWorkflowPath,
+  closeupPoolPath,
+  listCloseupPool,
   DEFAULT_AGENT_MODEL,
   FALLBACK_AGENT_MODEL,
 } from './settings'
@@ -46,12 +48,14 @@ import {
   uploadImage,
   graphToApi,
   detectOverrides,
+  loraOptionsFromObjectInfo,
   submitPrompt,
   type GraphWorkflow,
 } from './comfy'
 import type {
   AgentComposeRequest,
   AgentComposeResult,
+  AgentConfig,
   AgentTestResult,
   AppInfo,
   AppSettings,
@@ -257,11 +261,6 @@ ipcMain.handle(
     const settings = loadSettings()
     const agent = settings.agents.find((a) => a.id === req.agentId)
     if (!agent) return { ok: false, error: 'Chưa chọn agent' }
-    const base = (agent.apiUrl || '').trim().replace(/\/+$/, '')
-    const key = (agent.apiKey || '').trim()
-    if (!base) return { ok: false, error: 'Agent chưa nhập URL API' }
-    if (!key) return { ok: false, error: 'Agent chưa nhập API Key' }
-    const model = (agent.model || '').trim() || DEFAULT_AGENT_MODEL
     const count = Math.max(1, Math.min(10, req.count || 1))
     const topicEn = TOPIC_EN[req.topic] ?? req.topic
     const idea = (req.idea || '').trim()
@@ -283,93 +282,103 @@ ipcMain.handle(
           ? `Write exactly ${count} different image generation prompts in English based on the idea above. Translate the idea to English if it is in Vietnamese. Each prompt must follow the exact form: "a ${topicEn} image in ${req.style} style, <content>" — keep the same subject from the idea in every prompt, vary the setting, time of day, and composition across the ${count} prompts, keep the same topic and style. End each prompt with "highly detailed, natural lighting, sharp focus". Output ONLY the numbered list (1. ... ${count}. ...), one prompt per line, no explanation, no quotes.`
           : `Write exactly ${count} different image generation prompts in English about the topic "${topicEn}" above. Each prompt must follow the exact form: "a ${topicEn} image in ${req.style} style, <content>" — vary the setting, time of day, and composition across the ${count} prompts, keep the same topic and style. End each prompt with "highly detailed, natural lighting, sharp focus". Output ONLY the numbered list (1. ... ${count}. ...), one prompt per line, no explanation, no quotes.`
     const geminiPrompt = `${brief}\n\n${task}`
-    // Gọi 1 model, trả {ok, text?, error?, status?, timedOut?}. Model
-    // chính lỗi 404 (không có cho key này), 503 (quá tải) hoặc TIMEOUT
-    // (phản hồi quá chậm — vd model quá tải với key này) thì gọi lại 1
-    // lần bằng model dự phòng nhanh hơn (mẫu của connector Gemini chat).
-    // Timeout mỗi lần gọi là 120s (v0.1.35: 60s quá ngắn — Hung nhập mẫu
-    // tiếng Việt bị timeout 02:14 01/12/2026; batch 10 prompt cần thời
-    // gian sinh dài hơn, model quá tải càng chậm).
-    const callModel = async (
-      m: string
-    ): Promise<{
-      ok: boolean
-      text?: string
-      error?: string
-      status?: number
-      timedOut?: boolean
-    }> => {
-      try {
-        const res = await fetch(
-          `${base}/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(key)}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: geminiPrompt }] }],
-              generationConfig: { temperature: 0.9, maxOutputTokens: 2048 },
-            }),
-            signal: AbortSignal.timeout(120000),
-          }
-        )
-        if (!res.ok) {
-          let msg = `HTTP ${res.status}`
-          try {
-            const body = (await res.json()) as {
-              error?: { message?: string }
-            }
-            if (body?.error?.message) msg = body.error.message
-          } catch {
-            // giữ nguyên HTTP status
-          }
-          return { ok: false, error: msg, status: res.status }
-        }
-        const data = (await res.json()) as {
-          candidates?: {
-            content?: { parts?: { text?: string }[] }
-          }[]
-        }
-        const text =
-          data.candidates?.[0]?.content?.parts
-            ?.map((p) => p.text ?? '')
-            .join('')
-            .trim() ?? ''
-        if (!text) return { ok: false, error: 'Gemini trả về prompt trống' }
-        return { ok: true, text }
-      } catch (e) {
-        // AbortSignal.timeout ném TimeoutError ("The operation timed out").
-        const timedOut =
-          (e instanceof Error && e.name === 'TimeoutError') ||
-          (e instanceof Error && /timed out|aborted/i.test(e.message))
-        return {
-          ok: false,
-          error: timedOut
-            ? 'Gemini phản hồi quá chậm (timeout)'
-            : e instanceof Error
-              ? e.message
-              : String(e),
-          timedOut,
-        }
-      }
-    }
-    let result = await callModel(model)
-    if (
-      !result.ok &&
-      (result.status === 404 ||
-        result.status === 503 ||
-        result.timedOut === true) &&
-      model !== FALLBACK_AGENT_MODEL
-    ) {
-      log(
-        'warn',
-        `[agent] model ${model} lỗi ${result.status ?? 'timeout'}, thử lại bằng ${FALLBACK_AGENT_MODEL}`
-      )
-      result = await callModel(FALLBACK_AGENT_MODEL)
-    }
+    const result = await geminiGenerate(agent, geminiPrompt)
     if (!result.ok) return { ok: false, error: result.error }
     return { ok: true, text: result.text }
   }
 )
+
+type GeminiResult = {
+  ok: boolean
+  text?: string
+  error?: string
+  status?: number
+  timedOut?: boolean
+}
+
+/** Gọi Gemini generateContent 1 lần (model chính, lỗi 404/503/timeout thì
+ *  thử lại bằng model dự phòng — mẫu của connector Gemini chat). Timeout
+ *  mỗi lần gọi 120s (v0.1.35: 60s quá ngắn — Hung nhập mẫu tiếng Việt bị
+ *  timeout 02:14 01/12/2026). Dùng chung cho nút ✨ và chế độ Toàn thân. */
+async function geminiGenerate(
+  agent: AgentConfig,
+  promptText: string
+): Promise<GeminiResult> {
+  const base = (agent.apiUrl || '').trim().replace(/\/+$/, '')
+  const key = (agent.apiKey || '').trim()
+  if (!base) return { ok: false, error: 'Agent chưa nhập URL API' }
+  if (!key) return { ok: false, error: 'Agent chưa nhập API Key' }
+  const model = (agent.model || '').trim() || DEFAULT_AGENT_MODEL
+  const callModel = async (m: string): Promise<GeminiResult> => {
+    try {
+      const res = await fetch(
+        `${base}/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(key)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: promptText }] }],
+            generationConfig: { temperature: 0.9, maxOutputTokens: 2048 },
+          }),
+          signal: AbortSignal.timeout(120000),
+        }
+      )
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`
+        try {
+          const body = (await res.json()) as {
+            error?: { message?: string }
+          }
+          if (body?.error?.message) msg = body.error.message
+        } catch {
+          // giữ nguyên HTTP status
+        }
+        return { ok: false, error: msg, status: res.status }
+      }
+      const data = (await res.json()) as {
+        candidates?: {
+          content?: { parts?: { text?: string }[] }
+        }[]
+      }
+      const text =
+        data.candidates?.[0]?.content?.parts
+          ?.map((p) => p.text ?? '')
+          .join('')
+          .trim() ?? ''
+      if (!text) return { ok: false, error: 'Gemini trả về prompt trống' }
+      return { ok: true, text }
+    } catch (e) {
+      // AbortSignal.timeout ném TimeoutError ("The operation timed out").
+      const timedOut =
+        (e instanceof Error && e.name === 'TimeoutError') ||
+        (e instanceof Error && /timed out|aborted/i.test(e.message))
+      return {
+        ok: false,
+        error: timedOut
+          ? 'Gemini phản hồi quá chậm (timeout)'
+          : e instanceof Error
+            ? e.message
+            : String(e),
+        timedOut,
+      }
+    }
+  }
+  let result = await callModel(model)
+  if (
+    !result.ok &&
+    (result.status === 404 ||
+      result.status === 503 ||
+      result.timedOut === true) &&
+    model !== FALLBACK_AGENT_MODEL
+  ) {
+    log(
+      'warn',
+      `[agent] model ${model} lỗi ${result.status ?? 'timeout'}, thử lại bằng ${FALLBACK_AGENT_MODEL}`
+    )
+    result = await callModel(FALLBACK_AGENT_MODEL)
+  }
+  return result
+}
 
 // --- Nhật ký bền vững (v0.1.2): file log xem lại từ Cài đặt ---
 ipcMain.handle('app:getLogPath', (): string => getLogPath())
@@ -507,9 +516,31 @@ ipcMain.handle(
       sizeFullMp: detected.size?.fullMp,
       sizeDraftMp: detected.size?.draftMp,
       saveImageNodeId: detected.saveImage?.nodeId,
+      loraNodeId: detected.lora?.nodeId,
       nodeCount: graph.nodes?.length ?? 0,
       workflowTitle: path.basename(workflowFile(settings)),
     }
+  }
+)
+
+// Danh sách file LoRA ComfyUI đang có (cho dropdown Realism trong
+// Cài đặt). ComfyUI chưa chạy thì trả mảng rỗng, UI hiện "chưa có".
+ipcMain.handle('comfy:listLoras', async (): Promise<string[]> => {
+  try {
+    const objectInfo = await getObjectInfo(loadSettings().comfyUrl)
+    return loraOptionsFromObjectInfo(objectInfo)
+  } catch {
+    return []
+  }
+})
+
+// Kho ảnh close-up (cho mục Kho ảnh close-up trong Cài đặt): thư mục
+// đang dùng + danh sách ảnh trong kho.
+ipcMain.handle(
+  'comfy:closeupPoolInfo',
+  (): { dir: string; files: string[] } => {
+    const settings = loadSettings()
+    return { dir: closeupPoolPath(settings), files: listCloseupPool(settings) }
   }
 )
 
@@ -704,6 +735,44 @@ ipcMain.handle(
       )
     }
 
+    // Realism LoRA: cấu hình lấy từ req (form) hoặc Cài đặt. Bật thì gắn
+    // LoRA vào chuỗi model (node LoraLoaderModelOnly trong workflow) +
+    // tự thêm trigger "Facial Realism: " đầu prompt; tắt thì strength = 0
+    // (node giữ nguyên trong chuỗi, không đổi dây). File LoRA: ưu tiên
+    // file đã chọn trong Cài đặt nếu ComfyUI còn có; không thì tự chọn
+    // file Realism đầu tiên server có.
+    const realismEnabled = req.realism?.enabled ?? settings.realismEnabled
+    const realismStrength = Math.max(
+      0,
+      Math.min(1, req.realism?.strength ?? settings.realismStrength)
+    )
+    let realismLoraName = ''
+    let realismEffective = 0
+    if (detected.lora) {
+      const loraOptions = loraOptionsFromObjectInfo(objectInfo)
+      if (loraOptions.length === 0) {
+        throw new Error(
+          'ComfyUI không có file LoRA nào — kiểm tra thư mục models/loras (cần file Facial Realism), hoặc tắt Realism trong form'
+        )
+      }
+      realismLoraName =
+        settings.realismLora && loraOptions.includes(settings.realismLora)
+          ? settings.realismLora
+          : (loraOptions.find((o) => /facial.*realism|realism/i.test(o)) ??
+            loraOptions[0])
+      realismEffective = realismEnabled ? realismStrength : 0
+    } else if (realismEnabled) {
+      log('warn', 'Workflow không có node Realism LoRA — bỏ qua Realism', {
+        workflow: workflowFile(settings),
+      })
+    }
+    const finalPrompt =
+      realismEffective > 0 &&
+      /realism/i.test(realismLoraName) &&
+      !/^\s*Facial Realism:/i.test(req.prompt)
+        ? `Facial Realism: ${req.prompt}`
+        : req.prompt
+
     // Ảnh tham chiếu (tính năng 9 + quy tắc bypass 19:18): ảnh xếp vào
     // slot theo thứ tự từ Picture 1 trở lên (danh sách đã dồn, không lỗ
     // trống). Mỗi ảnh có dataBase64 thì upload lên ComfyUI input/ trước;
@@ -733,6 +802,52 @@ ipcMain.handle(
       }
       selectedPictures.push({ ...slotRef, filename: name })
     }
+
+    // Tự gắn ảnh close-up (chốt 02/12/2026): prompt có "full body" mà
+    // người dùng không chọn ảnh tham chiếu nào ở slot 1 thì lấy ngẫu
+    // nhiên 1 ảnh trong kho close-up đưa vào Picture 1 — ảnh toàn thân
+    // có tham chiếu chân dung sạch thì da sạch, mắt khớp. Kho trống thì
+    // giữ nguyên hành vi cũ (Picture 1 dùng ảnh mặc định workflow).
+    let autoReference = false
+    const FULL_BODY_RE =
+      /full[-\s]?body|full[-\s]?length|head[-\s]to[-\s]toe|toàn\s*thân/i
+    if (
+      settings.autoCloseupRef !== false &&
+      !selectedPictures.some((p) => p.slot === 1) &&
+      FULL_BODY_RE.test(req.prompt)
+    ) {
+      const slot1Ref = detected.pictures?.find((p) => p.slot === 1)
+      const pool = listCloseupPool(settings)
+      if (slot1Ref && pool.length > 0) {
+        const pick = pool[Math.floor(Math.random() * pool.length)]
+        try {
+          const data = fs.readFileSync(
+            path.join(closeupPoolPath(settings), pick)
+          )
+          const up = await uploadImage(
+            comfyUrl,
+            makeUniqueFilename(pick),
+            data
+          )
+          selectedPictures.push({ ...slot1Ref, filename: up.name })
+          autoReference = true
+          log('info', 'Tự gắn ảnh close-up từ kho', {
+            poolFile: pick,
+            uploaded: up.name,
+          })
+        } catch (e) {
+          log('warn', 'Không gắn được ảnh close-up từ kho', {
+            poolFile: pick,
+            error: e instanceof Error ? e.message : String(e),
+          })
+        }
+      } else if (slot1Ref) {
+        log('warn', 'Prompt full body nhưng kho close-up trống', {
+          dir: closeupPoolPath(settings),
+        })
+      }
+    }
+
     // Chuyển lần 2: chỉ đưa slot Picture đã chọn trở lại payload.
     const conversion = graphToApi(graph, objectInfo, {
       includeNodeIds: new Set(selectedPictures.map((p) => p.nodeId)),
@@ -747,7 +862,15 @@ ipcMain.handle(
 
       if (detected.prompt) {
         apiPrompt[String(detected.prompt.nodeId)].inputs[detected.prompt.input] =
-          req.prompt
+          finalPrompt
+      }
+      // Realism LoRA: ghi đè file + cường độ (tắt = 0).
+      if (detected.lora) {
+        const loraApi = apiPrompt[String(detected.lora.nodeId)]
+        if (loraApi) {
+          loraApi.inputs[detected.lora.nameInput] = realismLoraName
+          loraApi.inputs[detected.lora.strengthInput] = realismEffective
+        }
       }
       const seed =
         req.seed == null
@@ -871,6 +994,8 @@ ipcMain.handle(
         sizeMp,
         style: req.style || '',
         seed,
+        realism: realismEffective,
+        realismLora: realismLoraName,
       })
       // node_errors trên response 200: output nào lỗi validation thì bị
       // loại khỏi hàng đợi (không chạy, không ảnh) nhưng prompt vẫn 200.
@@ -938,6 +1063,9 @@ ipcMain.handle(
         promptId,
         prompt: req.prompt,
         seed,
+        realismStrength: realismEffective,
+        realismLora: realismLoraName,
+        ...(autoReference ? { autoReference: true } : {}),
         style: req.style || '',
         size: sizeMp,
         topic: req.topic || DEFAULT_TOPIC,

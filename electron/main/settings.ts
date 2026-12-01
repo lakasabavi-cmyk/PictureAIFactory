@@ -23,6 +23,11 @@ const DEFAULTS: AppSettings = {
   apiTokensLimit: 0,
   language: 'vi',
   appearance: 'dark',
+  realismEnabled: true,
+  realismStrength: 0.6,
+  realismLora: '',
+  autoCloseupRef: true,
+  closeupPoolDir: '',
 }
 
 /** URL API mặc định cho agent Gemini (khi thêm agent mới). */
@@ -257,4 +262,30 @@ export function defaultWorkflowPath(): string {
   )
   if (fromResources && fs.existsSync(fromResources)) return fromResources
   return fromAppPath
+}
+
+/** Thư mục kho ảnh close-up: thư mục đã chọn trong Cài đặt; chưa chọn
+ *  thì outputDir/closeup-pool (cạnh thư mục ảnh h3_image cho dễ tìm),
+ *  chưa có outputDir thì thư mục dữ liệu app/closeup-pool. */
+export function closeupPoolPath(settings: AppSettings): string {
+  if (settings.closeupPoolDir) return settings.closeupPoolDir
+  if (settings.outputDir) return path.join(settings.outputDir, 'closeup-pool')
+  return path.join(app.getPath('userData'), 'closeup-pool')
+}
+
+const CLOSEUP_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp'])
+
+/** Ảnh trong kho close-up (tên file, xếp theo tên). Thư mục chưa có thì
+ *  tạo luôn để người dùng thả ảnh vào; lỗi đọc thì trả mảng rỗng. */
+export function listCloseupPool(settings: AppSettings): string[] {
+  const dir = closeupPoolPath(settings)
+  try {
+    fs.mkdirSync(dir, { recursive: true })
+    return fs
+      .readdirSync(dir)
+      .filter((f) => CLOSEUP_EXTS.has(path.extname(f).toLowerCase()))
+      .sort()
+  } catch {
+    return []
+  }
 }

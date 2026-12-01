@@ -514,6 +514,57 @@ async function main() {
     }, 15000, 'viewer hiện danh sách ảnh tham chiếu')
     check('Viewer hiện danh sách ảnh tham chiếu (Picture 1: ref_a.png • Picture 2: ref_b.png)', !!viewerOk)
     await screenshot('04-references.png')
+
+    // 9. Chế độ Toàn thân: chọn ở form -> Tỉ lệ/Kích thước khóa; submit
+    // qua IPC (mode fullbody + 1 ảnh tham chiếu) -> payload là workflow
+    // chân dung -> mở rộng (2 prompt, SetLatentNoiseMask, Picture 1 nối
+    // bước 1), job lưu mode fullbody + portraitPrompt.
+    await evalJs(`(() => {
+      const b = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Đóng');
+      if (b) b.click();
+      return true;
+    })()`)
+    const modeUi = await evalJs(`(() => {
+      const sel = document.querySelector('#mode');
+      if (!sel) return 'no-mode-select';
+      sel.value = 'fullbody';
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      return 'ok';
+    })()`)
+    await sleep(300)
+    const modeLocked = await evalJs(`(() => {
+      const a = document.querySelector('#aspect');
+      const s = document.querySelector('#sizeChoice');
+      return {
+        aspectDisabled: !!a && a.disabled,
+        sizeDisabled: !!s && s.disabled,
+        text: document.body.innerText.includes('3552x4736px'),
+      };
+    })()`)
+    check('Chế độ Toàn thân: chọn được ở form, Tỉ lệ + Kích thước khóa, hiện 3552x4736px', modeUi === 'ok' && modeLocked.aspectDisabled && modeLocked.sizeDisabled && modeLocked.text, JSON.stringify(modeLocked))
+    const job5 = await evalJs(`window.electronAPI.submit({
+      prompt: 'fullbody mode test woman in black gown beside red car',
+      seed: 424242, aspect: '', quantity: 1,
+      style: 'Realistic', topic: 'Thời trang', size: 16,
+      mode: 'fullbody',
+      pictures: [
+        { slot: 1, filename: 'ref_full.png', dataBase64: '${sampleB64}' },
+      ],
+    }).then(r => r.jobs[0])`)
+    const done5 = await waitFor(async () => {
+      const jobs = await evalJs('window.electronAPI.refreshJobs()')
+      const j = jobs && jobs.find((x) => x.id === job5.id)
+      return j && j.status === 'done' && j.outputs && j.outputs.length > 0 ? j : null
+    }, 45000, 'job 5 (fullbody) done')
+    check('Job 5 (Toàn thân) chạy xong, có ảnh', !!done5)
+    check('Job 5 lưu mode fullbody + portraitPrompt + aspect 3:4', done5.mode === 'fullbody' && typeof done5.portraitPrompt === 'string' && done5.portraitPrompt.startsWith('Facial Realism:') && done5.aspect === '3:4', `mode=${done5.mode} aspect=${done5.aspect}`)
+    const log5 = fs.readFileSync(path.join(VERIFY, 'prompt-log.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+    const p5 = log5[log5.length - 1].prompt
+    check('Payload job 5: prompt toàn thân vào node 27, prompt chân dung vào node 6', p5['27'] && p5['27'].inputs.value.includes('fullbody mode test') && p5['6'] && p5['6'].inputs.value.startsWith('Facial Realism: A professional beauty editorial portrait'), `n6=${(p5['6'] && p5['6'].inputs.value || '').slice(0, 60)}`)
+    check('Payload job 5: có SetLatentNoiseMask (26) + sampler bước 2 lấy latent từ 26', !!p5['26'] && JSON.stringify(p5['36'].inputs.latent_image) === '["26",0]')
+    check('Payload job 5: Picture 1 (node 5) chạy + nối image_1 vào bước 1', !!p5['5'] && JSON.stringify(p5['9'].inputs['images.image_1']) === '["5",0]', `n5=${p5['5'] && p5['5'].inputs.image}`)
+    check('Payload job 5: seed bước 1 = 424242, bước 2 = 424243', p5['14'].inputs.noise_seed === 424242 && p5['35'].inputs.noise_seed === 424243, `s1=${p5['14'].inputs.noise_seed} s2=${p5['35'].inputs.noise_seed}`)
+    check('Payload job 5: prefix theo style/chủ đề', p5['38'] && p5['38'].inputs.filename_prefix === 'h3_image/realistic/realistic_thoi-trang', `prefix=${p5['38'] && p5['38'].inputs.filename_prefix}`)
   } finally {
     try { if (ws) ws.close() } catch {}
     app.kill('SIGTERM')

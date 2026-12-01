@@ -35,6 +35,36 @@ type Props = {
 export default function Settings({ agent, active }: Props) {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [detected, setDetected] = useState<DetectedNodesInfo | null>(null)
+  // Danh sách file LoRA ComfyUI có (dropdown Realism ở Output setting).
+  const [loraOptions, setLoraOptions] = useState<string[]>([])
+  const refreshLoras = async () => {
+    try {
+      setLoraOptions(await window.electronAPI.listLoras())
+    } catch {
+      setLoraOptions([])
+    }
+  }
+  useEffect(() => {
+    void refreshLoras()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  // Kho ảnh close-up: thư mục + số ảnh (mục Output setting).
+  const [poolInfo, setPoolInfo] = useState<{
+    dir: string
+    files: string[]
+  } | null>(null)
+  const refreshPool = async () => {
+    try {
+      setPoolInfo(await window.electronAPI.closeupPoolInfo())
+    } catch {
+      setPoolInfo(null)
+    }
+  }
+  useEffect(() => {
+    void refreshPool()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const [detectError, setDetectError] = useState<string | null>(null)
   const [detecting, setDetecting] = useState(false)
   const [savedMsg, setSavedMsg] = useState<string | null>(null)
@@ -50,6 +80,12 @@ export default function Settings({ agent, active }: Props) {
   // --- Cài đặt 2 cột (v0.1.28): menu trái + nội dung phải ---
   type SettingsSection = 'api' | 'general' | 'output' | 'log' | 'about'
   const [section, setSection] = useState<SettingsSection>('api')
+  // Vào mục Output setting thì đọc lại kho close-up (thư mục/số ảnh có
+  // thể vừa đổi ở nơi khác).
+  useEffect(() => {
+    if (section === 'output') void refreshPool()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section])
   // Phiên bản app (mục About).
   const [appVersion, setAppVersion] = useState<string>('')
   useEffect(() => {
@@ -1056,6 +1092,161 @@ export default function Settings({ agent, active }: Props) {
                       detected?.sizeFullMp,
                       settings.aspectRatio
                     )}
+                  </p>
+                </div>
+              </div>
+
+              <div className="mb-4 rounded-xl border border-slate-800 bg-slate-900 p-4">
+                <h3 className="mb-1 text-sm font-semibold">Realism</h3>
+                <p className="text-xs leading-relaxed text-slate-400">
+                  LoRA da mặt thật. Bật thì mỗi ảnh tự gắn LoRA + trigger
+                  "Facial Realism: ". Chỉnh nhanh ở form Xưởng tạo ảnh.
+                </p>
+                <div className="mt-3 flex items-center gap-3">
+                  <button
+                    id="realism-toggle"
+                    onClick={() =>
+                      set('realismEnabled', !settings.realismEnabled)
+                    }
+                    className={`rounded-lg border px-3 py-2 text-sm ${
+                      settings.realismEnabled
+                        ? 'border-emerald-600 bg-emerald-900/40 text-emerald-200'
+                        : 'border-slate-700 text-slate-400 hover:bg-slate-800'
+                    }`}
+                  >
+                    {settings.realismEnabled ? 'Bật' : 'Tắt'}
+                  </button>
+                  <input
+                    id="realism-strength"
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={settings.realismStrength}
+                    disabled={!settings.realismEnabled}
+                    onChange={(e) =>
+                      set('realismStrength', Number(e.target.value))
+                    }
+                    className="flex-1 accent-emerald-500 disabled:opacity-40"
+                  />
+                  <span className="w-10 text-right text-sm text-slate-200">
+                    {settings.realismStrength.toFixed(2)}
+                  </span>
+                </div>
+                <div className="mt-3 flex items-end gap-2">
+                  <div className="flex-1">
+                    <label className={labelCls} htmlFor="realismLora">
+                      File LoRA
+                    </label>
+                    <select
+                      id="realismLora"
+                      value={settings.realismLora}
+                      onChange={(e) => set('realismLora', e.target.value)}
+                      className={inputCls}
+                    >
+                      <option value="">(Tự chọn file Realism)</option>
+                      {loraOptions.map((o) => (
+                        <option key={o} value={o}>
+                          {o}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <button
+                    onClick={() => void refreshLoras()}
+                    className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-200 hover:bg-slate-800"
+                  >
+                    Làm mới
+                  </button>
+                </div>
+                {loraOptions.length === 0 ? (
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Chưa thấy file LoRA — kiểm tra ComfyUI đang chạy và thư
+                    mục models/loras.
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="mb-4 rounded-xl border border-slate-800 bg-slate-900 p-4">
+                <h3 className="mb-1 text-sm font-semibold">
+                  Kho ảnh close-up
+                </h3>
+                <p className="text-xs leading-relaxed text-slate-400">
+                  Prompt có "full body" mà không chọn ảnh tham chiếu thì
+                  app tự lấy ngẫu nhiên 1 ảnh trong kho làm Picture 1 —
+                  ảnh toàn thân có tham chiếu chân dung thì da sạch. Thả
+                  ảnh chân dung cận mặt vào thư mục kho.
+                </p>
+                <div className="mt-3 flex items-center gap-2">
+                  <input
+                    id="autoCloseupRef"
+                    type="checkbox"
+                    checked={settings.autoCloseupRef}
+                    onChange={(e) =>
+                      set('autoCloseupRef', e.target.checked)
+                    }
+                    className="h-4 w-4 accent-emerald-500"
+                  />
+                  <label htmlFor="autoCloseupRef" className="text-sm">
+                    Tự gắn ảnh close-up khi prompt full body
+                  </label>
+                </div>
+                <div className="mt-3">
+                  <label className={labelCls} htmlFor="closeupPoolDir">
+                    Thư mục kho
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      id="closeupPoolDir"
+                      value={settings.closeupPoolDir}
+                      onChange={(e) =>
+                        set('closeupPoolDir', e.target.value)
+                      }
+                      placeholder={
+                        poolInfo
+                          ? poolInfo.dir
+                          : 'Để trống = thư mục mặc định'
+                      }
+                      className={inputCls}
+                    />
+                    <button
+                      onClick={() => {
+                        void window.electronAPI
+                          .selectFolder()
+                          .then((p) => {
+                            if (p) set('closeupPoolDir', p)
+                          })
+                          .catch(() => undefined)
+                      }}
+                      className="shrink-0 rounded-lg border border-slate-700 px-3 text-sm hover:bg-slate-800"
+                    >
+                      Chọn thư mục…
+                    </button>
+                    <button
+                      onClick={() => {
+                        const dir =
+                          settings.closeupPoolDir || poolInfo?.dir || ''
+                        if (dir)
+                          void window.electronAPI
+                            .openPath(dir)
+                            .catch(() => undefined)
+                      }}
+                      className="shrink-0 rounded-lg border border-slate-700 px-3 text-sm hover:bg-slate-800"
+                    >
+                      Mở thư mục
+                    </button>
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    {poolInfo
+                      ? `Kho hiện có ${poolInfo.files.length} ảnh`
+                      : 'Chưa đọc được kho'}
+                    {' — '}
+                    <button
+                      onClick={() => void refreshPool()}
+                      className="text-slate-300 underline hover:text-slate-100"
+                    >
+                      Làm mới
+                    </button>
                   </p>
                 </div>
               </div>

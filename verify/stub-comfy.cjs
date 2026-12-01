@@ -55,8 +55,10 @@ const OBJECT_INFO = {
   RandomNoise: { input: { required: { noise_seed: ['INT', {}], control_after_generate: [['fixed', 'increment', 'decrement', 'randomize'], {}] } }, output: ['NOISE'], output_name: ['NOISE'] },
   CFGGuider: { input: { required: { model: ['MODEL', {}], positive: ['CONDITIONING', {}], negative: ['CONDITIONING', {}], cfg: ['FLOAT', {}] } }, output: ['GUIDER'], output_name: ['GUIDER'] },
   BasicScheduler: { input: { required: { model: ['MODEL', {}], scheduler: [['normal', 'karras', 'exponential', 'sgm_uniform', 'simple', 'ddim_uniform'], {}], steps: ['INT', {}], denoise: ['FLOAT', {}] } }, output: ['SIGMAS'], output_name: ['SIGMAS'] },
-  SamplerLCM: { input: { required: { model: ['MODEL', {}], positive: ['CONDITIONING', {}], negative: ['CONDITIONING', {}], latent_image: ['LATENT', {}], seed: ['INT', {}], steps: ['INT', {}], cfg: ['FLOAT', {}], sampler_name: [['lcm', 'euler'], {}], scheduler: [['normal', 'karras'], {}], denoise: ['FLOAT', {}] } }, output: ['LATENT'], output_name: ['LATENT'] },
+  SamplerLCM: { input: { required: { eta: ['FLOAT', {}], s_noise: ['FLOAT', {}], lcm_extra: ['FLOAT', {}] } }, output: ['SAMPLER'], output_name: ['SAMPLER'] },
   SamplerCustomAdvanced: { input: { required: { noise: ['NOISE', {}], guider: ['GUIDER', {}], sampler: ['SAMPLER', {}], sigmas: ['SIGMAS', {}], latent_image: ['LATENT', {}] } }, output: ['LATENT', 'LATENT'], output_name: ['output', 'denoised_output'] },
+  // Realism LoRA (node 62 trong workflow chuẩn)
+  LoraLoaderModelOnly: { input: { required: { model: ['MODEL', {}], lora_name: [['minimax-h3-facial-realism-closeup-cp2000.safetensors', 'other-style-lora.safetensors'], {}], strength_model: ['FLOAT', {}] } }, output: ['MODEL'], output_name: ['MODEL'] },
 }
 
 let counter = 0

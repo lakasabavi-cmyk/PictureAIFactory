@@ -1,4 +1,4 @@
-const { graphToApi, detectOverrides } = require('./comfy-test.cjs')
+const { graphToApi, detectOverrides, loraOptionsFromObjectInfo } = require('./comfy-test.cjs')
 const fs = require('fs')
 const path = require('path')
 const graph = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'workflows', 'minimax_h3_image_8gb_vram_original.json'), 'utf8'))
@@ -101,5 +101,37 @@ assert(c4.api['24'].inputs.multiple === 32, 'node 24 multiple=32 với spec COMB
 assert(JSON.stringify(c4.api['24'].inputs.megapixels) === '["23",0]', 'node 24 megapixels vẫn link ["23",0]')
 assert(c4.api['35'].inputs.noise_seed === 736588900306622, 'node 35 noise_seed đúng, control_after_generate không làm lệch')
 assert(!('control_after_generate' in (c4.api['35'].inputs || {})), 'node 35 không đưa control_after_generate vào payload')
+
+// 5. Realism LoRA (node 62 LoraLoaderModelOnly giữa UNETLoader và
+// CFGGuider/BasicScheduler): converter phải đưa node 62 vào payload với
+// đúng dây model + widget (lora_name, strength_model), detectOverrides
+// tìm được node + 2 input, override tắt/bật ghi đúng chỗ như main.ts.
+// Spec theo dạng server thật (COMBO).
+const OI_LORA = {
+  ...OI_REAL,
+  LoraLoaderModelOnly: { input: { required: { model: ['MODEL', {}], lora_name: ['COMBO', { options: ['minimax-h3-facial-realism-closeup-cp2000.safetensors', 'other-style-lora.safetensors'] }], strength_model: ['FLOAT', {}] } } },
+}
+const c5 = graphToApi(graph, OI_LORA)
+assert(c5.api['62'] && c5.api['62'].class_type === 'LoraLoaderModelOnly', 'Realism: node 62 LoRA có trong payload')
+assert(JSON.stringify(c5.api['62'].inputs.model) === '["1",0]', 'Realism: LoRA lấy model từ UNETLoader ["1",0]')
+assert(JSON.stringify(c5.api['36'].inputs.model) === '["62",0]', 'Realism: CFGGuider lấy model qua LoRA ["62",0]')
+assert(JSON.stringify(c5.api['37'].inputs.model) === '["62",0]', 'Realism: BasicScheduler lấy model qua LoRA ["62",0]')
+assert(c5.api['62'].inputs.lora_name === 'minimax-h3-facial-realism-closeup-cp2000.safetensors', 'Realism: lora_name đúng file trong workflow')
+assert(c5.api['62'].inputs.strength_model === 0.6, 'Realism: strength_model=0.6 từ workflow')
+assert(!c5.excludedNodeIds.includes(62), 'Realism: node 62 không bị loại')
+const d5 = detectOverrides(graph, c5, OI_LORA)
+assert(d5.lora && d5.lora.nodeId === 62, 'Realism: detect node LoRA 62')
+assert(d5.lora.nameInput === 'lora_name' && d5.lora.strengthInput === 'strength_model', 'Realism: detect đúng 2 input theo tên')
+// Override như main.ts: tắt -> strength 0; bật -> file tự chọn + strength
+c5.api['62'].inputs[d5.lora.strengthInput] = 0
+assert(c5.api['62'].inputs.strength_model === 0, 'Realism: tắt ghi strength=0')
+c5.api['62'].inputs[d5.lora.nameInput] = 'other-style-lora.safetensors'
+c5.api['62'].inputs[d5.lora.strengthInput] = 0.45
+assert(c5.api['62'].inputs.lora_name === 'other-style-lora.safetensors' && c5.api['62'].inputs.strength_model === 0.45, 'Realism: override file + strength đúng chỗ')
+// loraOptionsFromObjectInfo: cả 2 dạng combo
+assert(JSON.stringify(loraOptionsFromObjectInfo(OI_LORA)) === JSON.stringify(['minimax-h3-facial-realism-closeup-cp2000.safetensors', 'other-style-lora.safetensors']), 'Realism: đọc options dạng COMBO')
+const OI_LORA2 = { LoraLoaderModelOnly: { input: { required: { lora_name: [['a.safetensors'], {}] } } } }
+assert(JSON.stringify(loraOptionsFromObjectInfo(OI_LORA2)) === JSON.stringify(['a.safetensors']), 'Realism: đọc options dạng mảng cũ')
+assert(JSON.stringify(loraOptionsFromObjectInfo({})) === JSON.stringify([]), 'Realism: không có spec -> mảng rỗng')
 
 console.log('DONE')

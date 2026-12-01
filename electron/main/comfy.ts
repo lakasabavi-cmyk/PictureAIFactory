@@ -552,6 +552,12 @@ export type DetectedOverrides = {
   }
   /** Lưu ảnh (tính năng 7): node SaveImage — widget đầu là filename_prefix. */
   saveImage?: { nodeId: number; input: string }
+  /** Realism LoRA: node LoraLoaderModelOnly "Realism LoRA" nằm giữa
+   *  UNETLoader và CFGGuider/BasicScheduler. nameInput = input chọn file
+   *  LoRA (combo), strengthInput = input cường độ (float). Submit ghi đè
+   *  cả hai từ Cài đặt; tắt Realism thì strength = 0 (node giữ nguyên
+   *  trong chuỗi model, không đổi dây). */
+  lora?: { nodeId: number; nameInput: string; strengthInput: string }
 }
 
 export function detectOverrides(
@@ -718,7 +724,56 @@ export function detectOverrides(
     if (input) out.saveImage = { nodeId: saveImageNode.id, input }
   }
 
+  // Realism LoRA: node LoraLoaderModelOnly (ưu tiên title chứa
+  // "Realism"). Tìm input theo TÊN trong widgetMap — thứ tự input của
+  // server thật không đảm bảo (model là link, lora_name + strength_model
+  // là widget; widgetMap chỉ chứa widget nên tra theo tên là chắc nhất).
+  const loraNode =
+    nodes.find(
+      (n) =>
+        n.type === 'LoraLoaderModelOnly' &&
+        (n.title ?? '').toUpperCase().includes('REALISM')
+    ) ?? nodes.find((n) => n.type === 'LoraLoaderModelOnly')
+  if (loraNode) {
+    const names = Object.values(conversion.widgetMap[loraNode.id] ?? {})
+    const nameInput = names.includes('lora_name')
+      ? 'lora_name'
+      : widgetInput(loraNode.id, 0)
+    const strengthInput = names.includes('strength_model')
+      ? 'strength_model'
+      : widgetInput(loraNode.id, 1)
+    if (nameInput && strengthInput) {
+      out.lora = { nodeId: loraNode.id, nameInput, strengthInput }
+    }
+  }
+
   return out
+}
+
+/** Danh sách file LoRA ComfyUI đang có (combo lora_name của
+ *  LoraLoaderModelOnly trong /object_info). Combo có 2 dạng như
+ *  ResolutionSelector: [danh-sách, config] và ["COMBO", {options}]. */
+export function loraOptionsFromObjectInfo(
+  objectInfo: ObjectInfo
+): string[] {
+  const spec = objectInfo['LoraLoaderModelOnly']?.input
+  const required = spec?.required as Record<string, unknown> | undefined
+  const loraSpec = required?.['lora_name']
+  if (Array.isArray(loraSpec)) {
+    if (Array.isArray(loraSpec[0])) return loraSpec[0] as string[]
+    if (
+      loraSpec[0] === 'COMBO' &&
+      loraSpec[1] &&
+      typeof loraSpec[1] === 'object' &&
+      Array.isArray((loraSpec[1] as { options?: unknown }).options)
+    ) {
+      return (loraSpec[1] as { options: string[] }).options
+    }
+    if (loraSpec.every((v) => typeof v === 'string')) {
+      return loraSpec as string[]
+    }
+  }
+  return []
 }
 
 export async function submitPrompt(

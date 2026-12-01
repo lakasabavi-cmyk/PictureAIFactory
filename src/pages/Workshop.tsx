@@ -238,6 +238,10 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
   const [topic, setTopic] = useState<string>(DEFAULT_TOPIC)
   const [aspect, setAspect] = useState<string>('')
   const [sizeMp, setSizeMp] = useState<number>(16) // tính năng 6 (sửa 30/11 tối): số MP 1–16, 1 = Draft, 2–16 = Full
+  // Realism LoRA: bật thì submit gắn LoRA Facial Realism + trigger tự
+  // động. Giá trị nạp từ Cài đặt, đổi ở form thì lưu lại vào Cài đặt.
+  const [realismEnabled, setRealismEnabled] = useState(true)
+  const [realismStrength, setRealismStrength] = useState(0.6)
   const [prompt, setPrompt] = useState('')
   // Ảnh tham chiếu (tính năng 9 + quy tắc bypass 19:18): danh sách theo
   // thứ tự — ảnh thứ k xếp vào slot Picture k (1..10), lấp đầy từ 1 trở
@@ -410,6 +414,13 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
               ? 1
               : 16
         )
+        setRealismEnabled(s.realismEnabled !== false)
+        setRealismStrength(
+          typeof s.realismStrength === 'number' &&
+            Number.isFinite(s.realismStrength)
+            ? Math.max(0, Math.min(1, s.realismStrength))
+            : 0.6
+        )
       } catch {
         // dùng mặc định
       }
@@ -487,6 +498,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
       style,
       topic,
       size: sizeMp,
+      realism: { enabled: realismEnabled, strength: realismStrength },
       // Ảnh tham chiếu (tính năng 9): ảnh thứ k trong danh sách -> slot
       // Picture k (1..10), lấp đầy từ 1 trở lên, không lỗ trống.
       pictures: refImages.map((img, i) => ({
@@ -543,7 +555,10 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
     }
   }
 
-  const startBatch = async (prompts: string[], mode: 'theme' | 'lines') => {
+  const startBatch = async (
+    prompts: string[],
+    batchMode: 'theme' | 'lines'
+  ) => {
     if (!status?.online) {
       showToast('ComfyUI chưa chạy — kiểm tra lại ở Cài đặt')
       return
@@ -572,6 +587,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
           style,
           topic,
           size: sizeMp,
+          realism: { enabled: realismEnabled, strength: realismStrength },
           pictures: refImages.map((img, j) => ({
             slot: j + 1,
             filename: img.filename,
@@ -583,7 +599,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
       }
       setActiveBatch({ ids })
       showToast(
-        mode === 'theme'
+        batchMode === 'theme'
           ? `Đã đưa batch ${prompts.length} ảnh vào hàng đợi`
           : `Đã đưa ${prompts.length} prompt vào hàng đợi`
       )
@@ -640,6 +656,11 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
         style: job.style ?? DEFAULT_STYLE,
         topic: job.topic ?? topic,
         size: job.size ?? sizeMp,
+        // Tạo lại giữ đúng Realism của job gốc.
+        realism: {
+          enabled: (job.realismStrength ?? 0) > 0,
+          strength: job.realismStrength ?? realismStrength,
+        },
         pictures: regenPictures,
         regenerateOf: job.id,
       })
@@ -1114,6 +1135,58 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
         </div>
 
         <div className="mb-3">
+          <label className={labelCls} htmlFor="realism-toggle">
+            Realism
+          </label>
+          <div className="flex items-center gap-3">
+            <button
+              id="realism-toggle"
+              onClick={() => {
+                const next = !realismEnabled
+                setRealismEnabled(next)
+                void window.electronAPI
+                  .updateSettings({ realismEnabled: next })
+                  .catch(() => undefined)
+              }}
+              className={`rounded-lg border px-3 py-2 text-sm ${
+                realismEnabled
+                  ? 'border-emerald-600 bg-emerald-900/40 text-emerald-200'
+                  : 'border-slate-700 text-slate-400 hover:bg-slate-800'
+              }`}
+            >
+              {realismEnabled ? 'Bật' : 'Tắt'}
+            </button>
+            <input
+              id="realism-strength"
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={realismStrength}
+              disabled={!realismEnabled}
+              onChange={(e) => setRealismStrength(Number(e.target.value))}
+              onMouseUp={() =>
+                void window.electronAPI
+                  .updateSettings({ realismStrength })
+                  .catch(() => undefined)
+              }
+              onTouchEnd={() =>
+                void window.electronAPI
+                  .updateSettings({ realismStrength })
+                  .catch(() => undefined)
+              }
+              className="flex-1 accent-emerald-500 disabled:opacity-40"
+            />
+            <span className="w-10 text-right text-sm text-slate-200">
+              {realismStrength.toFixed(2)}
+            </span>
+          </div>
+          <p className="mt-1 text-[11px] text-slate-500">
+            Da mặt thật hơn
+          </p>
+        </div>
+
+        <div className="mb-3">
           <label className={labelCls} htmlFor="aspect">
             Tỉ lệ ảnh
           </label>
@@ -1483,6 +1556,10 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                         <span>
                           {job.topic || DEFAULT_TOPIC} • {job.aspect || '—'}{' '}
                           • Seed {job.seed}
+                          {job.realismStrength
+                            ? ` • Realism ${job.realismStrength.toFixed(2)}`
+                            : ''}
+                          {job.autoReference ? ' • Ref tự động' : ''}
                         </span>
                         <span>{jobDuration(job)}</span>
                       </div>
@@ -1706,7 +1783,11 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
             <p className="mt-2 text-center text-xs text-slate-400">
               Style: {viewerJob.style || DEFAULT_STYLE} • Chủ đề:{' '}
               {viewerJob.topic || DEFAULT_TOPIC} •{' '}
-              {viewerJob.aspect || '—'} • Seed: {viewerJob.seed} •{' '}
+              {viewerJob.aspect || '—'} • Seed: {viewerJob.seed}
+              {viewerJob.realismStrength
+                ? ` • Realism ${viewerJob.realismStrength.toFixed(2)}`
+                : ''}{' '}
+              •{' '}
               {new Date(viewerJob.doneAt ?? viewerJob.createdAt).toLocaleString(
                 'vi-VN'
               )}
