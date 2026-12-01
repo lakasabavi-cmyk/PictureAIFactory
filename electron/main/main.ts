@@ -803,18 +803,43 @@ ipcMain.handle(
       selectedPictures.push({ ...slotRef, filename: name })
     }
 
-    // Tự gắn ảnh close-up (chốt 02/12/2026): prompt có "full body" mà
-    // người dùng không chọn ảnh tham chiếu nào ở slot 1 thì lấy ngẫu
+    // Tự gắn ảnh close-up (chốt 02/12/2026): prompt full body CỦA NGƯỜI
+    // mà người dùng không chọn ảnh tham chiếu nào ở slot 1 thì lấy ngẫu
     // nhiên 1 ảnh trong kho close-up đưa vào Picture 1 — ảnh toàn thân
-    // có tham chiếu chân dung sạch thì da sạch, mắt khớp. Kho trống thì
-    // giữ nguyên hành vi cũ (Picture 1 dùng ảnh mặc định workflow).
+    // có tham chiếu chân dung sạch thì da sạch, mắt khớp. Phải chắc là
+    // người: prompt full body động vật (ngựa, chó...) mà gắn tham chiếu
+    // người vào là sai (Hung nhắc 03:02 02/12). Quy tắc: có tín hiệu
+    // người thì gắn (kể cả prompt có nhắc động vật đi kèm, vd dắt chó);
+    // có tín hiệu động vật mà không có tín hiệu người thì không gắn;
+    // chủ đề rõ ràng không phải người (Phong cảnh, Sản phẩm...) mà
+    // prompt không nhắc người cũng không gắn. Kho trống thì giữ nguyên
+    // hành vi cũ (Picture 1 dùng ảnh mặc định workflow).
     let autoReference = false
     const FULL_BODY_RE =
       /full[-\s]?body|full[-\s]?length|head[-\s]to[-\s]toe|toàn\s*thân/i
+    const HUMAN_RE =
+      /\b(woman|women|man|men|girl|boy|lady|ladies|gentleman|person|people|model|female|male|she|her|he|his|bride|groom|dancer|singer|athlete|cyclist|runner|swimmer|mother|father|daughter|son|sister|brother|queen|princess|actress|actor|human)\b|người|phụ nữ|cô gái|chàng trai|đàn ông|đàn bà|thiếu nữ|thiếu niên|cô ấy|anh ấy|em gái|chị gái|người mẫu|nhân vật|cô dâu|chú rể|vũ công|ca sĩ|vận động viên/i
+    const ANIMAL_RE =
+      /\b(dog|puppy|cat|kitten|horse|pony|bird|fish|lion|tiger|elephant|bear|wolf|fox|deer|rabbit|monkey|panda|cow|pig|sheep|goat|duck|chicken|animal|animals|pet|wildlife|butterfly|snake|frog|turtle|eagle|owl|penguin|giraffe|zebra|kangaroo|dolphin|whale|shark|bee|ant|spider|crab|shrimp|buffalo|donkey|camel|llama|alpaca|squirrel|mouse|rat|bat|crocodile|hippo|rhino|leopard|cheetah|jaguar|otter|beaver|raccoon|koala|sloth|peacock|flamingo|swan|goose|pigeon|parrot|hamster|ferret|hedgehog)\b|chó|cún|mèo|ngựa|chim|cá|sư tử|hổ|voi|gấu|sói|cáo|hươu|nai|thỏ|khỉ|bò|lợn|heo|cừu|dê|vịt|gà|động vật|thú cưng|thú|bướm|rắn|ếch|rùa|đại bàng|cú|chim cánh cụt|ngựa vằn|cá heo|cá voi|cá mập|ong|kiến|nhện|cua|tôm|trâu|lừa|lạc đà|sóc|chuột|dơi|cá sấu|hà mã|tê giác|báo|thiên nga|ngỗng|bồ câu|vẹt|nhím/i
+    const NON_HUMAN_TOPICS = new Set([
+      'Phong cảnh',
+      'Kiến trúc',
+      'Nội Thất',
+      'Macro',
+      'Sản phẩm',
+      'Ẩm thực',
+    ])
+    const promptText = req.prompt ?? ''
+    const hasHuman = HUMAN_RE.test(promptText)
+    const hasAnimal = ANIMAL_RE.test(promptText)
+    const humanFullBody =
+      FULL_BODY_RE.test(promptText) &&
+      !(hasAnimal && !hasHuman) &&
+      !(NON_HUMAN_TOPICS.has(req.topic ?? '') && !hasHuman)
     if (
       settings.autoCloseupRef !== false &&
       !selectedPictures.some((p) => p.slot === 1) &&
-      FULL_BODY_RE.test(req.prompt)
+      humanFullBody
     ) {
       const slot1Ref = detected.pictures?.find((p) => p.slot === 1)
       const pool = listCloseupPool(settings)

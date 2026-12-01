@@ -214,6 +214,32 @@ async function main() {
     check('Job 5: tắt tự gắn -> Picture 1 mặc định', p5['41'].inputs.image === 'IMG_0680.jpg' && !job5.autoReference, p5['41'].inputs.image)
     await evalJs('window.electronAPI.updateSettings({ autoCloseupRef: true })')
 
+    // 5b. Full body động vật -> KHÔNG gắn tham chiếu người
+    const job6 = await submitIpc(
+      { ...baseReq, prompt: 'full body shot of a horse galloping on a beach at sunset' },
+      'job 6 done'
+    )
+    const p6 = readPromptLog().at(-1).prompt
+    check('Job 6: full body ngựa -> không gắn ảnh người', p6['41'].inputs.image === 'IMG_0680.jpg' && !job6.autoReference, p6['41'].inputs.image)
+    const job7 = await submitIpc(
+      { ...baseReq, prompt: 'full body shot of a woman walking her dog in a park, morning light' },
+      'job 7 done'
+    )
+    const p7 = readPromptLog().at(-1).prompt
+    check('Job 7: người dắt chó -> vẫn gắn (người là chủ thể)', /^pool-[ab]_/.test(String(p7['41'].inputs.image)) && job7.autoReference === true, p7['41'].inputs.image)
+    const job8 = await submitIpc(
+      { ...baseReq, prompt: 'ảnh toàn thân một chú chó lông vàng chạy trên cỏ' },
+      'job 8 done'
+    )
+    const p8 = readPromptLog().at(-1).prompt
+    check('Job 8: toàn thân chó (tiếng Việt) -> không gắn', p8['41'].inputs.image === 'IMG_0680.jpg' && !job8.autoReference, p8['41'].inputs.image)
+    const job9 = await submitIpc(
+      { ...baseReq, topic: 'Sản phẩm', prompt: 'full body shot of a perfume bottle on a marble pedestal, studio light' },
+      'job 9 done'
+    )
+    const p9 = readPromptLog().at(-1).prompt
+    check('Job 9: chủ đề Sản phẩm, không người -> không gắn', p9['41'].inputs.image === 'IMG_0680.jpg' && !job9.autoReference, p9['41'].inputs.image)
+
     // 6. UI Cài đặt: mục Kho ảnh close-up + số ảnh
     await evalJs(`(() => {
       const b = [...document.querySelectorAll('button')].find(b => (b.title || '').includes('Cài đặt') || b.textContent.trim() === 'Cài đặt');

@@ -1172,10 +1172,11 @@ export default function Settings({ agent, active }: Props) {
                   Kho ảnh close-up
                 </h3>
                 <p className="text-xs leading-relaxed text-slate-400">
-                  Prompt có "full body" mà không chọn ảnh tham chiếu thì
-                  app tự lấy ngẫu nhiên 1 ảnh trong kho làm Picture 1 —
-                  ảnh toàn thân có tham chiếu chân dung thì da sạch. Thả
-                  ảnh chân dung cận mặt vào thư mục kho.
+                  Prompt full body của người mà không chọn ảnh tham chiếu
+                  thì app tự lấy ngẫu nhiên 1 ảnh trong kho làm Picture 1
+                  — ảnh toàn thân có tham chiếu chân dung thì da sạch.
+                  Prompt động vật không bị gắn. Thả ảnh chân dung cận mặt
+                  vào thư mục kho.
                 </p>
                 <div className="mt-3 flex items-center gap-2">
                   <input
