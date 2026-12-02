@@ -1,0 +1,1205 @@
+import { useEffect, useRef, useState } from 'react'
+import { FolderOpen, Loader2, ScanFace, Sparkles } from 'lucide-react'
+import type { EditToolId } from '../../types/ipc'
+import { CROP_RATIOS, EDIT_STYLES } from '../../lib/editTools'
+import { editApi, editDataUrl, errText, baseName } from './api'
+import {
+  ChoiceRow,
+  Field,
+  Slider,
+  Toggle,
+  boolParam,
+  inputCls,
+  numParam,
+  smallBtnCls,
+  strParam,
+} from './ui'
+
+type Props = {
+  toolId: EditToolId
+  params: Record<string, unknown>
+  setParam: (key: string, value: unknown) => void
+  mode: 'single' | 'batch'
+  /** Ảnh để xem trước (ảnh đơn đang chọn / ảnh đầu danh sách batch). */
+  previewPath: string | null
+  /** Watermark: đổi cách xác định vùng (đồng bộ công cụ canvas). */
+  onRegionModeChange: (mode: 'box' | 'mask' | 'auto') => void
+  onAutoDetectWatermark: () => void
+  autoDetectBusy: boolean
+  /** Hậu kỳ chân dung: xem hộp mặt trên ảnh nguồn. */
+  onDetectFaces: () => void
+  detectFacesBusy: boolean
+  showToast: (msg: string) => void
+}
+
+const strengthFmt = (v: number) => v.toFixed(2)
+
+/** Panel thông số theo công cụ (params đúng hợp đồng v2). */
+export default function ToolParams(props: Props) {
+  const { toolId, params, setParam, mode } = props
+  const num = (k: string, fb: number) => numParam(params, k, fb)
+  const str = (k: string, fb = '') => strParam(params, k, fb)
+  const bool = (k: string, fb = false) => boolParam(params, k, fb)
+
+  const strengthSlider = (
+    <Slider
+      label="Mức sửa (giữ ảnh gốc ↔ đổi mạnh)"
+      value={num('strength', 0.65)}
+      min={0.1}
+      max={1}
+      step={0.05}
+      format={strengthFmt}
+      onChange={(v) => setParam('strength', v)}
+    />
+  )
+
+  switch (toolId) {
+    case 'restore-old':
+      return (
+        <div className="space-y-3">
+          <Toggle
+            label="Xóa xước & vết bẩn"
+            value={bool('fixScratches', true)}
+            onChange={(v) => setParam('fixScratches', v)}
+            hint="xước, nứt, bụi, ố mốc, nếp gấp"
+          />
+          <Toggle
+            label="Khử ố & mờ màu"
+            value={bool('fixColor', true)}
+            onChange={(v) => setParam('fixColor', v)}
+            hint="màu phai, ngả vàng, bạc màu"
+          />
+          <Toggle
+            label="Làm nét chi tiết"
+            value={bool('sharpen', true)}
+            onChange={(v) => setParam('sharpen', v)}
+          />
+          <Toggle
+            label="Tô màu ảnh đen trắng"
+            value={bool('colorize')}
+            onChange={(v) => setParam('colorize', v)}
+            hint="màu tự nhiên đúng thời kỳ"
+          />
+          <Toggle
+            label="Làm rõ khuôn mặt"
+            value={bool('faceEnhance')}
+            onChange={(v) => setParam('faceEnhance', v)}
+            hint="phục hồi riêng vùng mặt, giữ nhận diện"
+          />
+          <Toggle
+            label="Làm sạch sơ bộ"
+            value={bool('preClean', true)}
+            onChange={(v) => setParam('preClean', v)}
+            hint="khử ố + khử nhiễu nhẹ trước khi phục hồi"
+          />
+          <Slider
+            label="Cường độ phục hồi"
+            value={num('strength', 0.7)}
+            min={0}
+            max={1}
+            step={0.05}
+            format={strengthFmt}
+            onChange={(v) => setParam('strength', v)}
+          />
+          <p className="text-[11px] leading-relaxed text-slate-500">
+            {mode === 'single'
+              ? 'Ảnh rách/mất góc: vẽ mask lên vùng hư hỏng để phục hồi đúng chỗ đó.'
+              : 'Ảnh rách/mất góc: chuyển sang Ảnh đơn để vẽ mask vùng hư hỏng.'}
+          </p>
+        </div>
+      )
+
+    case 'prompt-edit':
+      return (
+        <div className="space-y-3">
+          {strengthSlider}
+          <Field label="Kích thước đầu ra">
+            <select
+              value={str('size', 'keep')}
+              onChange={(e) => setParam('size', e.target.value)}
+              className={inputCls}
+            >
+              <option value="keep">Giữ nguyên gốc</option>
+              <option value="4mp">4MP (nhanh)</option>
+              <option value="16mp">16MP (rõ nét)</option>
+            </select>
+          </Field>
+        </div>
+      )
+
+    case 'remove-object':
+    case 'replace-region':
+      return <div className="space-y-3">{strengthSlider}</div>
+
+    case 'expand':
+      return (
+        <div className="space-y-3">
+          <p className="text-[11px] leading-relaxed text-slate-500">
+            Số px nới thêm mỗi phía. AI vẽ tiếp cảnh vào phần mới.
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            {(
+              [
+                ['left', 'Trái'],
+                ['right', 'Phải'],
+                ['top', 'Trên'],
+                ['bottom', 'Dưới'],
+              ] as const
+            ).map(([key, label]) => (
+              <Field key={key} label={`${label} (px)`}>
+                <input
+                  type="number"
+                  min={0}
+                  max={2048}
+                  step={64}
+                  value={num(key, 0)}
+                  onChange={(e) =>
+                    setParam(
+                      key,
+                      Math.max(0, Math.min(2048, Number(e.target.value) || 0))
+                    )
+                  }
+                  className={inputCls}
+                />
+              </Field>
+            ))}
+          </div>
+          <div className="flex gap-1.5">
+            <button
+              className={smallBtnCls}
+              onClick={() => {
+                setParam('left', 256)
+                setParam('right', 256)
+                setParam('top', 0)
+                setParam('bottom', 0)
+              }}
+            >
+              Ngang 256
+            </button>
+            <button
+              className={smallBtnCls}
+              onClick={() => {
+                setParam('left', 0)
+                setParam('right', 0)
+                setParam('top', 256)
+                setParam('bottom', 256)
+              }}
+            >
+              Dọc 256
+            </button>
+            <button
+              className={smallBtnCls}
+              onClick={() => {
+                setParam('left', 256)
+                setParam('right', 256)
+                setParam('top', 256)
+                setParam('bottom', 256)
+              }}
+            >
+              Đều 256
+            </button>
+          </div>
+        </div>
+      )
+
+    case 'denoise-upscale': {
+      const denoiseVal = params.denoise
+      const denoiseAuto = denoiseVal === 'auto' || denoiseVal == null
+      return (
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Chế độ">
+              <select
+                value={str('mode', 'auto')}
+                onChange={(e) => setParam('mode', e.target.value)}
+                className={inputCls}
+              >
+                <option value="auto">Tự động</option>
+                <option value="denoise">Chỉ khử nhiễu</option>
+                <option value="upscale">Chỉ nâng nét</option>
+                <option value="both">Cả hai</option>
+              </select>
+            </Field>
+            <Field label="Model nâng nét">
+              <select
+                value={str('model', 'light')}
+                onChange={(e) => setParam('model', e.target.value)}
+                className={inputCls}
+              >
+                <option value="light">Nhẹ — nhanh</option>
+                <option value="standard">Chuẩn — đẹp</option>
+              </select>
+            </Field>
+          </div>
+          <Field label="Hệ số nâng nét">
+            <ChoiceRow
+              options={[
+                { value: '2', label: '2x' },
+                { value: '3', label: '3x' },
+                { value: '4', label: '4x' },
+                { value: '3000', label: 'Cạnh dài 3000px' },
+              ]}
+              value={
+                typeof params.targetLongEdge === 'number'
+                  ? '3000'
+                  : String(num('scale', 2))
+              }
+              onChange={(v) => {
+                if (v === '3000') {
+                  setParam('targetLongEdge', 3000)
+                } else {
+                  setParam('targetLongEdge', undefined)
+                  setParam('scale', Number(v))
+                }
+              }}
+            />
+          </Field>
+          <Toggle
+            label="Khử nhiễu tự động"
+            value={denoiseAuto}
+            onChange={(v) => setParam('denoise', v ? 'auto' : 50)}
+            hint={denoiseAuto ? 'app tự đo mức nhiễu' : undefined}
+          />
+          {!denoiseAuto ? (
+            <Slider
+              label="Mức khử nhiễu"
+              value={num('denoise', 50)}
+              min={0}
+              max={100}
+              onChange={(v) => setParam('denoise', v)}
+            />
+          ) : null}
+          <p className="text-[11px] leading-relaxed text-slate-500">
+            Tự động: ảnh đêm nhiễu hạt thì khử nhiễu, ảnh nhỏ/crop sâu thì
+            nâng 2–4x. Khử nhiễu chạy trước nâng nét.
+          </p>
+        </div>
+      )
+    }
+
+    case 'portrait-retouch':
+      return (
+        <div className="space-y-3">
+          <Slider
+            label="Mịn da giữ vân (xóa mụn, thâm, bọng mắt)"
+            value={num('skin', 40)}
+            min={0}
+            max={100}
+            onChange={(v) => setParam('skin', v)}
+          />
+          <Slider
+            label="Trắng răng"
+            value={num('teeth', 50)}
+            min={0}
+            max={100}
+            onChange={(v) => setParam('teeth', v)}
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <Slider
+              label="Sáng mắt"
+              value={num('eyes', 40)}
+              min={0}
+              max={100}
+              onChange={(v) => setParam('eyes', v)}
+            />
+            <Slider
+              label="Giảm bóng dầu"
+              value={num('oil', 60)}
+              min={0}
+              max={100}
+              onChange={(v) => setParam('oil', v)}
+            />
+          </div>
+          {mode === 'single' ? (
+            <button
+              className={smallBtnCls}
+              disabled={!props.previewPath || props.detectFacesBusy}
+              onClick={props.onDetectFaces}
+            >
+              {props.detectFacesBusy ? (
+                <Loader2 size={12} className="animate-spin" />
+              ) : (
+                <ScanFace size={12} />
+              )}
+              Xem mặt
+            </button>
+          ) : null}
+          <p className="text-[11px] leading-relaxed text-slate-500">
+            Giữ nguyên lỗ chân lông và nhận diện. Ảnh không có mặt sẽ bỏ
+            qua.
+          </p>
+        </div>
+      )
+
+    case 'remove-bg':
+      return (
+        <div className="space-y-3">
+          <Field label="Đầu ra">
+            <select
+              value={str('output', 'transparent')}
+              onChange={(e) => setParam('output', e.target.value)}
+              className={inputCls}
+            >
+              <option value="transparent">PNG trong suốt</option>
+              <option value="color">Nền màu</option>
+              <option value="image">Nền ảnh khác</option>
+            </select>
+          </Field>
+          {str('output', 'transparent') === 'color' ? (
+            <Field label="Màu nền">
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={str('bgColor', '#ffffff')}
+                  onChange={(e) => setParam('bgColor', e.target.value)}
+                  className="h-9 w-12 cursor-pointer rounded border border-slate-700 bg-slate-900"
+                />
+                <input
+                  value={str('bgColor', '#ffffff')}
+                  onChange={(e) => setParam('bgColor', e.target.value)}
+                  className={inputCls}
+                />
+              </div>
+            </Field>
+          ) : null}
+          {str('output', 'transparent') === 'image' ? (
+            <BgImagePicker
+              value={str('bgImagePath')}
+              onChange={(p) => setParam('bgImagePath', p)}
+              showToast={props.showToast}
+            />
+          ) : null}
+          <Slider
+            label="Làm mịn viền"
+            value={num('feather', 3)}
+            min={0}
+            max={20}
+            format={(v) => `${v}px`}
+            onChange={(v) => setParam('feather', v)}
+          />
+        </div>
+      )
+
+    case 'change-bg':
+      return (
+        <div className="space-y-3">
+          <BgImagePicker
+            value={str('bgImagePath')}
+            onChange={(p) => setParam('bgImagePath', p)}
+            showToast={props.showToast}
+          />
+          <Slider
+            label="Làm mịn viền"
+            value={num('feather', 3)}
+            min={0}
+            max={20}
+            format={(v) => `${v}px`}
+            onChange={(v) => setParam('feather', v)}
+          />
+          <Toggle
+            label="Hòa sáng với nền mới bằng AI"
+            value={bool('blendEdges', true)}
+            onChange={(v) => setParam('blendEdges', v)}
+            hint="đổ bóng + khớp màu nhiệt"
+          />
+        </div>
+      )
+
+    case 'auto-balance':
+      return (
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Chế độ cân bằng">
+              <select
+                value={str('mode', 'auto')}
+                onChange={(e) => setParam('mode', e.target.value)}
+                className={inputCls}
+              >
+                <option value="auto">Tự động chuẩn</option>
+                <option value="reference">Theo ảnh mẫu</option>
+              </select>
+            </Field>
+            <Field label="Cường độ">
+              <select
+                value={String(num('strength', 80))}
+                onChange={(e) => setParam('strength', Number(e.target.value))}
+                className={inputCls}
+              >
+                <option value="60">60%</option>
+                <option value="80">80%</option>
+                <option value="100">100%</option>
+              </select>
+            </Field>
+          </div>
+          {str('mode', 'auto') === 'reference' ? (
+            <BgImagePicker
+              label="Ảnh mẫu (mọi ảnh khớp theo ảnh này)"
+              value={str('referencePath')}
+              onChange={(p) => setParam('referencePath', p)}
+              showToast={props.showToast}
+            />
+          ) : null}
+          <Slider
+            label="Nhiệt độ màu (Temp)"
+            value={num('temp', 0)}
+            min={-100}
+            max={100}
+            format={(v) => (v === 0 ? 'Tự động' : v > 0 ? `+${v}` : `${v}`)}
+            onChange={(v) => setParam('temp', v)}
+          />
+          <Slider
+            label="Tint"
+            value={num('tint', 0)}
+            min={-100}
+            max={100}
+            format={(v) => (v === 0 ? 'Tự động' : v > 0 ? `+${v}` : `${v}`)}
+            onChange={(v) => setParam('tint', v)}
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <Slider
+              label="Độ sáng"
+              value={num('brightness', 0)}
+              min={-100}
+              max={100}
+              format={(v) => (v === 0 ? 'Tự động' : v > 0 ? `+${v}` : `${v}`)}
+              onChange={(v) => setParam('brightness', v)}
+            />
+            <Slider
+              label="Tương phản"
+              value={num('contrast', 0)}
+              min={-100}
+              max={100}
+              format={(v) => (v === 0 ? 'Tự động' : v > 0 ? `+${v}` : `${v}`)}
+              onChange={(v) => setParam('contrast', v)}
+            />
+          </div>
+          <p className="text-[11px] leading-relaxed text-slate-500">
+            AI tự tính từng ảnh và đưa về mức chuẩn đồng đều; kéo thanh để
+            chỉnh tay thêm.
+          </p>
+        </div>
+      )
+
+    case 'preset-lut':
+      return (
+        <LutParams
+          params={params}
+          setParam={setParam}
+          previewPath={props.previewPath}
+          showToast={props.showToast}
+        />
+      )
+
+    case 'lighting': {
+      const ai = bool('aiRelight')
+      return (
+        <div className="space-y-3">
+          <Slider
+            label="Độ sáng"
+            value={num('brightness', 0)}
+            min={-100}
+            max={100}
+            format={(v) => (v > 0 ? `+${v}` : `${v}`)}
+            onChange={(v) => setParam('brightness', v)}
+          />
+          <Slider
+            label="Tương phản"
+            value={num('contrast', 0)}
+            min={-100}
+            max={100}
+            format={(v) => (v > 0 ? `+${v}` : `${v}`)}
+            onChange={(v) => setParam('contrast', v)}
+          />
+          <Slider
+            label="Độ bão hòa"
+            value={num('saturation', 0)}
+            min={-100}
+            max={100}
+            format={(v) => (v > 0 ? `+${v}` : `${v}`)}
+            onChange={(v) => setParam('saturation', v)}
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <Slider
+              label="Temp"
+              value={num('temp', 0)}
+              min={-100}
+              max={100}
+              format={(v) => (v > 0 ? `+${v}` : `${v}`)}
+              onChange={(v) => setParam('temp', v)}
+            />
+            <Slider
+              label="Tint"
+              value={num('tint', 0)}
+              min={-100}
+              max={100}
+              format={(v) => (v > 0 ? `+${v}` : `${v}`)}
+              onChange={(v) => setParam('tint', v)}
+            />
+          </div>
+          {mode === 'single' ? (
+            <>
+              <Toggle
+                label="Đổi sáng thật bằng AI"
+                value={ai}
+                onChange={(v) => setParam('aiRelight', v)}
+                hint="chạy trong hàng đợi"
+              />
+              {ai ? (
+                <Field label="Ánh sáng mới">
+                  <input
+                    value={str('relightRequest')}
+                    onChange={(e) =>
+                      setParam('relightRequest', e.target.value)
+                    }
+                    placeholder="vd: nắng hoàng hôn ấm từ bên trái"
+                    className={inputCls}
+                  />
+                </Field>
+              ) : null}
+            </>
+          ) : (
+            <p className="text-[11px] leading-relaxed text-slate-500">
+              Hàng loạt chỉ chạy phần chỉnh sáng nhanh. Đổi sáng thật bằng
+              AI nằm ở Ảnh đơn.
+            </p>
+          )}
+        </div>
+      )
+    }
+
+    case 'variant':
+      return (
+        <div className="space-y-3">
+          <Field label="Số biến thể">
+            <ChoiceRow
+              options={[
+                { value: '2', label: '2' },
+                { value: '4', label: '4' },
+                { value: '6', label: '6' },
+                { value: '8', label: '8' },
+              ]}
+              value={String(num('count', 4))}
+              onChange={(v) => setParam('count', Number(v))}
+            />
+          </Field>
+          <Slider
+            label="Mức khác biệt"
+            value={num('strength', 0.5)}
+            min={0.1}
+            max={1}
+            step={0.05}
+            format={strengthFmt}
+            onChange={(v) => setParam('strength', v)}
+          />
+        </div>
+      )
+
+    case 'style':
+      return (
+        <div className="space-y-3">
+          <Field label="Phong cách">
+            <ChoiceRow
+              options={EDIT_STYLES.map((s) => ({
+                value: s.name,
+                label: s.name,
+              }))}
+              value={str('styleName', 'Điện ảnh')}
+              onChange={(v) => setParam('styleName', v)}
+            />
+          </Field>
+          {strengthSlider}
+        </div>
+      )
+
+    case 'straighten-crop': {
+      const auto = bool('autoStraighten', true)
+      return (
+        <div className="space-y-3">
+          <Toggle
+            label="Tự động căn thẳng chân trời"
+            value={auto}
+            onChange={(v) => setParam('autoStraighten', v)}
+          />
+          {!auto ? (
+            <Slider
+              label="Góc xoay tay"
+              value={num('manualAngle', 0)}
+              min={-30}
+              max={30}
+              step={0.5}
+              format={(v) => `${v}°`}
+              onChange={(v) => setParam('manualAngle', v)}
+            />
+          ) : null}
+          <Field label="Tỷ lệ cắt">
+            <ChoiceRow
+              options={CROP_RATIOS}
+              value={str('ratio', '4:5')}
+              onChange={(v) => setParam('ratio', v)}
+            />
+          </Field>
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Vị trí cắt">
+              <select
+                value={str('position', 'center')}
+                onChange={(e) => setParam('position', e.target.value)}
+                className={inputCls}
+              >
+                <option value="center">Giữa</option>
+                <option value="top">Trên</option>
+                <option value="bottom">Dưới</option>
+                <option value="left">Trái</option>
+                <option value="right">Phải</option>
+              </select>
+            </Field>
+            <Field label="Góc xoay tối đa">
+              <select
+                value={String(num('maxAngle', 15))}
+                onChange={(e) => setParam('maxAngle', Number(e.target.value))}
+                className={inputCls}
+              >
+                <option value="10">±10°</option>
+                <option value="15">±15°</option>
+                <option value="30">±30°</option>
+              </select>
+            </Field>
+          </div>
+          <p className="text-[11px] leading-relaxed text-slate-500">
+            Ảnh không rõ chân trời sẽ giữ nguyên góc và ghi chú trong kết
+            quả.
+          </p>
+        </div>
+      )
+    }
+
+    case 'remove-watermark': {
+      const regionMode = str('regionMode', 'box') as 'box' | 'mask' | 'auto'
+      return (
+        <div className="space-y-3">
+          <Field label="Vùng watermark">
+            <ChoiceRow
+              options={[
+                { value: 'box', label: 'Khung chữ nhật' },
+                { value: 'mask', label: 'Vẽ mask' },
+                { value: 'auto', label: 'Tự động tìm', badge: 'API' },
+              ]}
+              value={regionMode}
+              onChange={(v) => {
+                setParam('regionMode', v)
+                props.onRegionModeChange(v)
+              }}
+            />
+          </Field>
+          {regionMode === 'auto' && mode === 'single' ? (
+            <button
+              className={smallBtnCls}
+              disabled={!props.previewPath || props.autoDetectBusy}
+              onClick={props.onAutoDetectWatermark}
+            >
+              {props.autoDetectBusy ? (
+                <Loader2 size={12} className="animate-spin" />
+              ) : (
+                <Sparkles size={12} />
+              )}
+              Tìm watermark ngay
+            </button>
+          ) : null}
+          {mode === 'batch' ? (
+            <Toggle
+              label="1 mask dùng chung cho cả batch"
+              value={bool('sharedMask', true)}
+              onChange={(v) => setParam('sharedMask', v)}
+              hint="watermark cùng vị trí"
+            />
+          ) : null}
+          <Slider
+            label="Mức sửa"
+            value={num('strength', 0.7)}
+            min={0.1}
+            max={1}
+            step={0.05}
+            format={strengthFmt}
+            onChange={(v) => setParam('strength', v)}
+          />
+          <p className="text-[11px] leading-relaxed text-slate-500">
+            AI lấp vùng watermark theo bối cảnh xung quanh; ngoài vùng
+            mask giữ nguyên 100%.
+          </p>
+        </div>
+      )
+    }
+
+    case 'logo':
+      return (
+        <div className="space-y-3">
+          <Field label="File logo (PNG nền trong suốt)">
+            <div className="flex gap-2">
+              <input
+                value={str('logoPath')}
+                onChange={(e) => setParam('logoPath', e.target.value)}
+                placeholder="Chưa chọn logo"
+                className={inputCls}
+              />
+              <button
+                className={`${smallBtnCls} shrink-0`}
+                onClick={() => {
+                  void editApi()
+                    .pickLogo()
+                    .then((p) => {
+                      if (p) setParam('logoPath', p)
+                    })
+                    .catch((e) =>
+                      props.showToast(`Chọn logo thất bại: ${errText(e)}`)
+                    )
+                }}
+              >
+                <FolderOpen size={12} /> Chọn…
+              </button>
+            </div>
+          </Field>
+          <Field label="Vị trí">
+            <ChoiceRow
+              options={[
+                { value: 'tl', label: 'Trên trái' },
+                { value: 'tr', label: 'Trên phải' },
+                { value: 'bl', label: 'Dưới trái' },
+                { value: 'br', label: 'Dưới phải' },
+                { value: 'center', label: 'Giữa' },
+              ]}
+              value={str('position', 'br')}
+              onChange={(v) => setParam('position', v)}
+            />
+          </Field>
+          <Slider
+            label="Kích thước (% chiều rộng ảnh)"
+            value={num('scalePct', 15)}
+            min={3}
+            max={60}
+            format={(v) => `${v}%`}
+            onChange={(v) => setParam('scalePct', v)}
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <Slider
+              label="Độ rõ"
+              value={num('opacity', 90)}
+              min={5}
+              max={100}
+              format={(v) => `${v}%`}
+              onChange={(v) => setParam('opacity', v)}
+            />
+            <Slider
+              label="Lề"
+              value={num('marginPx', 24)}
+              min={0}
+              max={200}
+              format={(v) => `${v}px`}
+              onChange={(v) => setParam('marginPx', v)}
+            />
+          </div>
+        </div>
+      )
+
+    case 'compress': {
+      const fmt = str('format', 'jpg')
+      return (
+        <div className="space-y-3">
+          <Field label="Định dạng ra">
+            <ChoiceRow
+              options={[
+                { value: 'jpg', label: 'JPG' },
+                { value: 'png', label: 'PNG' },
+                { value: 'webp', label: 'WebP' },
+              ]}
+              value={fmt}
+              onChange={(v) => setParam('format', v)}
+            />
+          </Field>
+          {fmt !== 'png' ? (
+            <Slider
+              label="Chất lượng"
+              value={num('quality', 85)}
+              min={30}
+              max={100}
+              onChange={(v) => setParam('quality', v)}
+            />
+          ) : null}
+          <Field label="Cạnh dài tối đa (px, trống = giữ nguyên)">
+            <input
+              type="number"
+              min={0}
+              step={100}
+              value={
+                typeof params.maxLongEdge === 'number'
+                  ? params.maxLongEdge
+                  : ''
+              }
+              onChange={(e) => {
+                const v = Number(e.target.value)
+                setParam(
+                  'maxLongEdge',
+                  e.target.value === '' || !Number.isFinite(v) || v <= 0
+                    ? undefined
+                    : v
+                )
+              }}
+              placeholder="vd 2048"
+              className={inputCls}
+            />
+          </Field>
+        </div>
+      )
+    }
+
+    case 'collage':
+      return (
+        <div className="space-y-3">
+          <Field label="Kiểu ghép">
+            <ChoiceRow
+              options={[
+                { value: 'grid', label: 'Lưới' },
+                { value: 'row', label: 'Hàng ngang' },
+                { value: 'column', label: 'Cột dọc' },
+              ]}
+              value={str('layout', 'grid')}
+              onChange={(v) => setParam('layout', v)}
+            />
+          </Field>
+          {str('layout', 'grid') === 'grid' ? (
+            <Slider
+              label="Số cột"
+              value={num('columns', 3)}
+              min={1}
+              max={6}
+              onChange={(v) => setParam('columns', v)}
+            />
+          ) : null}
+          <div className="grid grid-cols-2 gap-3">
+            <Slider
+              label="Khoảng cách"
+              value={num('gap', 8)}
+              min={0}
+              max={64}
+              format={(v) => `${v}px`}
+              onChange={(v) => setParam('gap', v)}
+            />
+            <Field label="Màu nền">
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={str('bgColor', '#111827')}
+                  onChange={(e) => setParam('bgColor', e.target.value)}
+                  className="h-9 w-12 cursor-pointer rounded border border-slate-700 bg-slate-900"
+                />
+                <span className="text-xs text-slate-400">
+                  {str('bgColor', '#111827')}
+                </span>
+              </div>
+            </Field>
+          </div>
+          <p className="text-[11px] leading-relaxed text-slate-500">
+            {mode === 'single'
+              ? 'Thêm ít nhất 2 ảnh ở phần Ảnh nguồn để ghép.'
+              : 'Ghép tất cả ảnh đã chọn thành 1 ảnh kết quả.'}
+          </p>
+        </div>
+      )
+
+    case 'describe':
+      return (
+        <p className="text-[11px] leading-relaxed text-slate-500">
+          AI đọc ảnh và viết mô tả tiếng Việt kèm gợi ý sửa. Kết quả hiện
+          trên card, bấm Sao chép để lấy text làm prompt.
+        </p>
+      )
+
+    default:
+      return null
+  }
+}
+
+/** Chọn ảnh nền/mẫu: ô đường dẫn + nút chọn + thumbnail. */
+function BgImagePicker({
+  label = 'Ảnh nền',
+  value,
+  onChange,
+  showToast,
+}: {
+  label?: string
+  value: string
+  onChange: (path: string) => void
+  showToast: (msg: string) => void
+}) {
+  const [thumb, setThumb] = useState<string | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    if (!value) {
+      setThumb(null)
+      return
+    }
+    editDataUrl(value, 240)
+      .then((u) => {
+        if (!cancelled) setThumb(u)
+      })
+      .catch(() => {
+        if (!cancelled) setThumb(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [value])
+  return (
+    <Field label={label}>
+      <div className="flex items-start gap-2">
+        {thumb ? (
+          <img
+            src={thumb}
+            alt=""
+            className="h-10 w-14 shrink-0 rounded border border-slate-700 object-cover"
+          />
+        ) : null}
+        <div className="min-w-0 flex-1">
+          <div className="flex gap-2">
+            <input
+              value={value}
+              onChange={(e) => onChange(e.target.value)}
+              placeholder="Chưa chọn ảnh"
+              className={inputCls}
+            />
+            <button
+              className={`${smallBtnCls} shrink-0`}
+              onClick={() => {
+                void editApi()
+                  .pickImage()
+                  .then((p) => {
+                    if (p) onChange(p)
+                  })
+                  .catch((e) =>
+                    showToast(`Chọn ảnh thất bại: ${errText(e)}`)
+                  )
+              }}
+            >
+              <FolderOpen size={12} /> Chọn…
+            </button>
+          </div>
+          {value ? (
+            <p className="mt-1 truncate text-[11px] text-slate-500">
+              {baseName(value)}
+            </p>
+          ) : null}
+        </div>
+      </div>
+    </Field>
+  )
+}
+
+/** Preset / LUT: lưới xem trước trên ảnh đầu + chọn file .cube. */
+function LutParams({
+  params,
+  setParam,
+  previewPath,
+  showToast,
+}: {
+  params: Record<string, unknown>
+  setParam: (key: string, value: unknown) => void
+  previewPath: string | null
+  showToast: (msg: string) => void
+}) {
+  const [presets, setPresets] = useState<{ id: string; name: string }[]>([])
+  const [previews, setPreviews] = useState<Record<string, string>>({})
+  const [original, setOriginal] = useState<string | null>(null)
+  const strength = numParam(params, 'strength', 70)
+  const presetId = strParam(params, 'presetId')
+  const cubePath = strParam(params, 'cubePath')
+  const debounceRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    editApi()
+      .lutPresets()
+      .then((list) => {
+        if (!cancelled) setPresets(list)
+      })
+      .catch(() => {
+        if (!cancelled) setPresets([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // Xem trước: ảnh gốc + từng preset áp lên ảnh đầu danh sách.
+  useEffect(() => {
+    if (!previewPath) {
+      setOriginal(null)
+      setPreviews({})
+      return
+    }
+    let cancelled = false
+    editDataUrl(previewPath, 320)
+      .then((u) => {
+        if (!cancelled) setOriginal(u)
+      })
+      .catch(() => undefined)
+    if (debounceRef.current !== null) {
+      window.clearTimeout(debounceRef.current)
+    }
+    debounceRef.current = window.setTimeout(() => {
+      void (async () => {
+        const next: Record<string, string> = {}
+        for (const p of presets) {
+          if (cancelled) return
+          try {
+            next[p.id] = await editApi().previewLut(
+              previewPath,
+              p.id,
+              '',
+              strength
+            )
+          } catch {
+            // preset lỗi thì bỏ qua ô xem trước đó
+          }
+        }
+        if (cubePath && !cancelled) {
+          try {
+            next.__cube = await editApi().previewLut(
+              previewPath,
+              '',
+              cubePath,
+              strength
+            )
+          } catch {
+            // ignore
+          }
+        }
+        if (!cancelled) setPreviews(next)
+      })()
+    }, 250)
+    return () => {
+      cancelled = true
+    }
+  }, [previewPath, presets, strength, cubePath])
+
+  const tileCls = (active: boolean) =>
+    `overflow-hidden rounded-lg border text-left ${
+      active
+        ? 'border-indigo-500 ring-1 ring-indigo-500'
+        : 'border-slate-700 hover:border-slate-500'
+    }`
+
+  return (
+    <div className="space-y-3">
+      <Field label="Preset màu (xem trước trên ảnh đầu danh sách)">
+        <div className="grid grid-cols-3 gap-2">
+          <button
+            className={tileCls(!presetId && !cubePath)}
+            onClick={() => {
+              setParam('presetId', '')
+              setParam('cubePath', '')
+            }}
+          >
+            {original ? (
+              <img
+                src={original}
+                alt=""
+                className="h-11 w-full object-cover"
+              />
+            ) : (
+              <div className="h-11 w-full bg-slate-800" />
+            )}
+            <span className="block px-1.5 py-1 text-[10px] text-slate-300">
+              Gốc
+            </span>
+          </button>
+          {presets.map((p) => (
+            <button
+              key={p.id}
+              className={tileCls(presetId === p.id && !cubePath)}
+              onClick={() => {
+                setParam('presetId', p.id)
+                setParam('cubePath', '')
+              }}
+            >
+              {previews[p.id] ? (
+                <img
+                  src={previews[p.id]}
+                  alt=""
+                  className="h-11 w-full object-cover"
+                />
+              ) : (
+                <div className="flex h-11 w-full items-center justify-center bg-slate-800 text-[10px] text-slate-500">
+                  {previewPath ? '…' : 'Chưa có ảnh'}
+                </div>
+              )}
+              <span
+                className={`block px-1.5 py-1 text-[10px] ${
+                  presetId === p.id && !cubePath
+                    ? 'font-semibold text-indigo-200'
+                    : 'text-slate-300'
+                }`}
+              >
+                {p.name}
+                {presetId === p.id && !cubePath ? ' ✓' : ''}
+              </span>
+            </button>
+          ))}
+          {cubePath ? (
+            <button
+              className={tileCls(true)}
+              onClick={() => setParam('presetId', '')}
+            >
+              {previews.__cube ? (
+                <img
+                  src={previews.__cube}
+                  alt=""
+                  className="h-11 w-full object-cover"
+                />
+              ) : (
+                <div className="h-11 w-full bg-slate-800" />
+              )}
+              <span className="block truncate px-1.5 py-1 text-[10px] font-semibold text-indigo-200">
+                {baseName(cubePath)} ✓
+              </span>
+            </button>
+          ) : null}
+        </div>
+      </Field>
+      <div className="flex gap-2">
+        <input
+          value={cubePath}
+          onChange={(e) => setParam('cubePath', e.target.value)}
+          placeholder="File .cube của bạn (để trống = dùng preset)"
+          className={inputCls}
+        />
+        <button
+          className={`${smallBtnCls} shrink-0`}
+          onClick={() => {
+            void editApi()
+              .pickCube()
+              .then((p) => {
+                if (p) {
+                  setParam('cubePath', p)
+                  setParam('presetId', '')
+                }
+              })
+              .catch((e) =>
+                showToast(`Chọn file .cube thất bại: ${errText(e)}`)
+              )
+          }}
+        >
+          <FolderOpen size={12} /> Chọn .cube…
+        </button>
+      </div>
+      <Slider
+        label="Cường độ"
+        value={strength}
+        min={0}
+        max={100}
+        format={(v) => `${v}%`}
+        onChange={(v) => setParam('strength', v)}
+      />
+      <p className="text-[11px] leading-relaxed text-slate-500">
+        Bấm chạy là áp preset lên toàn bộ danh sách.
+      </p>
+    </div>
+  )
+}

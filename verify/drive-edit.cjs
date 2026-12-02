@@ -1,0 +1,310 @@
+// Kiểm chứng tab Sửa ảnh v2: stub ComfyUI + app đóng gói dưới Xvfb.
+// Luồng:
+//  1. Mở tab Xưởng Edit / Chỉnh sửa -> lưới công cụ + Phục hồi ảnh cũ + nhãn API.
+//  2. ffmpeg chạy ngay: Cân bằng sáng & màu qua IPC -> card kết quả hiện trên UI.
+//  3. Chấp nhận -> file lưu + sidecar .edit.json, hash ảnh gốc không đổi.
+//  4. H3 hàng đợi: Xóa watermark (box) qua stub -> job edit done + card kết quả.
+//  5. Phục hồi ảnh cũ qua stub -> job done, prompt gửi stub chứa câu phục hồi.
+//  6. So sánh kéo-thả mở được. Hàng loạt: seg + chạy batch 2 ảnh qua IPC.
+//  7. Tab Tạo ảnh không lẫn job edit. Cài đặt có mục ESRGAN + nút Chọn file.
+const { spawn, execFileSync } = require('node:child_process')
+const fs = require('node:fs')
+const path = require('node:path')
+const crypto = require('node:crypto')
+
+const ROOT = path.resolve(__dirname, '..')
+const VERIFY = __dirname
+const HOME = '/tmp/xa3-home-edit'
+const SRC_DIR = '/tmp/xa3-edit-src'
+const CDP_PORT = 9225
+const RESULTS = []
+
+function check(name, ok, detail = '') {
+  RESULTS.push({ name, ok, detail })
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ' — ' + detail : ''}`)
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+async function waitFor(fn, timeoutMs, label) {
+  const t0 = Date.now()
+  let lastErr = ''
+  while (Date.now() - t0 < timeoutMs) {
+    try {
+      const v = await fn()
+      if (v) return v
+    } catch (e) {
+      lastErr = String(e && e.message ? e.message : e)
+    }
+    await sleep(500)
+  }
+  throw new Error(`timeout waiting for ${label}: ${lastErr}`)
+}
+function spawnLogged(cmd, args, opts, tag) {
+  const logFile = path.join(VERIFY, `${tag}.log`)
+  const stream = fs.createWriteStream(logFile, { flags: 'w' })
+  const p = spawn(cmd, args, { ...opts, stdio: ['ignore', 'pipe', 'pipe'] })
+  p.stdout.on('data', (d) => stream.write(d))
+  p.stderr.on('data', (d) => stream.write(d))
+  return p
+}
+const sha256 = (f) =>
+  crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex')
+
+let ws
+let msgId = 0
+const pending = new Map()
+function cdpSend(method, params = {}) {
+  return new Promise((resolve, reject) => {
+    const id = ++msgId
+    pending.set(id, { resolve, reject })
+    ws.send(JSON.stringify({ id, method, params }))
+    setTimeout(() => {
+      if (pending.has(id)) {
+        pending.delete(id)
+        reject(new Error(`CDP timeout: ${method}`))
+      }
+    }, 30000)
+  })
+}
+async function evalJs(expression) {
+  const r = await cdpSend('Runtime.evaluate', {
+    expression,
+    awaitPromise: true,
+    returnByValue: true,
+  })
+  if (r.exceptionDetails) {
+    throw new Error(
+      'evaluate failed: ' + JSON.stringify(r.exceptionDetails).slice(0, 600)
+    )
+  }
+  return r.result.value
+}
+async function screenshot(name) {
+  const r = await cdpSend('Page.captureScreenshot', { format: 'png' })
+  const file = path.join(VERIFY, name)
+  fs.writeFileSync(file, Buffer.from(r.data, 'base64'))
+  console.log(`screenshot: ${file}`)
+}
+const bodyText = () => evalJs('document.body.innerText')
+async function clickText(text) {
+  const ok = await evalJs(`(() => {
+    const els = [...document.querySelectorAll('button')];
+    const el = els.find(e => e.innerText && e.innerText.includes(${JSON.stringify(text)}) && e.offsetParent !== null);
+    if (!el) return false;
+    el.click();
+    return true;
+  })()`)
+  if (!ok) throw new Error('không thấy nút: ' + text)
+}
+
+async function main() {
+  // Ảnh nguồn mẫu: ảnh vàng ố (cân bằng sửa được) + ảnh thường
+  fs.rmSync(SRC_DIR, { recursive: true, force: true })
+  fs.mkdirSync(SRC_DIR, { recursive: true })
+  const sample = path.join(VERIFY, 'sample.png')
+  const yellow = path.join(SRC_DIR, 'edit-src-zzz.png')
+  execFileSync('ffmpeg', [
+    '-y', '-i', sample,
+    '-vf', 'colorbalance=rs=.35:gs=.1:bs=-.35,eq=contrast=0.7:brightness=0.05',
+    yellow,
+  ])
+  const plain = path.join(SRC_DIR, 'edit-src-plain.png')
+  fs.copyFileSync(sample, plain)
+  const hashBefore = sha256(yellow)
+
+  const stub = spawnLogged('node', [path.join(VERIFY, 'stub-comfy.cjs')], { cwd: ROOT }, 'stub-edit')
+  await waitFor(async () => {
+    const r = await fetch('http://127.0.0.1:8188/system_stats')
+    return r.ok
+  }, 15000, 'stub /system_stats')
+
+  fs.rmSync(HOME, { recursive: true, force: true })
+  fs.mkdirSync(HOME, { recursive: true })
+  const electronBin = path.join(ROOT, 'release', 'linux-unpacked', 'xuong-anh-h3')
+  const app = spawnLogged(
+    'xvfb-run',
+    ['-a', electronBin, '--remote-debugging-port=' + CDP_PORT, '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage'],
+    { cwd: ROOT, env: { ...process.env, HOME, ELECTRON_DISABLE_SANDBOX: '1' } },
+    'app-edit'
+  )
+  try {
+    await waitFor(async () => {
+      const r = await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)
+      return r.ok
+    }, 60000, 'CDP /json/version')
+    const targets = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json()
+    const page = targets.find((t) => t.type === 'page')
+    if (!page) throw new Error('no page target')
+    ws = new WebSocket(page.webSocketDebuggerUrl)
+    await new Promise((resolve, reject) => {
+      ws.onopen = resolve
+      ws.onerror = (e) => reject(new Error('ws error ' + JSON.stringify(e)))
+    })
+    ws.onmessage = (ev) => {
+      const m = JSON.parse(ev.data)
+      if (m.id && pending.has(m.id)) {
+        pending.get(m.id).resolve(m.result)
+        pending.delete(m.id)
+      }
+    }
+    await cdpSend('Runtime.enable')
+    await cdpSend('Page.enable')
+    await cdpSend('Emulation.setDeviceMetricsOverride', {
+      width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false,
+    })
+    await waitFor(async () => {
+      const t = await bodyText()
+      return t && t.includes('Xưởng Ảnh H3') ? true : null
+    }, 30000, 'header')
+
+    // 1. Mở tab Sửa ảnh
+    await clickText('Xưởng Edit / Chỉnh sửa')
+    await waitFor(async () => {
+      const t = await bodyText()
+      return t.includes('Phục hồi ảnh cũ') ? true : null
+    }, 15000, 'tab Sửa ảnh')
+    const t1 = await bodyText()
+    check('Tab Sửa ảnh: có Phục hồi ảnh cũ + Sửa prompt + Xóa nền',
+      t1.includes('Phục hồi ảnh cũ') && t1.includes('Sửa prompt') && t1.includes('Xóa nền'))
+    check('Tab Sửa ảnh: có nhãn API cho Mô tả ảnh', t1.includes('Mô tả ảnh') && t1.includes('API'))
+    check('Tab Sửa ảnh: không ghi nhãn engine ffmpeg/H3 trên ô công cụ',
+      !/ffmpeg/i.test(t1))
+    await screenshot('12-edit-single.png')
+
+    const output = { dir: '', prefix: '', format: 'keep', skipExisting: false, keepSubfolders: false }
+
+    // 2. ffmpeg chạy ngay: Cân bằng sáng & màu
+    await evalJs(`window.api.edit.runImmediate(${JSON.stringify({
+      toolId: 'auto-balance', mode: 'single', sources: [yellow],
+      params: { mode: 'auto', strength: 80, temp: 0, tint: 0, brightness: 0, contrast: 0 },
+      output,
+    })})`)
+    const balResult = await waitFor(async () => {
+      const rs = await evalJs('window.api.edit.results()')
+      const r = (rs || []).find((x) => x.toolId === 'auto-balance' && x.sourcePath === yellow)
+      return r && r.status === 'done' ? r : null
+    }, 30000, 'auto-balance done')
+    check('Cân bằng chạy ngay ra kết quả', !!balResult.resultPath && fs.existsSync(balResult.resultPath), balResult.resultPath)
+    await waitFor(async () => {
+      const t = await bodyText()
+      return t.includes('edit-src-zzz.png') && t.includes('Chấp nhận') ? true : null
+    }, 15000, 'card kết quả trên UI')
+    check('Card kết quả hiện trên UI', true)
+    await screenshot('13-edit-result.png')
+
+    // 3. Chấp nhận -> sidecar + gốc nguyên vẹn
+    const accepted = await evalJs(`window.api.edit.acceptResult(${JSON.stringify(balResult.id)})`)
+    check('Chấp nhận lưu file', !!accepted.savedPath && fs.existsSync(accepted.savedPath), accepted.savedPath)
+    const sidecar = accepted.savedPath.replace(/\.[^.]+$/, '.edit.json')
+    let sidecarOk = false
+    let sidecarOps = 0
+    if (fs.existsSync(sidecar)) {
+      const sc = JSON.parse(fs.readFileSync(sidecar, 'utf8'))
+      sidecarOps = (sc.operations || []).length
+      sidecarOk = sidecarOps === 1 && sc.operations[0].toolId === 'auto-balance' && sc.original.name === 'edit-src-zzz.png'
+    }
+    check('Sidecar .edit.json đúng 1 bước + gốc đúng', sidecarOk, sidecar)
+    check('Ảnh gốc không đổi (hash)', sha256(yellow) === hashBefore)
+    check('File lưu không đè ảnh gốc', accepted.savedPath !== yellow, accepted.savedPath)
+
+    // 4. H3 hàng đợi: Xóa watermark theo khung
+    const q = await evalJs(`window.api.edit.queue(${JSON.stringify({
+      toolId: 'remove-watermark', mode: 'single', sources: [plain],
+      params: { regionMode: 'box', box: { x: 0.7, y: 0.85, w: 0.25, h: 0.1 }, sharedMask: false, strength: 0.7 },
+      output,
+    })})`)
+    check('Xóa watermark vào hàng đợi', Array.isArray(q.jobIds) && q.jobIds.length === 1, JSON.stringify(q))
+    const wmResult = await waitFor(async () => {
+      const rs = await evalJs('window.api.edit.results()')
+      const r = (rs || []).find((x) => x.toolId === 'remove-watermark' && x.sourcePath === plain)
+      return r && (r.status === 'done' || r.status === 'failed') ? r : null
+    }, 90000, 'watermark done')
+    check('Xóa watermark H3 (stub) ra kết quả ghép mask',
+      wmResult.status === 'done' && !!wmResult.resultPath && fs.existsSync(wmResult.resultPath),
+      wmResult.note || wmResult.resultPath)
+
+    // 5. Phục hồi ảnh cũ qua stub
+    await evalJs(`window.api.edit.queue(${JSON.stringify({
+      toolId: 'restore-old', mode: 'single', sources: [yellow],
+      params: { strength: 0.7, fixScratches: true, fixColor: true, sharpen: true, colorize: false, faceEnhance: false, preClean: true },
+      output,
+    })})`)
+    const rsResult = await waitFor(async () => {
+      const rs = await evalJs('window.api.edit.results()')
+      const r = (rs || []).find((x) => x.toolId === 'restore-old' && x.sourcePath === yellow)
+      return r && (r.status === 'done' || r.status === 'failed') ? r : null
+    }, 90000, 'restore done')
+    check('Phục hồi ảnh cũ (stub) ra kết quả',
+      rsResult.status === 'done' && !!rsResult.resultPath && fs.existsSync(rsResult.resultPath),
+      rsResult.note || rsResult.resultPath)
+    const promptLog = fs.readFileSync(path.join(VERIFY, 'prompt-log.jsonl'), 'utf8')
+    check('Prompt phục hồi gửi stub chứa mẫu cứng',
+      promptLog.includes('Restore this old damaged photograph'))
+
+    // 6. So sánh kéo-thả
+    await clickText('So sánh')
+    await waitFor(async () => {
+      const t = await bodyText()
+      return t.includes('TRƯỚC') && t.includes('SAU') ? true : null
+    }, 15000, 'popup so sánh')
+    check('Popup so sánh TRƯỚC/SAU mở được', true)
+    await screenshot('14-edit-compare.png')
+    await cdpSend('Input.dispatchKeyEvent', {
+      type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27,
+    })
+    await cdpSend('Input.dispatchKeyEvent', {
+      type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27,
+    })
+    await waitFor(async () => {
+      const t = await bodyText()
+      return !t.includes('Sửa tiếp từ kết quả') ? true : null
+    }, 10000, 'Esc đóng popup so sánh')
+    check('Esc đóng popup so sánh', true)
+
+    // Hàng loạt: seg + batch qua IPC
+    await clickText('Hàng loạt')
+    await sleep(800)
+    await screenshot('15-edit-batch.png')
+    await evalJs(`window.api.edit.runImmediate(${JSON.stringify({
+      toolId: 'compress', mode: 'batch', sources: [yellow, plain],
+      params: { format: 'jpg', quality: 80 },
+      output,
+    })})`)
+    const batchResults = await waitFor(async () => {
+      const rs = await evalJs('window.api.edit.results()')
+      const done = (rs || []).filter((x) => x.toolId === 'compress' && x.status === 'done')
+      return done.length >= 2 ? done : null
+    }, 30000, 'batch compress done')
+    check('Batch nén 2 ảnh ra 2 kết quả', batchResults.length >= 2)
+
+    // 7. Tab Tạo ảnh không lẫn job edit
+    await clickText('Xưởng tạo ảnh')
+    await sleep(1000)
+    const tCreate = await bodyText()
+    check('Tab Tạo ảnh không hiện job sửa ảnh', !tCreate.includes('edit-src-zzz'))
+
+    // Cài đặt: mục ESRGAN + nút Chọn file
+    await clickText('Cài đặt')
+    await sleep(800)
+    await clickText('Sửa ảnh')
+    await waitFor(async () => {
+      const t = await bodyText()
+      return t.includes('Nâng nét ảnh (ESRGAN)') ? true : null
+    }, 15000, 'mục ESRGAN')
+    const tSettings = await bodyText()
+    check('Cài đặt có nút Chọn file ESRGAN + Ưu tiên model nhẹ',
+      tSettings.includes('Chọn file') && tSettings.includes('Ưu tiên model nhẹ'))
+    await screenshot('16-edit-settings.png')
+  } finally {
+    try { app.kill('SIGKILL') } catch {}
+    try { stub.kill('SIGKILL') } catch {}
+  }
+
+  const failed = RESULTS.filter((r) => !r.ok)
+  console.log(`\n${RESULTS.length - failed.length}/${RESULTS.length} PASS`)
+  process.exit(failed.length ? 1 : 0)
+}
+
+main().catch((e) => {
+  console.error('DRIVE FAIL:', e.message)
+  process.exit(1)
+})

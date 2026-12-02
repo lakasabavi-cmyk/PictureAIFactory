@@ -1,0 +1,1367 @@
+// Pipeline hàng đợi cho công cụ H3 + model GPU: submit H3 sửa trên tham
+// chiếu (ảnh nguồn = Picture 1), chờ kết quả, hậu xử lý (ghép mask, dán
+// gốc mở rộng khung, retouch chân dung, tách nền, nâng nét).
+import fs from 'node:fs'
+import path from 'node:path'
+import { randomUUID } from 'node:crypto'
+import {
+  detectOverrides,
+  getHistoryOne,
+  getObjectInfo,
+  graphToApi,
+  loraOptionsFromObjectInfo,
+  submitPrompt,
+  uploadImage,
+  viewUrl,
+  type GraphWorkflow,
+} from '../comfy'
+import { loadSettings } from '../settings'
+import { log } from '../logger'
+import {
+  applyFilter,
+  compositeOverBackground,
+  compositeWithMask,
+  convertImage,
+  maskFromBox,
+  overlayAt,
+  padCanvas,
+  probeImageSize,
+  readRawRgb,
+  readRawRgbSized,
+  runFfmpeg,
+  writeRawRgb,
+} from './ffmpeg'
+import { computeStats } from './stats'
+import {
+  denoiseOnly,
+  removeBgWithMask,
+  applyAlphaMask,
+  toolAutoBalance,
+} from './tools'
+import { upscaleImage } from './esrgan'
+import { detectFacesDetailed, segmentSubject } from './onnx'
+import { detectWatermarkBox } from './gemini'
+import {
+  adoptResultFile,
+  addResult,
+  buildHistory,
+  deleteSidecar,
+  editModelsDir,
+  editTmpDir,
+  getSidecar,
+  newResultId,
+  publicRecord,
+  saveSidecar,
+  type EditJobSidecar,
+  type InternalEditRecord,
+} from './store'
+import type {
+  EditEngine,
+  EditProgressEvent,
+  EditRunRequest,
+  EditToolId,
+  JobRecord,
+} from '../../../src/types/ipc'
+
+export type EditDeps = {
+  send: (channel: string, payload: unknown) => void
+  loadJobs: () => JobRecord[]
+  saveJobs: (jobs: JobRecord[]) => void
+  readWorkflow: () => GraphWorkflow
+  workflowFile: () => string
+  makeUniqueFilename: (filename: string) => string
+  appPath: string
+}
+
+let deps: EditDeps | null = null
+
+export function initEditEngine(d: EditDeps): void {
+  deps = d
+}
+
+function D(): EditDeps {
+  if (!deps) throw new Error('Edit engine chưa khởi tạo')
+  return deps
+}
+
+const num = (v: unknown, fallback: number): number =>
+  typeof v === 'number' && Number.isFinite(v) ? v : fallback
+const str = (v: unknown, fallback = ''): string =>
+  typeof v === 'string' ? v : fallback
+const bool = (v: unknown, fallback = false): boolean =>
+  typeof v === 'boolean' ? v : fallback
+
+/** Engine của công cụ theo params (hợp đồng v2). */
+export function engineOf(
+  toolId: EditToolId,
+  params: Record<string, unknown>
+): EditEngine {
+  switch (toolId) {
+    case 'denoise-upscale':
+      return str(params.mode, 'auto') === 'denoise' ? 'ffmpeg' : 'gpu-model'
+    case 'lighting':
+      return bool(params.aiRelight) ? 'h3' : 'ffmpeg'
+    case 'remove-bg':
+    case 'change-bg':
+      return 'gpu-model'
+    case 'describe':
+      return 'api'
+    case 'auto-balance':
+    case 'preset-lut':
+    case 'straighten-crop':
+    case 'logo':
+    case 'compress':
+    case 'collage':
+      return 'ffmpeg'
+    case 'restore-old':
+      return 'h3'
+    default:
+      return 'h3'
+  }
+}
+
+const STYLE_EN: Record<string, string> = {
+  'Điện ảnh': 'cinematic film',
+  Anime: 'anime',
+  'Sơn dầu': 'oil painting',
+  Cyberpunk: 'cyberpunk',
+  'Cổ điển': 'vintage classic film',
+  'Tối giản': 'minimalist',
+}
+
+export const FIXED_PROMPTS = {
+  removeObject:
+    'Edit the reference image: remove the object in the marked area and fill it with a seamless continuation of the surrounding scene. Keep everything else exactly the same. Photorealistic.',
+  removeWatermark:
+    'Edit the reference image: remove the watermark or logo text in the marked area and restore the background behind it seamlessly, matching the surrounding texture, light and color. Keep everything else exactly the same. Photorealistic.',
+  expand:
+    'Extend the reference image into the blank border areas, continuing the scene seamlessly with matching light, color and detail. Keep the original central image unchanged. Photorealistic.',
+  retouch:
+    'Retouch this face photo: smooth the skin, remove blemishes, dark spots and under-eye bags, keep natural skin pores and fine texture, keep the same person, same face shape, same expression and same lighting. Photorealistic, smooth clear skin.',
+  variant:
+    'Create a new variation of the reference image with a slightly different composition and mood, keeping the same subject and identity. Photorealistic, smooth clear skin.',
+  blendBg:
+    'Blend the subject into the new background with natural light, soft shadow and matching color temperature. Keep the subject unchanged. Photorealistic.',
+}
+
+function tmpFile(ext = '.png'): string {
+  return path.join(
+    editTmpDir(),
+    `e_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}${ext}`
+  )
+}
+
+function emitProgress(ev: EditProgressEvent): void {
+  D().send('edit:progress', ev)
+}
+
+function emitResultsChanged(): void {
+  D().send('edit:results-changed', null)
+}
+
+function updateJob(jobId: string, patch: Partial<JobRecord>): JobRecord | undefined {
+  const jobs = D().loadJobs()
+  const idx = jobs.findIndex((j) => j.id === jobId)
+  if (idx < 0) return undefined
+  jobs[idx] = { ...jobs[idx], ...patch }
+  D().saveJobs(jobs)
+  return jobs[idx]
+}
+
+function jobCancelled(jobId: string): boolean {
+  return D().loadJobs().find((j) => j.id === jobId)?.status === 'cancelled'
+}
+
+/** Tỉ lệ từ chuỗi option của ResolutionSelector, vd "9:16 (Portrait...)". */
+function parseAspectOption(opt: string): number | null {
+  const m = opt.match(/(\d+(?:\.\d+)?)\s*:\s*(\d+(?:\.\d+)?)/)
+  if (!m) return null
+  return Number(m[1]) / Number(m[2])
+}
+
+function pickAspect(
+  options: string[] | undefined,
+  srcRatio: number
+): string | undefined {
+  if (!options || options.length === 0) return undefined
+  let best: string | undefined
+  let bestDist = Number.POSITIVE_INFINITY
+  for (const opt of options) {
+    const r = parseAspectOption(opt)
+    if (!r) continue
+    const dist = Math.abs(Math.log(r / srcRatio))
+    if (dist < bestDist) {
+      bestDist = dist
+      best = opt
+    }
+  }
+  return best
+}
+
+function sizeMpFor(
+  srcW: number,
+  srcH: number,
+  sizeParam: unknown,
+  strength: number,
+  draftMp: number,
+  fullMp: number
+): number {
+  const settings = loadSettings()
+  let mp: number
+  if (sizeParam === '4mp') mp = 4
+  else if (sizeParam === '16mp') mp = 16
+  else mp = Math.ceil((srcW * srcH) / 1_000_000)
+  if (settings.lightModel && strength <= 0.5 && sizeParam !== '16mp') {
+    mp = Math.min(mp, Math.max(draftMp, 4))
+  }
+  return Math.max(1, Math.min(fullMp, mp))
+}
+
+/**
+ * Submit 1 job H3 sửa ảnh: upload ảnh Picture 1 (+ Picture 2 nếu có),
+ * override prompt/seed/tỉ lệ/kích thước/Realism như luồng tạo ảnh, ghi
+ * promptId vào job. Trả promptId.
+ */
+async function submitH3(job: JobRecord, opts: {
+  picturePath: string
+  picture2Path?: string
+  prompt: string
+  strength: number
+  sizeParam?: unknown
+  srcW: number
+  srcH: number
+}): Promise<string> {
+  const settings = loadSettings()
+  const comfyUrl = settings.comfyUrl
+  const graph = D().readWorkflow()
+  let objectInfo
+  try {
+    objectInfo = await getObjectInfo(comfyUrl)
+  } catch {
+    throw new Error(
+      'Không nối được ComfyUI — mở ComfyUI rồi thử lại (kiểm tra địa chỉ ở Cài đặt)'
+    )
+  }
+  const detected = detectOverrides(graph, graphToApi(graph, objectInfo), objectInfo)
+  if (!detected.prompt) {
+    throw new Error('Không tìm thấy node prompt trong workflow — kiểm tra file workflow ở Cài đặt')
+  }
+  const slot1 = detected.pictures?.find((p) => p.slot === 1)
+  if (!slot1) {
+    throw new Error('Workflow không có slot Picture 1 để đưa ảnh nguồn vào')
+  }
+  const pictures: { slot: number; nodeId: number; input: string; filename: string }[] = []
+  const up1 = await uploadImage(
+    comfyUrl,
+    D().makeUniqueFilename(path.basename(opts.picturePath)),
+    fs.readFileSync(opts.picturePath)
+  )
+  pictures.push({ ...slot1, filename: up1.name })
+  if (opts.picture2Path) {
+    const slot2 = detected.pictures?.find((p) => p.slot === 2)
+    if (slot2) {
+      const up2 = await uploadImage(
+        comfyUrl,
+        D().makeUniqueFilename(path.basename(opts.picture2Path)),
+        fs.readFileSync(opts.picture2Path)
+      )
+      pictures.push({ ...slot2, filename: up2.name })
+    }
+  }
+  const conversion = graphToApi(graph, objectInfo, {
+    includeNodeIds: new Set(pictures.map((p) => p.nodeId)),
+  })
+  const apiPrompt = JSON.parse(JSON.stringify(conversion.api)) as typeof conversion.api
+
+  // Realism LoRA như luồng tạo ảnh.
+  let realismEffective = 0
+  let realismLoraName = ''
+  if (detected.lora) {
+    const loraOptions = loraOptionsFromObjectInfo(objectInfo)
+    if (loraOptions.length > 0) {
+      realismLoraName =
+        settings.realismLora && loraOptions.includes(settings.realismLora)
+          ? settings.realismLora
+          : (loraOptions.find((o) => /facial.*realism|realism/i.test(o)) ?? loraOptions[0])
+      realismEffective = settings.realismEnabled ? settings.realismStrength : 0
+      const loraApi = apiPrompt[String(detected.lora.nodeId)]
+      if (loraApi) {
+        loraApi.inputs[detected.lora.nameInput] = realismLoraName
+        loraApi.inputs[detected.lora.strengthInput] = realismEffective
+      }
+    }
+  }
+  const finalPrompt =
+    realismEffective > 0 &&
+    /realism/i.test(realismLoraName) &&
+    !/^\s*Facial Realism:/i.test(opts.prompt)
+      ? `Facial Realism: ${opts.prompt}`
+      : opts.prompt
+
+  apiPrompt[String(detected.prompt.nodeId)].inputs[detected.prompt.input] = finalPrompt
+  const seed = Math.floor(Math.random() * 2 ** 48)
+  if (detected.seed) {
+    apiPrompt[String(detected.seed.nodeId)].inputs[detected.seed.input] = seed
+    if (detected.seed.controlInput) {
+      apiPrompt[String(detected.seed.nodeId)].inputs[detected.seed.controlInput] = 'fixed'
+    }
+  }
+  for (const pic of pictures) {
+    const node = apiPrompt[String(pic.nodeId)]
+    if (node) node.inputs[pic.input] = pic.filename
+  }
+  const aspect = pickAspect(detected.aspect?.options, opts.srcW / opts.srcH)
+  if (detected.aspect && aspect) {
+    apiPrompt[String(detected.aspect.nodeId)].inputs[detected.aspect.input] = aspect
+  }
+  const draftMp = detected.size?.draftMp ?? 1
+  const fullMp = detected.size?.fullMp ?? 16
+  const sizeMp = sizeMpFor(opts.srcW, opts.srcH, opts.sizeParam, opts.strength, draftMp, fullMp)
+  if (detected.size) {
+    const sizeApi = apiPrompt[String(detected.size.nodeId)]
+    if (sizeApi) sizeApi.inputs[detected.size.input] = sizeMp > draftMp
+    if (sizeMp <= draftMp && detected.size.draftNodeId != null && detected.size.draftInput) {
+      const d = apiPrompt[String(detected.size.draftNodeId)]
+      if (d) d.inputs[detected.size.draftInput] = sizeMp
+    }
+    if (sizeMp > draftMp && detected.size.fullNodeId != null && detected.size.fullInput) {
+      const f = apiPrompt[String(detected.size.fullNodeId)]
+      if (f) f.inputs[detected.size.fullInput] = sizeMp
+    }
+  }
+  if (detected.saveImage) {
+    apiPrompt[String(detected.saveImage.nodeId)].inputs[detected.saveImage.input] =
+      `h3_image/edit/${job.editToolId ?? 'edit'}`
+  }
+  const { promptId, nodeErrors } = await submitPrompt(comfyUrl, apiPrompt, randomUUID())
+  if (Object.keys(nodeErrors).length > 0) {
+    log('error', '[edit] Submit có node_errors', { promptId, nodeErrors })
+    const saveId = detected.saveImage ? String(detected.saveImage.nodeId) : null
+    const excluded =
+      saveId != null &&
+      Object.values(nodeErrors).some(
+        (v) =>
+          v != null &&
+          typeof v === 'object' &&
+          Array.isArray((v as { dependent_outputs?: unknown }).dependent_outputs) &&
+          ((v as { dependent_outputs: unknown[] }).dependent_outputs).includes(saveId)
+      )
+    if (excluded) {
+      throw new Error(
+        `ComfyUI loại output lưu ảnh vì lỗi validation: ${JSON.stringify(nodeErrors).slice(0, 600)}`
+      )
+    }
+  }
+  updateJob(job.id, {
+    promptId,
+    status: 'running',
+    seed,
+    prompt: finalPrompt,
+    picture1: pictures[0].filename,
+    pictures: pictures.map(({ slot, filename }) => ({ slot, filename })),
+    realismStrength: realismEffective,
+    realismLora: realismLoraName,
+    size: sizeMp,
+    aspect: aspect ?? '',
+  })
+  log('info', '[edit] Đã submit H3', { jobId: job.id, promptId, tool: job.editToolId })
+  return promptId
+}
+
+/** Chờ job H3 xong (poll history), tải ảnh output đầu tiên về file tạm. */
+async function waitH3Output(job: JobRecord): Promise<string> {
+  const settings = loadSettings()
+  const comfyUrl = settings.comfyUrl
+  const deadline = Date.now() + 30 * 60_000
+  for (;;) {
+    if (jobCancelled(job.id)) throw new Error('Đã hủy')
+    const h = await getHistoryOne(comfyUrl, job.promptId)
+    if (h) {
+      if (h.status?.status_str === 'error') {
+        const msg = (h.status.messages ?? []).join('\n').trim()
+        throw new Error(msg ? msg.slice(0, 800) : 'ComfyUI báo lỗi lúc chạy — xem console ComfyUI')
+      }
+      for (const out of Object.values(h.outputs ?? {})) {
+        for (const img of out.images ?? []) {
+          const url = viewUrl(comfyUrl, img)
+          const res = await fetch(url)
+          if (!res.ok) throw new Error(`Tải ảnh kết quả từ ComfyUI lỗi: HTTP ${res.status}`)
+          const buf = Buffer.from(await res.arrayBuffer())
+          const ext = path.extname(img.filename).toLowerCase() || '.png'
+          const file = tmpFile(ext)
+          fs.writeFileSync(file, buf)
+          return file
+        }
+      }
+      // Có entry nhưng chưa có ảnh: nếu status success mà không ảnh → lỗi.
+      if (h.status?.status_str === 'success') {
+        throw new Error('H3 chạy xong nhưng không ra ảnh — kiểm tra workflow/ComfyUI')
+      }
+    }
+    if (Date.now() > deadline) throw new Error('H3 chạy quá 30 phút, đã dừng chờ')
+    await new Promise((r) => setTimeout(r, 3000))
+  }
+}
+
+/** Trộn ảnh sửa lên ảnh gốc theo cường độ (khi không có mask). */
+async function blendOver(
+  base: string,
+  top: string,
+  opacity: number,
+  runId?: string
+): Promise<string> {
+  const out = tmpFile()
+  if (opacity >= 0.999) {
+    fs.copyFileSync(top, out)
+    return out
+  }
+  const { width, height } = await probeImageSize(base)
+  const topResized = tmpFile()
+  await convertImage(top, topResized, { width, height, runId })
+  await runFfmpeg(
+    [
+      '-y', '-v', 'error',
+      '-i', base,
+      '-i', topResized,
+      '-filter_complex', `[0:v][1:v]blend=all_mode=normal:all_opacity=${opacity.toFixed(3)}[out]`,
+      '-map', '[out]',
+      '-frames:v', '1',
+      out,
+    ],
+    { runId }
+  )
+  return out
+}
+
+/** Ghép crop đã sửa trở lại ảnh gốc tại (x,y) với mask lông vũ. */
+async function compositeCrop(opts: {
+  original: string
+  cropEdited: string
+  maskPath: string
+  x: number
+  y: number
+  runId?: string
+}): Promise<string> {
+  const out = tmpFile()
+  const { width: cw, height: ch } = await probeImageSize(opts.cropEdited)
+  await runFfmpeg(
+    [
+      '-y', '-v', 'error',
+      '-i', opts.original,
+      '-i', opts.cropEdited,
+      '-i', opts.maskPath,
+      '-filter_complex',
+      `[2:v]scale=${cw}:${ch},format=gray[mk];[1:v]format=rgba[c];[c][mk]alphamerge[cm];[0:v][cm]overlay=${opts.x}:${opts.y}[out]`,
+      '-map', '[out]',
+      '-frames:v', '1',
+      out,
+    ],
+    { runId: opts.runId }
+  )
+  return out
+}
+
+/** Mask lông vũ hình chữ nhật bo mềm cho vùng crop mặt. */
+async function featherRectMask(w: number, h: number, runId?: string): Promise<string> {
+  const inset = Math.round(Math.min(w, h) * 0.1)
+  const sigma = Math.max(2, Math.round(Math.min(w, h) * 0.06))
+  const out = tmpFile()
+  await runFfmpeg(
+    [
+      '-y', '-v', 'error',
+      '-f', 'lavfi',
+      '-i', `color=c=black:s=${w}x${h}`,
+      '-vf',
+      `drawbox=x=${inset}:y=${inset}:w=${w - inset * 2}:h=${h - inset * 2}:color=white:t=fill,gblur=sigma=${sigma},format=gray`,
+      '-frames:v', '1',
+      out,
+    ],
+    { runId }
+  )
+  return out
+}
+
+/**
+ * Prompt H3 cứng theo mẫu (chốt 04:32 02/12 — không AI soạn prompt):
+ * h3Prompt người dùng đã sửa tay thì dùng nguyên văn; không thì chèn
+ * requestText vào mẫu cố định của công cụ.
+ */
+export function resolveEditPrompt(req: EditRunRequest): string {
+  if (req.h3Prompt && req.h3Prompt.trim()) return req.h3Prompt.trim()
+  const requestText = (req.requestText ?? '').trim()
+  if (!requestText) {
+    throw new Error('Chưa nhập yêu cầu sửa')
+  }
+  if (req.toolId === 'replace-region') {
+    return `Edit the reference image: in the marked area, ${requestText}. Blend the edited area seamlessly with the surrounding scene, matching light, color and perspective. Keep everything else exactly the same. Photorealistic, smooth clear skin.`
+  }
+  return `Edit the reference image: ${requestText}. Keep everything else exactly the same — same person, same face, same composition, same lighting unless the edit requires otherwise. Photorealistic, smooth clear skin.`
+}
+
+/** Mask cho job: từ sidecar (vẽ tay dùng chung), box, hoặc tự động tìm. */
+async function resolveMask(
+  job: JobRecord,
+  sidecar: EditJobSidecar,
+  sourcePath: string
+): Promise<string | null> {
+  const req = sidecar.req
+  const { width, height } = await probeImageSize(sourcePath)
+  if (req.toolId === 'remove-watermark') {
+    const mode = str(req.params.regionMode, 'box')
+    if (mode === 'auto') {
+      const found = await detectWatermarkBox(sourcePath)
+      sidecar.tokensUsed += found.tokensUsed
+      if (!found.box) return null
+      const mask = tmpFile()
+      await maskFromBox({ width, height, box: found.box, output: mask })
+      sidecar.tmpFiles.push(mask)
+      return mask
+    }
+    if (mode === 'box') {
+      const box = req.params.box as
+        | { x: number; y: number; w: number; h: number }
+        | undefined
+      if (!box) throw new Error('Chưa khoanh vùng watermark')
+      const mask = tmpFile()
+      await maskFromBox({ width, height, box, output: mask })
+      sidecar.tmpFiles.push(mask)
+      return mask
+    }
+  }
+  // Mask vẽ tay: file trong sidecar; batch không dùng chung thì tìm mask
+  // theo tên file (<stem>_mask.png cạnh ảnh nguồn hoặc trong params.maskDir).
+  if (sidecar.maskFile && fs.existsSync(sidecar.maskFile)) {
+    // restore-old: mask vẽ tay áp cho mọi ảnh batch (như watermark dùng chung).
+    const shared =
+      req.toolId === 'restore-old'
+        ? true
+        : bool(req.params.sharedMask, req.mode === 'single')
+    if (req.mode === 'single' || shared) return sidecar.maskFile
+  }
+  const maskDir = str(req.params.maskDir)
+  const stem = path.basename(sourcePath, path.extname(sourcePath))
+  const candidates = [
+    maskDir ? path.join(maskDir, `${stem}_mask.png`) : '',
+    path.join(path.dirname(sourcePath), `${stem}_mask.png`),
+  ].filter(Boolean)
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c
+  }
+  return sidecar.maskFile && fs.existsSync(sidecar.maskFile)
+    ? sidecar.maskFile
+    : null
+}
+
+/** Chạy H3 1 lượt: submit → chờ → tải output → resize về kích thước đích. */
+async function runH3Once(
+  job: JobRecord,
+  sidecar: EditJobSidecar,
+  opts: {
+    picturePath: string
+    picture2Path?: string
+    prompt: string
+    strength: number
+    sizeParam?: unknown
+    expectW: number
+    expectH: number
+  }
+): Promise<string> {
+  sidecar.stage = 'h3'
+  saveSidecar(job.id, sidecar)
+  await submitH3(job, {
+    picturePath: opts.picturePath,
+    picture2Path: opts.picture2Path,
+    prompt: opts.prompt,
+    strength: opts.strength,
+    sizeParam: opts.sizeParam,
+    srcW: opts.expectW,
+    srcH: opts.expectH,
+  })
+  const fresh = D().loadJobs().find((j) => j.id === job.id)
+  if (!fresh) throw new Error('Job đã bị xóa')
+  const rawOut = await waitH3Output(fresh)
+  sidecar.tmpFiles.push(rawOut)
+  const got = await probeImageSize(rawOut)
+  if (got.width === opts.expectW && got.height === opts.expectH) return rawOut
+  const resized = tmpFile()
+  await convertImage(rawOut, resized, {
+    width: opts.expectW,
+    height: opts.expectH,
+  })
+  sidecar.tmpFiles.push(resized)
+  return resized
+}
+
+/** Điều chỉnh răng/mắt/bóng dầu bằng JS trên vùng mặt (sau khi H3 mịn da). */
+async function applyFaceDetailAdjustments(opts: {
+  image: string
+  faces: Awaited<ReturnType<typeof detectFacesDetailed>>
+  teeth: number
+  eyes: number
+  oil: number
+  runId?: string
+}): Promise<string> {
+  if (opts.teeth <= 0 && opts.eyes <= 0 && opts.oil <= 0) return opts.image
+  const { width: W, height: H } = await probeImageSize(opts.image)
+  // Làm việc trên vùng bao quanh mọi khuôn mặt để buffer nhỏ.
+  let minX = W
+  let minY = H
+  let maxX = 0
+  let maxY = 0
+  for (const f of opts.faces) {
+    minX = Math.min(minX, f.box.x * W)
+    minY = Math.min(minY, f.box.y * H)
+    maxX = Math.max(maxX, (f.box.x + f.box.w) * W)
+    maxY = Math.max(maxY, (f.box.y + f.box.h) * H)
+  }
+  const padX = (maxX - minX) * 0.15
+  const padY = (maxY - minY) * 0.15
+  const rx = Math.max(0, Math.floor(minX - padX))
+  const ry = Math.max(0, Math.floor(minY - padY))
+  const rw = Math.min(W - rx, Math.ceil(maxX - minX + padX * 2))
+  const rh = Math.min(H - ry, Math.ceil(maxY - minY + padY * 2))
+  const regionFile = tmpFile()
+  await applyFilter(opts.image, regionFile, `crop=${rw}:${rh}:${rx}:${ry}`, {
+    runId: opts.runId,
+  })
+  const raw = await readRawRgbSized(regionFile, rw, rh, { runId: opts.runId })
+  const buf = Buffer.from(raw)
+  const smooth = (v: number, lo: number, hi: number) => {
+    const t = Math.max(0, Math.min(1, (v - lo) / (hi - lo)))
+    return t * t * (3 - 2 * t)
+  }
+  for (const face of opts.faces) {
+    const fx = face.box.x * W - rx
+    const fy = face.box.y * H - ry
+    const fw = face.box.w * W
+    const fh = face.box.h * H
+    const lm = face.landmarks.map((p) => ({
+      x: p.x * W - rx,
+      y: p.y * H - ry,
+    }))
+    const mouthL = lm[3]
+    const mouthR = lm[4]
+    const mouthW = Math.max(4, Math.abs(mouthR.x - mouthL.x))
+    const mouthCx = (mouthL.x + mouthR.x) / 2
+    const mouthCy = (mouthL.y + mouthR.y) / 2
+    const eyeR = Math.max(3, fw * 0.09)
+    const kTeeth = opts.teeth / 100
+    const kEyes = opts.eyes / 100
+    const kOil = opts.oil / 100
+    const x0 = Math.max(0, Math.floor(fx))
+    const x1 = Math.min(rw - 1, Math.ceil(fx + fw))
+    const y0 = Math.max(0, Math.floor(fy))
+    const y1 = Math.min(rh - 1, Math.ceil(fy + fh))
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const i = (y * rw + x) * 3
+        let r = buf[i]
+        let g = buf[i + 1]
+        let b = buf[i + 2]
+        const luma = 0.299 * r + 0.587 * g + 0.114 * b
+        const satv = Math.max(r, g, b) - Math.min(r, g, b)
+        // Bóng dầu: vùng da chói (sáng cao, bão hòa thấp) → hạ luma.
+        if (kOil > 0) {
+          const inEye =
+            Math.hypot(x - lm[0].x, y - lm[0].y) < eyeR * 1.7 ||
+            Math.hypot(x - lm[1].x, y - lm[1].y) < eyeR * 1.7
+          const inMouth =
+            Math.abs(x - mouthCx) < mouthW * 0.6 &&
+            Math.abs(y - mouthCy) < mouthW * 0.3
+          if (!inEye && !inMouth) {
+            const w = smooth(luma, 175, 235) * (1 - smooth(satv, 40, 90))
+            if (w > 0) {
+              const target = 175
+              const f = 1 - ((luma - target) / Math.max(1, luma)) * 0.55 * kOil * w
+              r *= f
+              g *= f
+              b *= f
+            }
+          }
+        }
+        // Trắng răng: hộp quanh miệng, pixel vàng + sáng → khử vàng, tăng sáng.
+        if (kTeeth > 0) {
+          const inTeeth =
+            Math.abs(x - mouthCx) < mouthW * 0.52 &&
+            Math.abs(y - mouthCy) < mouthW * 0.2
+          if (inTeeth) {
+            const yellow = r - b
+            const w =
+              smooth(yellow, 8, 45) * smooth(luma, 60, 130)
+            if (w > 0) {
+              b += yellow * 0.6 * kTeeth * w
+              const lift = (255 - luma) * 0.1 * kTeeth * w
+              r += lift
+              g += lift
+              b += lift
+            }
+          }
+        }
+        // Sáng mắt: quanh điểm mốc mắt, tăng sáng + bão hòa nhẹ.
+        if (kEyes > 0) {
+          for (const eye of [lm[0], lm[1]]) {
+            const d = Math.hypot(x - eye.x, y - eye.y)
+            if (d < eyeR) {
+              const w = Math.cos((d / eyeR) * (Math.PI / 2)) ** 2
+              const lift = (255 - luma) * 0.13 * kEyes * w
+              r += lift + (r - luma) * 0.15 * kEyes * w
+              g += lift + (g - luma) * 0.15 * kEyes * w
+              b += lift + (b - luma) * 0.15 * kEyes * w
+            }
+          }
+        }
+        buf[i] = Math.max(0, Math.min(255, Math.round(r)))
+        buf[i + 1] = Math.max(0, Math.min(255, Math.round(g)))
+        buf[i + 2] = Math.max(0, Math.min(255, Math.round(b)))
+      }
+    }
+  }
+  const adjusted = tmpFile()
+  await writeRawRgb(buf, rw, rh, adjusted, { runId: opts.runId })
+  const out = tmpFile()
+  await overlayAt({
+    base: opts.image,
+    top: adjusted,
+    output: out,
+    x: rx,
+    y: ry,
+    runId: opts.runId,
+  })
+  return out
+}
+
+type JobOutcome = {
+  status: 'done' | 'skipped'
+  resultFile?: string
+  note?: string
+}
+
+/** Prompt H3 phục hồi ảnh cũ, ghép từ các toggle (h3Prompt thì dùng nguyên văn). */
+export function restorePrompt(params: Record<string, unknown>): string {
+  const parts = ['Restore this old damaged photograph to a clean, clear photo.']
+  if (bool(params.fixScratches, true)) {
+    parts.push(
+      'Remove scratches, cracks, dust spots, stains, mold marks and crease lines.'
+    )
+  }
+  if (bool(params.fixColor, true)) {
+    parts.push(
+      'Repair faded, yellowed and washed-out colors back to natural, balanced tones.'
+    )
+  }
+  if (bool(params.colorize)) {
+    parts.push(
+      'Colorize the black-and-white photo with natural, realistic colors true to the era.'
+    )
+  }
+  if (bool(params.sharpen, true)) {
+    parts.push('Recover fine detail and sharpness.')
+  }
+  parts.push(
+    'Keep the same people, faces, expressions, clothing, composition and historical era exactly the same — do not modernize or change the scene. Photorealistic photo restoration, smooth clear skin.'
+  )
+  return parts.join(' ')
+}
+
+/**
+ * Tiền xử lý ảnh cũ bằng ffmpeg: cân bằng khử ố vàng + giãn tông mờ
+ * (auto-balance) rồi khử nhiễu nhẹ — H3 sửa trên bản đã tiền xử lý.
+ */
+export async function preCleanOldPhoto(
+  source: string,
+  tmpDir: string,
+  runId?: string
+): Promise<string> {
+  const balanced = await toolAutoBalance({
+    source,
+    params: { mode: 'auto', strength: 90 },
+    tmpDir,
+    runId,
+    lutDir: '',
+  })
+  const out = tmpFile()
+  await denoiseOnly(balanced.outputPath, out, undefined, runId)
+  return out
+}
+
+/** Pipeline từng công cụ trong hàng đợi. Ném lỗi → job failed. */
+async function runToolPipeline(
+  job: JobRecord,
+  sidecar: EditJobSidecar
+): Promise<JobOutcome> {
+  const req = sidecar.req
+  const source = job.editSourcePath ?? req.sources[0]
+  const params = req.params
+  const runId = sidecar.runId
+  const { width: W, height: H } = await probeImageSize(source)
+  const settings = loadSettings()
+
+  switch (req.toolId) {
+    case 'remove-bg': {
+      const mask = await segmentSubject({
+        source,
+        modelsDir: editModelsDir(),
+        tmpDir: editTmpDir(),
+        runId,
+        onProgress: (note) =>
+          emitProgress({
+            runId,
+            toolId: req.toolId,
+            done: 0,
+            total: 1,
+            current: note,
+          }),
+      })
+      sidecar.tmpFiles.push(mask)
+      const out = tmpFile()
+      await removeBgWithMask({
+        source,
+        maskPath: mask,
+        output: out,
+        outputMode:
+          str(params.output, 'transparent') === 'color'
+            ? 'color'
+            : str(params.output) === 'image'
+              ? 'image'
+              : 'transparent',
+        bgColor: str(params.bgColor, 'white'),
+        bgImagePath: str(params.bgImagePath) || undefined,
+        feather: num(params.feather, 3),
+        tmpDir: editTmpDir(),
+        runId,
+      })
+      return { status: 'done', resultFile: out }
+    }
+    case 'change-bg': {
+      const bgImagePath = str(params.bgImagePath)
+      if (!bgImagePath || !fs.existsSync(bgImagePath)) {
+        throw new Error('Chưa chọn ảnh nền mới')
+      }
+      const mask = await segmentSubject({
+        source,
+        modelsDir: editModelsDir(),
+        tmpDir: editTmpDir(),
+        runId,
+      })
+      sidecar.tmpFiles.push(mask)
+      const composited = tmpFile()
+      await removeBgWithMask({
+        source,
+        maskPath: mask,
+        output: composited,
+        outputMode: 'image',
+        bgImagePath,
+        feather: num(params.feather, 3),
+        tmpDir: editTmpDir(),
+        runId,
+      })
+      sidecar.tmpFiles.push(composited)
+      if (!bool(params.blendEdges)) {
+        return { status: 'done', resultFile: composited }
+      }
+      try {
+        const blended = await runH3Once(job, sidecar, {
+          picturePath: composited,
+          prompt: FIXED_PROMPTS.blendBg,
+          strength: 0.85,
+          expectW: W,
+          expectH: H,
+        })
+        return { status: 'done', resultFile: blended }
+      } catch (e) {
+        sidecar.notes.push(
+          `Ghép viền bằng H3 lỗi (${e instanceof Error ? e.message : String(e)}) — đã dùng bản ghép thường`
+        )
+        return { status: 'done', resultFile: composited }
+      }
+    }
+    case 'denoise-upscale': {
+      const mode = str(params.mode, 'auto')
+      const raw = await readRawRgb(source, 320, { runId })
+      const stats = computeStats(raw.data, raw.width, raw.height)
+      const longEdge = Math.max(W, H)
+      const targetLongEdge = num(params.targetLongEdge, 0)
+      const needDenoise =
+        mode === 'both' || mode === 'denoise' || (mode === 'auto' && stats.noise > 3.5)
+      const needUpscale =
+        mode === 'both' ||
+        mode === 'upscale' ||
+        (mode === 'auto' &&
+          (longEdge < 1600 || (targetLongEdge > 0 && targetLongEdge > longEdge)))
+      let current = source
+      const notes: string[] = []
+      if (needDenoise) {
+        const dn = tmpFile()
+        await denoiseOnly(
+          current,
+          dn,
+          typeof params.denoise === 'number' ? params.denoise : undefined,
+          runId
+        )
+        sidecar.tmpFiles.push(dn)
+        current = dn
+        notes.push(`Đã khử nhiễu (mức nhiễu ${stats.noise.toFixed(1)})`)
+      }
+      if (needUpscale) {
+        const up = tmpFile()
+        const { scaleUsed } = await upscaleImage({
+          input: current,
+          output: up,
+          scale: num(params.scale, 2),
+          model: str(params.model, settings.lightModel ? 'light' : 'standard') === 'standard'
+            ? 'standard'
+            : 'light',
+          targetLongEdge: targetLongEdge > 0 ? targetLongEdge : undefined,
+          esrganPath: settings.esrganPath,
+          appPath: D().appPath,
+          runId,
+          tmpDir: editTmpDir(),
+        })
+        sidecar.tmpFiles.push(up)
+        current = up
+        notes.push(`Đã nâng nét ${scaleUsed}x`)
+      }
+      if (current === source) {
+        const copy = tmpFile()
+        fs.copyFileSync(source, copy)
+        current = copy
+        notes.push('Ảnh đã sạch và đủ lớn — giữ nguyên')
+      }
+      return { status: 'done', resultFile: current, note: notes.join(' • ') }
+    }
+    case 'expand': {
+      const left = Math.max(0, Math.round(num(params.left, 0)))
+      const right = Math.max(0, Math.round(num(params.right, 0)))
+      const top = Math.max(0, Math.round(num(params.top, 0)))
+      const bottom = Math.max(0, Math.round(num(params.bottom, 0)))
+      if (left + right + top + bottom === 0) {
+        throw new Error('Chưa đặt số px mở rộng cho phía nào')
+      }
+      const raw = await readRawRgb(source, 160, { runId })
+      const stats = computeStats(raw.data, raw.width, raw.height)
+      const padded = tmpFile()
+      const { width: PW, height: PH } = await padCanvas({
+        input: source,
+        output: padded,
+        left,
+        right,
+        top,
+        bottom,
+        color: stats.edgeColor,
+        runId,
+      })
+      sidecar.tmpFiles.push(padded)
+      const filled = await runH3Once(job, sidecar, {
+        picturePath: padded,
+        prompt: FIXED_PROMPTS.expand,
+        strength: 1,
+        expectW: PW,
+        expectH: PH,
+      })
+      const out = tmpFile()
+      await overlayAt({ base: filled, top: source, output: out, x: left, y: top, runId })
+      return { status: 'done', resultFile: out }
+    }
+    case 'portrait-retouch': {
+      const faces = await detectFacesDetailed({
+        source,
+        modelsDir: editModelsDir(),
+        runId,
+      })
+      if (faces.length === 0) {
+        return { status: 'skipped', note: 'Không thấy mặt trong ảnh' }
+      }
+      let working = source
+      const skin = num(params.skin, 40)
+      if (skin > 0) {
+        for (const face of faces) {
+          const fx = face.box.x * W
+          const fy = face.box.y * H
+          const fw = face.box.w * W
+          const fh = face.box.h * H
+          const cx = Math.max(0, Math.floor(fx - fw * 0.45))
+          const cy = Math.max(0, Math.floor(fy - fh * 0.45))
+          const cw = Math.min(W - cx, Math.ceil(fw * 1.9))
+          const ch = Math.min(H - cy, Math.ceil(fh * 1.9))
+          const crop = tmpFile()
+          await applyFilter(working, crop, `crop=${cw}:${ch}:${cx}:${cy}`, { runId })
+          sidecar.tmpFiles.push(crop)
+          const editedCrop = await runH3Once(job, sidecar, {
+            picturePath: crop,
+            prompt: FIXED_PROMPTS.retouch,
+            strength: skin / 100,
+            expectW: cw,
+            expectH: ch,
+          })
+          const mask = await featherRectMask(cw, ch, runId)
+          sidecar.tmpFiles.push(mask)
+          // Cường độ mịn da: trộn crop đã sửa với crop gốc theo skin%.
+          const blendedCrop = await blendOver(crop, editedCrop, skin / 100, runId)
+          sidecar.tmpFiles.push(blendedCrop)
+          working = await compositeCrop({
+            original: working,
+            cropEdited: blendedCrop,
+            maskPath: mask,
+            x: cx,
+            y: cy,
+            runId,
+          })
+          sidecar.tmpFiles.push(working)
+        }
+      }
+      const adjusted = await applyFaceDetailAdjustments({
+        image: working,
+        faces,
+        teeth: num(params.teeth, 50),
+        eyes: num(params.eyes, 40),
+        oil: num(params.oil, 60),
+        runId,
+      })
+      return {
+        status: 'done',
+        resultFile: adjusted,
+        note: `Đã hậu kỳ ${faces.length} khuôn mặt`,
+      }
+    }
+    case 'remove-watermark': {
+      const mask = await resolveMask(job, sidecar, source)
+      if (!mask) {
+        return { status: 'skipped', note: 'Không tìm thấy watermark' }
+      }
+      const edited = await runH3Once(job, sidecar, {
+        picturePath: source,
+        prompt: FIXED_PROMPTS.removeWatermark,
+        strength: num(params.strength, 0.7),
+        expectW: W,
+        expectH: H,
+      })
+      const out = tmpFile()
+      await compositeWithMask({
+        original: source,
+        edited,
+        maskPath: mask,
+        output: out,
+        featherPx: 6,
+        strength: num(params.strength, 0.7),
+        runId,
+      })
+      return { status: 'done', resultFile: out }
+    }
+    case 'remove-object':
+    case 'replace-region': {
+      const mask = await resolveMask(job, sidecar, source)
+      if (!mask) {
+        throw new Error(
+          req.toolId === 'remove-object'
+            ? 'Chưa vẽ vùng cần xóa'
+            : 'Chưa vẽ vùng cần thay'
+        )
+      }
+      const prompt =
+        req.toolId === 'remove-object'
+          ? FIXED_PROMPTS.removeObject
+          : resolveEditPrompt(req)
+      const edited = await runH3Once(job, sidecar, {
+        picturePath: source,
+        prompt,
+        strength: num(params.strength, 0.65),
+        expectW: W,
+        expectH: H,
+      })
+      const out = tmpFile()
+      await compositeWithMask({
+        original: source,
+        edited,
+        maskPath: mask,
+        output: out,
+        featherPx: 6,
+        strength: num(params.strength, 0.65),
+        runId,
+      })
+      return { status: 'done', resultFile: out }
+    }
+    case 'prompt-edit': {
+      const prompt = resolveEditPrompt(req)
+      const strength = num(params.strength, 0.65)
+      const edited = await runH3Once(job, sidecar, {
+        picturePath: source,
+        prompt,
+        strength,
+        sizeParam: params.size,
+        expectW: W,
+        expectH: H,
+      })
+      const mask = await resolveMask(job, sidecar, source)
+      if (mask) {
+        const out = tmpFile()
+        await compositeWithMask({
+          original: source,
+          edited,
+          maskPath: mask,
+          output: out,
+          featherPx: 6,
+          strength,
+          runId,
+        })
+        return { status: 'done', resultFile: out }
+      }
+      const out = await blendOver(source, edited, strength, runId)
+      return { status: 'done', resultFile: out }
+    }
+    case 'variant': {
+      const strength = num(params.strength, 0.5)
+      const edited = await runH3Once(job, sidecar, {
+        picturePath: source,
+        prompt: FIXED_PROMPTS.variant,
+        strength,
+        expectW: W,
+        expectH: H,
+      })
+      const out = await blendOver(source, edited, Math.max(strength, 0.85), runId)
+      return { status: 'done', resultFile: out }
+    }
+    case 'style': {
+      const styleName = str(params.styleName, 'Điện ảnh')
+      const styleEn = STYLE_EN[styleName] ?? styleName
+      const strength = num(params.strength, 0.65)
+      const edited = await runH3Once(job, sidecar, {
+        picturePath: source,
+        prompt: `Restyle the reference image in ${styleEn} style, keeping the same subject, composition and identity.`,
+        strength,
+        expectW: W,
+        expectH: H,
+      })
+      const out = await blendOver(source, edited, Math.max(strength, 0.85), runId)
+      return { status: 'done', resultFile: out }
+    }
+    case 'lighting': {
+      const relight = str(params.relightRequest) || (req.requestText ?? '').trim()
+      if (!relight) throw new Error('Chưa nhập yêu cầu đổi ánh sáng')
+      const edited = await runH3Once(job, sidecar, {
+        picturePath: source,
+        prompt: `Relight the reference image: ${relight}. Keep the same subject, composition and identity. Photorealistic, smooth clear skin.`,
+        strength: 0.85,
+        expectW: W,
+        expectH: H,
+      })
+      const out = await blendOver(source, edited, 0.9, runId)
+      return { status: 'done', resultFile: out }
+    }
+    case 'restore-old': {
+      const notes: string[] = []
+      // (1) Tiền xử lý ffmpeg: khử ố vàng + giãn tông + khử nhiễu nhẹ.
+      let picture = source
+      if (bool(params.preClean, true)) {
+        picture = await preCleanOldPhoto(source, editTmpDir(), runId)
+        sidecar.tmpFiles.push(picture)
+        notes.push('Đã tiền xử lý khử ố vàng + nhiễu')
+      }
+      // (2) H3 phục hồi trên tham chiếu (bản đã tiền xử lý = Picture 1).
+      const prompt =
+        req.h3Prompt && req.h3Prompt.trim()
+          ? req.h3Prompt.trim()
+          : restorePrompt(params)
+      let working = await runH3Once(job, sidecar, {
+        picturePath: picture,
+        prompt,
+        strength: num(params.strength, 0.7),
+        expectW: W,
+        expectH: H,
+      })
+      sidecar.tmpFiles.push(working)
+      // (3) Làm rõ mặt: YuNet → crop mở rộng → H3 retouch → ghép lông vũ.
+      if (bool(params.faceEnhance)) {
+        const faces = await detectFacesDetailed({
+          source: working,
+          modelsDir: editModelsDir(),
+          runId,
+        })
+        if (faces.length === 0) {
+          notes.push('Không thấy mặt — bỏ qua làm rõ mặt')
+        } else {
+          for (const face of faces) {
+            const fx = face.box.x * W
+            const fy = face.box.y * H
+            const fw = face.box.w * W
+            const fh = face.box.h * H
+            const cx = Math.max(0, Math.floor(fx - fw * 0.45))
+            const cy = Math.max(0, Math.floor(fy - fh * 0.45))
+            const cw = Math.min(W - cx, Math.ceil(fw * 1.9))
+            const ch = Math.min(H - cy, Math.ceil(fh * 1.9))
+            const crop = tmpFile()
+            await applyFilter(working, crop, `crop=${cw}:${ch}:${cx}:${cy}`, {
+              runId,
+            })
+            sidecar.tmpFiles.push(crop)
+            const editedCrop = await runH3Once(job, sidecar, {
+              picturePath: crop,
+              prompt: FIXED_PROMPTS.retouch,
+              strength: 0.6,
+              expectW: cw,
+              expectH: ch,
+            })
+            const mask = await featherRectMask(cw, ch, runId)
+            sidecar.tmpFiles.push(mask)
+            working = await compositeCrop({
+              original: working,
+              cropEdited: editedCrop,
+              maskPath: mask,
+              x: cx,
+              y: cy,
+              runId,
+            })
+            sidecar.tmpFiles.push(working)
+          }
+          notes.push(`Đã làm rõ ${faces.length} khuôn mặt`)
+        }
+      }
+      // (4) Có mask (vùng rách/mất góc): ngoài mask giữ pixel gốc 100%.
+      const mask = await resolveMask(job, sidecar, source)
+      if (mask) {
+        const out = tmpFile()
+        await compositeWithMask({
+          original: source,
+          edited: working,
+          maskPath: mask,
+          output: out,
+          featherPx: 6,
+          strength: 1,
+          runId,
+        })
+        sidecar.tmpFiles.push(working)
+        working = out
+        notes.push('Đã lấp vùng vẽ mask, ngoài mask giữ nguyên ảnh gốc')
+      }
+      // (5) Tăng nét nhẹ bước cuối.
+      if (bool(params.sharpen, true)) {
+        const sharp = tmpFile()
+        await applyFilter(working, sharp, 'unsharp=5:5:0.6:5:5:0.0', { runId })
+        sidecar.tmpFiles.push(working)
+        working = sharp
+      }
+      return {
+        status: 'done',
+        resultFile: working,
+        note: notes.length > 0 ? notes.join(' • ') : undefined,
+      }
+    }
+    default:
+      throw new Error(`Công cụ ${req.toolId} không chạy trong hàng đợi`)
+  }
+}
+
+/** Hoàn tất job: tạo EditResultRecord + cập nhật JobRecord + bắn event. */
+function finishJob(
+  job: JobRecord,
+  sidecar: EditJobSidecar,
+  outcome: JobOutcome,
+  startedAt: number
+): void {
+  const resultId = job.editResultId ?? newResultId()
+  const notes = [...sidecar.notes, outcome.note].filter(Boolean)
+  const note = notes.length > 0 ? notes.join(' • ') : undefined
+  const sourcePath = job.editSourcePath ?? sidecar.req.sources[0]
+  // Lịch sử không phá hủy: done → chuỗi cũ + bước này; skipped → giữ chuỗi cũ.
+  const chain =
+    outcome.status === 'done'
+      ? buildHistory(sidecar.req, sourcePath, {
+          tokensUsed: sidecar.tokensUsed > 0 ? sidecar.tokensUsed : undefined,
+          note,
+        })
+      : buildHistory(sidecar.req, sourcePath)
+  const record: InternalEditRecord = {
+    id: resultId,
+    toolId: sidecar.req.toolId,
+    sourcePath,
+    history:
+      outcome.status === 'done' ? chain.history : chain.history.slice(0, -1),
+    originalPath: chain.originalPath,
+    resultPath:
+      outcome.status === 'done' && outcome.resultFile
+        ? adoptResultFile(resultId, outcome.resultFile)
+        : '',
+    status: outcome.status,
+    note,
+    tokensUsed: sidecar.tokensUsed > 0 ? sidecar.tokensUsed : undefined,
+    createdAt: Date.now(),
+    durationMs: Date.now() - startedAt,
+    output: sidecar.req.output,
+    sourceRoot:
+      typeof sidecar.req.params.sourceRoot === 'string'
+        ? sidecar.req.params.sourceRoot
+        : undefined,
+  }
+  addResult(record)
+  updateJob(job.id, {
+    status: outcome.status === 'skipped' ? 'done' : 'done',
+    doneAt: Date.now(),
+  })
+  deleteSidecar(job.id)
+  emitResultsChanged()
+}
+
+function failJob(job: JobRecord, sidecar: EditJobSidecar, error: string, startedAt: number): void {
+  const resultId = job.editResultId ?? newResultId()
+  const sourcePath = job.editSourcePath ?? sidecar.req.sources[0]
+  // Job lỗi không sinh ảnh mới — lịch sử giữ nguyên chuỗi của nguồn.
+  const chain = buildHistory(sidecar.req, sourcePath)
+  const record: InternalEditRecord = {
+    id: resultId,
+    toolId: sidecar.req.toolId,
+    sourcePath,
+    history: chain.history.slice(0, -1),
+    originalPath: chain.originalPath,
+    resultPath: '',
+    status: 'failed',
+    note: error,
+    tokensUsed: sidecar.tokensUsed > 0 ? sidecar.tokensUsed : undefined,
+    createdAt: Date.now(),
+    durationMs: Date.now() - startedAt,
+    output: sidecar.req.output,
+  }
+  addResult(record)
+  updateJob(job.id, { status: 'failed', error, doneAt: Date.now() })
+  deleteSidecar(job.id)
+  emitResultsChanged()
+  log('error', '[edit] Job sửa ảnh lỗi', { jobId: job.id, tool: sidecar.req.toolId, error })
+}
+
+/** Xử lý 1 job edit trong hàng đợi (runner gọi tuần tự). */
+export async function processEditJob(jobId: string): Promise<void> {
+  const job = D().loadJobs().find((j) => j.id === jobId)
+  if (!job || job.kind !== 'edit') return
+  if (job.status === 'cancelled') {
+    deleteSidecar(jobId)
+    return
+  }
+  const sidecar = getSidecar(jobId)
+  if (!sidecar) {
+    updateJob(jobId, {
+      status: 'failed',
+      error: 'Mất dữ liệu job sửa ảnh (app đã khởi động lại?) — chạy lại công cụ này',
+      doneAt: Date.now(),
+    })
+    return
+  }
+  const startedAt = Date.now()
+  updateJob(jobId, { status: 'running' })
+  try {
+    // Job đã submit H3 từ phiên trước (app khởi động lại): chờ output rồi
+    // chạy lại pipeline hậu xử lý từ đầu cho chắc (submit mới nếu cần).
+    const outcome = await runToolPipeline(job, sidecar)
+    if (jobCancelled(jobId)) {
+      deleteSidecar(jobId)
+      return
+    }
+    finishJob(job, sidecar, outcome, startedAt)
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e)
+    if (msg === 'Đã hủy' || jobCancelled(jobId)) {
+      deleteSidecar(jobId)
+      return
+    }
+    failJob(job, sidecar, msg, startedAt)
+  }
+}
+
+export { publicRecord }

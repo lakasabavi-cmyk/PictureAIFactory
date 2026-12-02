@@ -7,10 +7,88 @@ import type {
   AppSettings,
   ComfyStatusInfo,
   DetectedNodesInfo,
+  EditFaceBox,
+  EditImageInfo,
+  EditProgressEvent,
+  EditResultRecord,
+  EditRunRequest,
+  EditSavedPreset,
+  EditTokenEstimate,
   JobRecord,
   SubmitRequest,
   SubmitResult,
 } from '@/types/ipc'
+
+/** API tab Sửa ảnh (v2) — expose ở cả window.api.edit và electronAPI.edit. */
+const editApi = {
+  listFolder: (dir: string): Promise<EditImageInfo[]> =>
+    ipcRenderer.invoke('edit:listFolder', dir),
+  imageInfo: (p: string): Promise<EditImageInfo> =>
+    ipcRenderer.invoke('edit:imageInfo', p),
+  readDataUrl: (p: string, maxDim?: number): Promise<string> =>
+    ipcRenderer.invoke('edit:readDataUrl', p, maxDim),
+  runImmediate: (req: EditRunRequest): Promise<{ runId: string }> =>
+    ipcRenderer.invoke('edit:runImmediate', req),
+  queue: (req: EditRunRequest): Promise<{ jobIds: string[] }> =>
+    ipcRenderer.invoke('edit:queue', req),
+  cancelRun: (runId: string): Promise<void> =>
+    ipcRenderer.invoke('edit:cancelRun', runId),
+  results: (): Promise<EditResultRecord[]> => ipcRenderer.invoke('edit:results'),
+  acceptResult: (id: string): Promise<EditResultRecord> =>
+    ipcRenderer.invoke('edit:acceptResult', id),
+  deleteResult: (id: string): Promise<void> =>
+    ipcRenderer.invoke('edit:deleteResult', id),
+  estimateTokens: (req: EditRunRequest): Promise<EditTokenEstimate> =>
+    ipcRenderer.invoke('edit:estimateTokens', req),
+  describe: (p: string): Promise<{ text: string; tokensUsed: number }> =>
+    ipcRenderer.invoke('edit:describe', p),
+  detectWatermark: (
+    p: string
+  ): Promise<{
+    box: { x: number; y: number; w: number; h: number } | null
+    tokensUsed: number
+  }> => ipcRenderer.invoke('edit:detectWatermark', p),
+  detectFaces: (p: string): Promise<EditFaceBox[]> =>
+    ipcRenderer.invoke('edit:detectFaces', p),
+  pickCube: (): Promise<string | null> => ipcRenderer.invoke('edit:pickCube'),
+  pickEsrgan: (): Promise<string | null> =>
+    ipcRenderer.invoke('edit:pickEsrgan'),
+  pickLogo: (): Promise<string | null> => ipcRenderer.invoke('edit:pickLogo'),
+  pickImage: (): Promise<string | null> => ipcRenderer.invoke('edit:pickImage'),
+  lutPresets: (): Promise<{ id: string; name: string }[]> =>
+    ipcRenderer.invoke('edit:lutPresets'),
+  previewLut: (
+    p: string,
+    presetId: string,
+    cubePath: string,
+    strength: number
+  ): Promise<string> =>
+    ipcRenderer.invoke('edit:previewLut', p, presetId, cubePath, strength),
+  saveParams: (
+    toolId: string,
+    params: Record<string, unknown>
+  ): Promise<void> => ipcRenderer.invoke('edit:saveParams', toolId, params),
+  savePreset: (preset: EditSavedPreset): Promise<void> =>
+    ipcRenderer.invoke('edit:savePreset', preset),
+  deletePreset: (id: string): Promise<void> =>
+    ipcRenderer.invoke('edit:deletePreset', id),
+  /** Đăng ký nghe tiến trình sửa ảnh; trả hàm hủy đăng ký. */
+  onEditProgress: (
+    cb: (ev: EditProgressEvent) => void
+  ): (() => void) => {
+    const listener = (_e: unknown, ev: EditProgressEvent) => cb(ev)
+    ipcRenderer.on('edit:progress', listener)
+    return () => ipcRenderer.removeListener('edit:progress', listener)
+  },
+  /** Đăng ký nghe thay đổi danh sách kết quả; trả hàm hủy đăng ký. */
+  onEditResultsChanged: (cb: () => void): (() => void) => {
+    const listener = () => cb()
+    ipcRenderer.on('edit:results-changed', listener)
+    return () => ipcRenderer.removeListener('edit:results-changed', listener)
+  },
+}
+
+export type EditAPI = typeof editApi
 
 export const preload = {
   getAppInfo: (): Promise<AppInfo> => ipcRenderer.invoke('app:info'),
@@ -146,8 +224,12 @@ export const preload = {
 
   /** Xóa trắng file log. */
   clearLog: (): Promise<void> => ipcRenderer.invoke('app:clearLog'),
+
+  /** Tab Sửa ảnh (v2). */
+  edit: editApi,
 }
 
 export type XuongAnhH3API = typeof preload
 
 contextBridge.exposeInMainWorld('electronAPI', preload)
+contextBridge.exposeInMainWorld('api', { edit: editApi })

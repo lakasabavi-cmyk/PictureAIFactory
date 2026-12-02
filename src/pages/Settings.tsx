@@ -7,6 +7,7 @@ import {
   KeyRound,
   ScrollText,
   SlidersHorizontal,
+  Wand2,
 } from 'lucide-react'
 import {
   isValidFolderSlug,
@@ -78,7 +79,13 @@ export default function Settings({ agent, active }: Props) {
   const [topicsSavedMsg, setTopicsSavedMsg] = useState<string | null>(null)
 
   // --- Cài đặt 2 cột (v0.1.28): menu trái + nội dung phải ---
-  type SettingsSection = 'api' | 'general' | 'output' | 'log' | 'about'
+  type SettingsSection =
+    | 'api'
+    | 'general'
+    | 'output'
+    | 'edit'
+    | 'log'
+    | 'about'
   const [section, setSection] = useState<SettingsSection>('api')
   // Vào mục Output setting thì đọc lại kho close-up (thư mục/số ảnh có
   // thể vừa đổi ở nơi khác).
@@ -448,6 +455,7 @@ export default function Settings({ agent, active }: Props) {
     { id: 'api', label: 'API', icon: KeyRound },
     { id: 'general', label: 'General', icon: SlidersHorizontal },
     { id: 'output', label: 'Output setting', icon: Image },
+    { id: 'edit', label: 'Sửa ảnh', icon: Wand2 },
     { id: 'log', label: 'Nhật ký (log)', icon: ScrollText },
     { id: 'about', label: 'About', icon: Info },
   ]
@@ -1402,6 +1410,87 @@ export default function Settings({ agent, active }: Props) {
           )}
 
           {/* --- Mục Nhật ký (log) --- */}
+          {/* --- Mục Sửa ảnh (tab Xưởng Edit, v2) --- */}
+          {section === 'edit' && (
+            <div className="mx-auto max-w-2xl">
+              <h2 className="mb-4 text-lg font-bold">Sửa ảnh</h2>
+
+              <div className="mb-4 rounded-xl border border-slate-800 bg-slate-900 p-4">
+                <h3 className="mb-1 text-sm font-semibold">
+                  Nâng nét ảnh (ESRGAN)
+                </h3>
+                <p className="mb-3 text-xs leading-relaxed text-slate-400">
+                  Đường dẫn file chạy Real-ESRGAN dùng cho công cụ Khử nhiễu
+                  &amp; Nâng nét. Để trống thì app tự tìm ở{' '}
+                  <code className="text-slate-300">
+                    C:\tools\realesrgan\realesrgan-ncnn-vulkan.exe
+                  </code>
+                  .
+                </p>
+                <label className={labelCls}>Đường dẫn ESRGAN</label>
+                <div className="flex gap-2">
+                  <input
+                    value={settings.esrganPath ?? ''}
+                    onChange={(e) => set('esrganPath', e.target.value)}
+                    placeholder="C:\tools\realesrgan\realesrgan-ncnn-vulkan.exe"
+                    className={inputCls}
+                  />
+                  <button
+                    type="button"
+                    className="shrink-0 rounded-lg border border-slate-700 px-3 text-sm text-slate-200 hover:bg-slate-800"
+                    onClick={async () => {
+                      const api = (
+                        window as unknown as {
+                          api?: { edit?: { pickEsrgan?: () => Promise<string | null> } }
+                        }
+                      ).api?.edit
+                      const picked = await api?.pickEsrgan?.()
+                      if (picked) set('esrganPath', picked)
+                    }}
+                  >
+                    Chọn file…
+                  </button>
+                </div>
+                <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm text-slate-200">
+                  <input
+                    type="checkbox"
+                    checked={settings.lightModel !== false}
+                    onChange={(e) => set('lightModel', e.target.checked)}
+                    className="accent-indigo-500"
+                  />
+                  Ưu tiên model nhẹ (chạy nhanh hơn trên máy 8GB)
+                </label>
+              </div>
+
+              <div className="mb-4 rounded-xl border border-slate-800 bg-slate-900 p-4">
+                <h3 className="mb-1 text-sm font-semibold">
+                  Công cụ dùng API
+                </h3>
+                <p className="mb-3 text-xs leading-relaxed text-slate-400">
+                  Trước khi chạy công cụ gắn dấu API, app ước tính số token
+                  sẽ tốn. Nếu ước tính vượt ngưỡng dưới đây, app sẽ hỏi lại
+                  trước khi chạy. Đặt 0 để không hỏi.
+                </p>
+                <label className={labelCls}>
+                  Ngưỡng hỏi API (token, 0 = không hỏi)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={100}
+                  value={settings.apiConfirmThreshold ?? 0}
+                  onChange={(e) =>
+                    set(
+                      'apiConfirmThreshold',
+                      Math.max(0, Number(e.target.value) || 0)
+                    )
+                  }
+                  className={`${inputCls} max-w-48`}
+                />
+              </div>
+            </div>
+          )}
+
           {section === 'log' && (
             <div className="mx-auto max-w-2xl">
               <h2 className="mb-4 text-lg font-bold">Nhật ký (log)</h2>

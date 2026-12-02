@@ -5,9 +5,11 @@ import {
   Home,
   Image as ImageIcon,
   Settings as SettingsIcon,
+  Wand2,
   Zap,
 } from 'lucide-react'
 import Workshop from './pages/Workshop'
+import EditTab from './pages/EditTab'
 import Settings from './pages/Settings'
 import { formatBytes } from './lib/format'
 import type {
@@ -17,7 +19,7 @@ import type {
   ComfyStatusInfo,
 } from './types/ipc'
 
-type Page = 'workshop' | 'settings'
+type Page = 'workshop' | 'edit' | 'settings'
 
 export default function App() {
   const [page, setPage] = useState<Page>('workshop')
@@ -57,9 +59,10 @@ export default function App() {
     return () => window.clearInterval(t)
   }, [refreshStatus, refreshAgents])
 
-  // Quay về Xưởng tạo ảnh sau khi sửa agent trong Cài đặt → menu khớp.
+  // Quay về Xưởng tạo ảnh / Sửa ảnh sau khi sửa agent trong Cài đặt
+  // → menu khớp.
   useEffect(() => {
-    if (page === 'workshop') refreshAgents()
+    if (page === 'workshop' || page === 'edit') refreshAgents()
   }, [page, refreshAgents])
 
   useEffect(() => {
@@ -138,18 +141,14 @@ export default function App() {
             <ImageIcon size={15} /> Xưởng tạo ảnh
           </button>
           <button
-            disabled
-            title="Sắp có (v0.3)"
-            className="cursor-not-allowed rounded-lg px-3 py-1.5 text-sm text-slate-600"
+            onClick={() => setPage('edit')}
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium ${
+              page === 'edit'
+                ? 'bg-indigo-600 text-white'
+                : 'text-slate-300 hover:bg-slate-800'
+            }`}
           >
-            Xưởng Edit / Chỉnh sửa
-          </button>
-          <button
-            disabled
-            title="Sắp có (v0.3)"
-            className="cursor-not-allowed rounded-lg px-3 py-1.5 text-sm text-slate-600"
-          >
-            Xưởng Tách nền (RMBG)
+            <Wand2 size={15} /> Xưởng Edit / Chỉnh sửa
           </button>
         </nav>
 
@@ -264,10 +263,13 @@ export default function App() {
       </header>
 
       <main className="min-w-0 min-h-0 flex-1">
-        {/* Giữ cả 2 trang mounted (chỉ ẩn) để Workshop không mất trạng
-            thái poll/batch/popup compare khi sang Cài đặt rồi quay lại. */}
+        {/* Giữ mọi trang mounted (chỉ ẩn) để không mất trạng thái
+            poll/batch/popup compare khi chuyển tab qua lại. */}
         <div className={`h-full ${page === 'workshop' ? '' : 'hidden'}`}>
           <Workshop agent={agent} status={status} onRefreshStatus={refreshStatus} />
+        </div>
+        <div className={`h-full ${page === 'edit' ? '' : 'hidden'}`}>
+          <EditTab agent={agent} status={status} onRefreshStatus={refreshStatus} />
         </div>
         <div className={`h-full ${page === 'settings' ? '' : 'hidden'}`}>
           <Settings agent={agent} active={page === 'settings'} />

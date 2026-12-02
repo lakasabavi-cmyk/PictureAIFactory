@@ -96,6 +96,17 @@ export type AppSettings = {
   /** Thư mục kho ảnh close-up; '' = mặc định (outputDir/closeup-pool,
    *  chưa có outputDir thì thư mục dữ liệu app/closeup-pool). */
   closeupPoolDir: string
+  /** Đường dẫn realesrgan-ncnn-vulkan.exe cho Khử nhiễu & Nâng nét;
+   *  '' = tự tìm (C:\tools\realesrgan\...). */
+  esrganPath: string
+  /** Ưu tiên model nhẹ (BiRefNet-lite, ESRGAN nhanh, H3 Draft khi thử). */
+  lightModel: boolean
+  /** Ngưỡng hỏi xác nhận trước khi gọi API (token ước tính); 0 = không hỏi. */
+  apiConfirmThreshold: number
+  /** Thông số dùng gần nhất theo công cụ sửa. */
+  editLastParams: Record<string, Record<string, unknown>>
+  /** Thông số đã lưu theo công cụ sửa. */
+  editSavedPresets: EditSavedPreset[]
 }
 
 export type ComfyDeviceInfo = {
@@ -149,6 +160,12 @@ export type JobReferenceImage = {
 
 export type JobRecord = {
   id: string
+  /** 'create' = tạo ảnh (mặc định, job cũ), 'edit' = sửa ảnh bằng H3/GPU. */
+  kind?: 'create' | 'edit'
+  /** Job edit: công cụ sửa + ảnh nguồn + id kết quả edit sẽ tạo. */
+  editToolId?: EditToolId
+  editSourcePath?: string
+  editResultId?: string
   promptId: string
   prompt: string
   seed: number
@@ -237,4 +254,124 @@ export type DetectedNodesInfo = {
 export type AppInfo = {
   version: string
   defaultWorkflowPath: string
+}
+
+// ===== Tab Sửa ảnh (v2, 02/12/2026) =====
+
+/** Engine của công cụ sửa: ffmpeg chạy ngay; h3 + gpu-model vào hàng
+ *  đợi; api tốn token Gemini (đánh dấu riêng trên UI). */
+export type EditEngine = 'ffmpeg' | 'h3' | 'gpu-model' | 'api'
+
+export type EditToolId =
+  | 'restore-old'
+  | 'prompt-edit'
+  | 'remove-object'
+  | 'replace-region'
+  | 'expand'
+  | 'denoise-upscale'
+  | 'portrait-retouch'
+  | 'remove-bg'
+  | 'change-bg'
+  | 'auto-balance'
+  | 'preset-lut'
+  | 'lighting'
+  | 'variant'
+  | 'style'
+  | 'straighten-crop'
+  | 'remove-watermark'
+  | 'logo'
+  | 'compress'
+  | 'collage'
+  | 'describe'
+
+export type EditOutputOptions = {
+  /** Thư mục đích; '' = thư mục cạnh ảnh nguồn (thư mục con edit-output). */
+  dir: string
+  prefix: string
+  format: 'png' | 'jpg' | 'webp' | 'keep'
+  skipExisting: boolean
+  keepSubfolders: boolean
+}
+
+export type EditRunRequest = {
+  toolId: EditToolId
+  mode: 'single' | 'batch'
+  /** Đường dẫn tuyệt đối các ảnh nguồn. */
+  sources: string[]
+  params: Record<string, unknown>
+  /** Mask vẽ tay (PNG base64, trắng = vùng sửa) — ảnh đơn hoặc mask
+   *  dùng chung cho batch. */
+  maskPngBase64?: string
+  /** Yêu cầu sửa ngắn (tiếng Việt) cho Sửa prompt / Thay vùng. */
+  requestText?: string
+  /** Prompt H3 đã soạn (agent soạn hoặc người dùng sửa) — có thì dùng
+   *  nguyên văn, không thì main tự soạn từ requestText/chỉ dẫn cố định. */
+  h3Prompt?: string
+  output: EditOutputOptions
+}
+
+/** Một bước sửa trong lịch sử không phá hủy (sidecar). */
+export type EditOperation = {
+  toolId: EditToolId
+  params: Record<string, unknown>
+  requestText?: string
+  h3Prompt?: string
+  timestamp: number
+  tokensUsed?: number
+  note?: string
+}
+
+export type EditResultRecord = {
+  id: string
+  toolId: EditToolId
+  sourcePath: string
+  /** Lịch sử sửa tích lũy tới kết quả này (bước cuối = công cụ của
+   *  record này). Ảnh gốc không bao giờ bị ghi đè. */
+  history?: EditOperation[]
+  /** Ảnh kết quả (file tạm trong thư mục dữ liệu app cho tới khi Chấp
+   *  nhận mới copy ra thư mục đích). '' khi failed/skipped. */
+  resultPath: string
+  status: 'done' | 'failed' | 'skipped'
+  note?: string
+  tokensUsed?: number
+  createdAt: number
+  durationMs?: number
+  accepted?: boolean
+  /** Đường dẫn file đã lưu sau khi Chấp nhận. */
+  savedPath?: string
+}
+
+export type EditProgressEvent = {
+  runId: string
+  toolId: EditToolId
+  done: number
+  total: number
+  current?: string
+  result?: EditResultRecord
+  finished?: boolean
+  error?: string
+}
+
+export type EditImageInfo = {
+  path: string
+  name: string
+  width: number
+  height: number
+  sizeBytes: number
+}
+
+export type EditTokenEstimate = {
+  perImage: number
+  total: number
+  note: string
+}
+
+export type EditFaceBox = { x: number; y: number; w: number; h: number }
+
+/** Thông số đã lưu của 1 công cụ sửa (nút Lưu thông số). */
+export type EditSavedPreset = {
+  id: string
+  toolId: EditToolId
+  name: string
+  params: Record<string, unknown>
 }

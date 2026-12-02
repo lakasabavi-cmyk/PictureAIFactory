@@ -53,6 +53,9 @@ import {
   submitPrompt,
   type GraphWorkflow,
 } from './comfy'
+import { registerEditIpc, kickEditQueue } from './edit/ipc'
+import { getSidecar } from './edit/store'
+import { killRunChildren } from './edit/ffmpeg'
 import type {
   AgentComposeRequest,
   AgentComposeResult,
@@ -608,6 +611,12 @@ ipcMain.handle('jobs:refresh', async (): Promise<JobRecord[]> => {
         job.status === 'cancelled'
       )
         continue
+      // Job sửa ảnh: runner sửa ảnh tự quản toàn bộ vòng đời (tự poll
+      // history ComfyUI, hậu xử lý ghép mask rồi mới chốt trạng thái) —
+      // refresh không chuyển trạng thái hộ (không thì job H3 nhiều bước
+      // bị chốt "xong" giữa chừng, hoặc job model local bị đánh dấu lỗi
+      // "không thấy trong hàng đợi").
+      if (job.kind === 'edit') continue
       const h = historyById.get(job.promptId)
       if (h) {
         // Lỗi lúc chạy (status_str 'error'): ComfyUI ghi entry vào history
@@ -690,6 +699,17 @@ ipcMain.handle('jobs:refresh', async (): Promise<JobRecord[]> => {
       }
     }
     if (changed) saveJobs(jobs)
+    // Còn job sửa ảnh chờ/chạy dở thì đánh thức runner (phòng khi runner
+    // đã dừng vì lỗi ngoài dự kiến).
+    if (
+      jobs.some(
+        (j) =>
+          j.kind === 'edit' &&
+          (j.status === 'queued' || j.status === 'running')
+      )
+    ) {
+      kickEditQueue()
+    }
     return jobs
   } catch {
     // ComfyUI unreachable: keep the last known states.
@@ -713,6 +733,19 @@ const makeUniqueFilename = (filename: string): string => {
   const rnd = Math.random().toString(36).slice(2, 8)
   return `${base}_${stamp}_${rnd}${ext}`
 }
+
+// Tab Sửa ảnh (v2): đăng ký IPC edit:* + runner hàng đợi sửa ảnh.
+registerEditIpc({
+  send: (channel, payload) => {
+    mainWindow?.webContents.send(channel, payload)
+  },
+  loadJobs,
+  saveJobs,
+  readWorkflow: () => readWorkflow(loadSettings()),
+  workflowFile: () => workflowFile(loadSettings()),
+  makeUniqueFilename,
+  appPath: app.getAppPath(),
+})
 
 ipcMain.handle(
   'comfy:submit',
@@ -1252,6 +1285,12 @@ ipcMain.handle('jobs:cancel', async (_e, id: string): Promise<JobRecord[]> => {
   if (job && (job.status === 'queued' || job.status === 'running')) {
     job.status = 'cancelled'
     saveJobs(jobs)
+    if (job.kind === 'edit') {
+      // Dừng tiến trình ffmpeg/ESRGAN của run; runner sửa ảnh thấy trạng
+      // thái cancelled sẽ tự dọn sidecar.
+      const sc = getSidecar(job.id)
+      if (sc) killRunChildren(sc.runId)
+    }
     try {
       await interrupt(loadSettings().comfyUrl)
     } catch {

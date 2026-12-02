@@ -28,6 +28,13 @@ const DEFAULTS: AppSettings = {
   realismLora: '',
   autoCloseupRef: true,
   closeupPoolDir: '',
+  // Tab Sửa ảnh (v2): đường dẫn ESRGAN ('' = tự tìm), ưu tiên model nhẹ,
+  // ngưỡng hỏi API, thông số công cụ sửa.
+  esrganPath: '',
+  lightModel: true,
+  apiConfirmThreshold: 0,
+  editLastParams: {},
+  editSavedPresets: [],
 }
 
 /** URL API mặc định cho agent Gemini (khi thêm agent mới). */
@@ -207,6 +214,34 @@ export function loadSettings(): AppSettings {
       })
     }
     merged.agents = validAgents
+    // Tab Sửa ảnh (v2): chuẩn hóa các trường mới (file settings cũ chưa có
+    // thì DEFAULTS đã lấp; file hỏng kiểu thì về mặc định an toàn).
+    if (typeof merged.esrganPath !== 'string') merged.esrganPath = ''
+    if (typeof merged.lightModel !== 'boolean') merged.lightModel = true
+    if (
+      typeof merged.apiConfirmThreshold !== 'number' ||
+      !Number.isFinite(merged.apiConfirmThreshold)
+    ) {
+      merged.apiConfirmThreshold = 0
+    }
+    if (
+      !merged.editLastParams ||
+      typeof merged.editLastParams !== 'object' ||
+      Array.isArray(merged.editLastParams)
+    ) {
+      merged.editLastParams = {}
+    }
+    merged.editSavedPresets = (
+      Array.isArray(merged.editSavedPresets) ? merged.editSavedPresets : []
+    ).filter(
+      (p) =>
+        !!p &&
+        typeof p.id === 'string' &&
+        typeof p.toolId === 'string' &&
+        typeof p.name === 'string' &&
+        !!p.params &&
+        typeof p.params === 'object'
+    )
     // Dọn trường cũ geminiApiKey/geminiApiUrl khỏi file settings cũ.
     delete (merged as Record<string, unknown>).geminiApiKey
     delete (merged as Record<string, unknown>).geminiApiUrl

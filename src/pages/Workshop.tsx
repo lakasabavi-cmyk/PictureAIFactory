@@ -202,7 +202,10 @@ type Props = {
 }
 
 export default function Workshop({ agent, status, onRefreshStatus }: Props) {
-  const [jobs, setJobs] = useState<JobRecord[]>([])
+  const [allJobs, setAllJobs] = useState<JobRecord[]>([])
+  // Tab Tạo ảnh chỉ hiện job tạo ảnh — job sửa ảnh (kind 'edit') thuộc
+  // tab Sửa ảnh, không lẫn vào Danh sách Task ở đây.
+  const jobs = allJobs.filter((j) => j.kind !== 'edit')
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [detected, setDetected] = useState<DetectedNodesInfo | null>(null)
   // Danh sách style thật (tính năng 7): đọc từ settings, chưa tải xong thì
@@ -363,7 +366,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
       }
       prev.set(j.id, j.status)
     }
-    setJobs(fresh)
+    setAllJobs(fresh)
 
     // Batch xong hết → thả chống ngủ + giải phóng 1 lần (trừ khi đã free
     // sau mỗi ảnh rồi).
@@ -434,7 +437,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
       try {
         const js = await window.electronAPI.getJobs()
         if (cancelled) return
-        setJobs(js)
+        setAllJobs(js)
         prevJobsRef.current = new Map(js.map((j) => [j.id, j.status]))
         detectCompare(js)
       } catch {
@@ -509,7 +512,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
       })),
       ...(req.regenerateOf ? { regenerateOf: req.regenerateOf } : {}),
     })
-    setJobs((prev) => [...res.jobs, ...prev])
+    setAllJobs((prev) => [...res.jobs, ...prev])
     return res.jobs
   }
 
@@ -597,7 +600,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
           })),
         })
         ids.push(...res.jobs.map((j) => j.id))
-        setJobs((prev) => [...res.jobs, ...prev])
+        setAllJobs((prev) => [...res.jobs, ...prev])
       }
       setActiveBatch({ ids })
       showToast(
@@ -708,7 +711,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
       })
       const after = await window.electronAPI.removeJob(compareNew.id)
       // removeJob trả jobs mới nhất; updateJobOutputs đã xong trước đó.
-      setJobs(after.length >= fresh.length ? after : fresh)
+      setAllJobs(after.length >= fresh.length ? after : fresh)
       closeCompare()
       showToast('Đã lưu ảnh mới (ghi đè)')
       if (oldFile) void trashOutputFile(oldFile)
@@ -725,7 +728,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
     const newFile = compareNew.outputs[0]
     try {
       const after = await window.electronAPI.removeJob(compareNew.id)
-      setJobs(after)
+      setAllJobs(after)
       closeCompare()
       showToast('Đã giữ ảnh cũ')
       if (newFile) void trashOutputFile(newFile)
@@ -1019,7 +1022,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
             onClick={() => {
               void window.electronAPI
                 .clearFinishedJobs()
-                .then(setJobs)
+                .then(setAllJobs)
                 .catch(() => undefined)
             }}
             title="Xóa các task đã xong/lỗi/hủy"
@@ -1069,7 +1072,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                           e.stopPropagation()
                           void window.electronAPI
                             .cancelJob(job.id)
-                            .then(setJobs)
+                            .then(setAllJobs)
                             .catch(() => undefined)
                         }}
                         title="Hủy task đang chạy"
@@ -1083,7 +1086,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                           e.stopPropagation()
                           void window.electronAPI
                             .removeJob(job.id)
-                            .then(setJobs)
+                            .then(setAllJobs)
                             .catch(() => undefined)
                         }}
                         title="Xóa task"
@@ -1628,7 +1631,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                           onClick={() => {
                             void window.electronAPI
                               .removeJob(job.id)
-                              .then(setJobs)
+                              .then(setAllJobs)
                               .catch(() => undefined)
                           }}
                           title="Xóa task này (chỉ xóa trong app, file gốc vẫn nằm ở thư mục output)"
@@ -1867,7 +1870,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                 onClick={() => {
                   void window.electronAPI
                     .removeJob(viewerJob.id)
-                    .then(setJobs)
+                    .then(setAllJobs)
                     .catch(() => undefined)
                   setViewerJobId(null)
                 }}
@@ -1883,7 +1886,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                       id: viewerJob.id,
                       style: e.target.value,
                     })
-                    .then(setJobs)
+                    .then(setAllJobs)
                     .catch(() => undefined)
                 }}
                 title="Đổi style (tag + preset prompt của ảnh)"
