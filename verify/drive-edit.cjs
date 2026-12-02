@@ -281,19 +281,19 @@ async function main() {
     check('Prompt tạo nền đã gửi tới H3 (stub)', plog2.includes('test beach at golden hour'))
 
 
-    // 5a2. Biểu cảm: count=2 -> 2 job, mỗi job 1 biểu cảm khác nhau
+    // 5a2. Biểu cảm: chọn mẫu 2,4 + 1 text tự thêm -> 3 job
     await evalJs(`window.api.edit.queue(${JSON.stringify({
       toolId: 'variant', mode: 'single', sources: [yellow],
-      params: { count: 2, strength: 0.6 },
+      params: { selectedExpressions: [2, 4], customExpressions: ['playful tongue-out grin'], strength: 0.6 },
       output,
     })})`)
     await waitFor(async () => {
       const rs = await evalJs('window.api.edit.results()')
       const vs = (rs || []).filter((x) => x.toolId === 'variant' && x.sourcePath === yellow && (x.status === 'done' || x.status === 'failed'))
-      return vs.length >= 2 ? true : null
-    }, 90000, '2 biến thể xong')
+      return vs.length >= 3 ? true : null
+    }, 90000, '3 biểu cảm xong')
     const vrs = (await evalJs('window.api.edit.results()')).filter((x) => x.toolId === 'variant' && x.sourcePath === yellow)
-    check('Biểu cảm: ra đúng 2 kết quả', vrs.length === 2 && vrs.every((x) => x.status === 'done'), JSON.stringify(vrs.map((x) => x.status)))
+    check('Biểu cảm: ra đúng 3 kết quả (2 mẫu + 1 tự thêm)', vrs.length === 3 && vrs.every((x) => x.status === 'done'), JSON.stringify(vrs.map((x) => x.status)))
     check('Biểu cảm: ghi chú tên biểu cảm từng ảnh', vrs.every((x) => (x.note || '').includes('Biểu cảm:')), JSON.stringify(vrs.map((x) => x.note)))
     // Không trộn lên ảnh gốc: pixel kết quả = pixel output H3 (stub trả
     // sample.png = plain), không phải pha 85/15 với yellow (bóng ma đè ảnh)
@@ -304,7 +304,7 @@ async function main() {
     }
     check('Biểu cảm: kết quả là nguyên bản H3, không trộn đè ảnh gốc', rawHash(vrs[0].resultPath) === rawHash(plain))
     const plog3 = fs.readFileSync(path.join(VERIFY, 'prompt-log.jsonl'), 'utf8')
-    check('Biểu cảm: 2 prompt khác nhau (cười nhẹ + cười tươi)', plog3.includes('gentle warm smile') && plog3.includes('bright joyful laugh'))
+    check('Biểu cảm: prompt đúng lựa chọn (nháy mắt + trầm ngâm + text tự thêm)', plog3.includes('playful wink') && plog3.includes('thoughtful expression') && plog3.includes('tongue-out'))
 
 
     // 5a3. Ghép ảnh theo bố cục: 4 ảnh màu đặc, lưới 2x2, khung 16:9
@@ -372,6 +372,11 @@ async function main() {
     await screenshot('17-collage-layouts.png')
     const colText = await bodyText()
     check('Ghép ảnh: panel có chọn tỉ lệ + bố cục', colText.includes('Tỉ lệ khung hình') && colText.includes('Bố cục'))
+    await clickText('Biểu cảm')
+    await new Promise((r) => setTimeout(r, 600))
+    await screenshot('18-expression-picker.png')
+    const exprText = await bodyText()
+    check('Biểu cảm: panel có chip chọn + thêm text', exprText.includes('Biểu cảm mẫu') && exprText.includes('Thêm biểu cảm khác'))
 
     // 5b. Run hàng đợi xong thì dòng "Đang sửa" phải biến mất (v0.3.5:
     // trước đây finishJob không phát finished nên run treo mãi)

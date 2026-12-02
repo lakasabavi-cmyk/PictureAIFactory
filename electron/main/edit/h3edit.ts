@@ -1414,7 +1414,12 @@ async function runToolPipeline(
         0,
         Math.min(EXPRESSIONS.length - 1, num(params.expressionIndex, 0))
       )
-      const expr = EXPRESSIONS[idx]
+      // Biểu cảm của job này do hàng đợi gắn sẵn (mẫu đã chọn hoặc
+      // text tự thêm); không có thì lấy theo expressionIndex.
+      const expr = {
+        vi: str(params.expressionVi) || EXPRESSIONS[idx].vi,
+        en: str(params.expressionEn) || EXPRESSIONS[idx].en,
+      }
       const intensity =
         strength < 0.35 ? 'subtle and natural' : strength > 0.7 ? 'strong and expressive' : 'clear and natural'
       const base =

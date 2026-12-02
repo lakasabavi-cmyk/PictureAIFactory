@@ -29,7 +29,7 @@ import {
   denoiseOnly,
   type ToolContext,
 } from './tools'
-import { engineOf, initEditEngine, processEditJob, type EditDeps } from './h3edit'
+import { engineOf, EXPRESSIONS, initEditEngine, processEditJob, type EditDeps } from './h3edit'
 import { detectFaces } from './onnx'
 import { describeImage, detectWatermarkBox } from './gemini'
 import {
@@ -449,10 +449,34 @@ export function registerEditIpc(d: EditDeps): void {
         fs.writeFileSync(maskFile, Buffer.from(req.maskPngBase64, 'base64'))
       }
       const jobs: JobRecord[] = []
+      // Biểu cảm: danh sách job = biểu cảm mẫu đã chọn + biểu cảm tự
+      // thêm bằng text (Hung chốt 02/12/2026 — chọn tự do, không theo
+      // thứ tự cố định). Không có lựa chọn nào (lịch sử cũ) thì mặc
+      // định 4 biểu cảm đầu.
+      const exprList: { vi: string; en: string }[] = []
+      if (req.toolId === 'variant') {
+        const selRaw = req.params.selectedExpressions
+        const sel = Array.isArray(selRaw)
+          ? selRaw.filter(
+              (n): n is number =>
+                typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < EXPRESSIONS.length
+            )
+          : [0, 1, 2, 3]
+        for (const i of sel) exprList.push(EXPRESSIONS[i])
+        const customs = req.params.customExpressions
+        if (Array.isArray(customs)) {
+          for (const c of customs) {
+            if (typeof c === 'string' && c.trim()) {
+              exprList.push({ vi: c.trim().slice(0, 40), en: c.trim() })
+            }
+          }
+        }
+        if (exprList.length === 0) {
+          throw new Error('Chưa chọn biểu cảm nào — bấm chọn ít nhất 1 biểu cảm')
+        }
+      }
       const count =
-        req.toolId === 'variant'
-          ? Math.max(1, Math.min(8, Number(req.params.count ?? 4) || 4))
-          : 1
+        req.toolId === 'variant' ? Math.min(16, exprList.length) : 1
       for (const source of req.sources) {
         for (let i = 0; i < count; i++) {
           const jobId = randomUUID()
@@ -476,7 +500,15 @@ export function registerEditIpc(d: EditDeps): void {
           // thứ tự (expressionIndex) — sidecar giữ req riêng từng job.
           const jobReq: EditRunRequest =
             req.toolId === 'variant'
-              ? { ...req, params: { ...req.params, expressionIndex: i } }
+              ? {
+                  ...req,
+                  params: {
+                    ...req.params,
+                    expressionIndex: i,
+                    expressionEn: exprList[i].en,
+                    expressionVi: exprList[i].vi,
+                  },
+                }
               : req
           saveSidecar(jobId, {
             runId,

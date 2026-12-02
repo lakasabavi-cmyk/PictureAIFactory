@@ -637,52 +637,10 @@ export default function ToolParams(props: Props) {
       )
     }
 
-    case 'variant': {
-      const count = num('count', 4)
+    case 'variant':
       return (
-        <div className="space-y-3">
-          <Field label="Số biểu cảm">
-            <ChoiceRow
-              options={[
-                { value: '2', label: '2' },
-                { value: '4', label: '4' },
-                { value: '6', label: '6' },
-                { value: '8', label: '8' },
-              ]}
-              value={String(count)}
-              onChange={(v) => setParam('count', Number(v))}
-            />
-          </Field>
-          <div className="flex flex-wrap gap-1">
-            {EXPRESSION_LABELS.map((label, i) => (
-              <span
-                key={label}
-                className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                  i < count
-                    ? 'bg-indigo-600 text-white'
-                    : 'bg-slate-800 text-slate-500'
-                }`}
-              >
-                {label}
-              </span>
-            ))}
-          </div>
-          <Slider
-            label="Mức biểu cảm"
-            value={num('strength', 0.5)}
-            min={0.1}
-            max={1}
-            step={0.05}
-            format={strengthFmt}
-            onChange={(v) => setParam('strength', v)}
-          />
-          <p className="text-[11px] leading-relaxed text-slate-500">
-            Mỗi biểu cảm ra một ảnh riêng — giữ nguyên người, tư thế,
-            trang phục và bối cảnh, chỉ đổi nét mặt.
-          </p>
-        </div>
+        <ExpressionParams params={params} setParam={setParam} />
       )
-    }
 
     case 'style':
       return (
@@ -961,6 +919,121 @@ export default function ToolParams(props: Props) {
     default:
       return null
   }
+}
+
+/** Biểu cảm: bấm chip để chọn/bỏ chọn biểu cảm mẫu, thêm biểu cảm
+ *  khác bằng text. Số ảnh ra = tổng biểu cảm đã chọn. */
+function ExpressionParams({
+  params,
+  setParam,
+}: {
+  params: Record<string, unknown>
+  setParam: (key: string, value: unknown) => void
+}) {
+  const num = (k: string, fb: number) => numParam(params, k, fb)
+  const [draft, setDraft] = useState('')
+  const selected: number[] = Array.isArray(params.selectedExpressions)
+    ? (params.selectedExpressions as number[])
+    : [0, 1, 2, 3]
+  const customs: string[] = Array.isArray(params.customExpressions)
+    ? (params.customExpressions as string[])
+    : []
+  const total = selected.length + customs.length
+  const toggle = (i: number) => {
+    setParam(
+      'selectedExpressions',
+      selected.includes(i)
+        ? selected.filter((x) => x !== i)
+        : [...selected, i].sort((a, b) => a - b)
+    )
+  }
+  const addCustom = () => {
+    const t = draft.trim()
+    if (!t) return
+    setParam('customExpressions', [...customs, t])
+    setDraft('')
+  }
+  return (
+    <div className="space-y-3">
+      <Field label={`Biểu cảm mẫu — đã chọn ${total}`}>
+        <div className="flex flex-wrap gap-1.5">
+          {EXPRESSION_LABELS.map((label, i) => {
+            const on = selected.includes(i)
+            return (
+              <button
+                key={label}
+                type="button"
+                onClick={() => toggle(i)}
+                className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                  on
+                    ? 'bg-indigo-600 text-white'
+                    : 'bg-slate-800 text-slate-400 hover:bg-slate-700 hover:text-slate-200'
+                }`}
+              >
+                {on ? '✓ ' : ''}
+                {label}
+              </button>
+            )
+          })}
+        </div>
+      </Field>
+      <Field label="Thêm biểu cảm khác">
+        <div className="flex gap-2">
+          <input
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') addCustom()
+            }}
+            placeholder="vd: lè lưỡi tinh nghịch / playful tongue-out grin"
+            className={inputCls}
+          />
+          <button type="button" onClick={addCustom} className={smallBtnCls}>
+            Thêm
+          </button>
+        </div>
+        {customs.length > 0 ? (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {customs.map((c, i) => (
+              <span
+                key={`${c}-${i}`}
+                className="inline-flex items-center gap-1 rounded-full bg-emerald-600/80 px-2.5 py-1 text-[11px] font-medium text-white"
+              >
+                {c}
+                <button
+                  type="button"
+                  aria-label="Bỏ biểu cảm này"
+                  onClick={() =>
+                    setParam(
+                      'customExpressions',
+                      customs.filter((_, j) => j !== i)
+                    )
+                  }
+                  className="text-white/80 hover:text-white"
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        ) : null}
+      </Field>
+      <Slider
+        label="Mức biểu cảm"
+        value={num('strength', 0.5)}
+        min={0.1}
+        max={1}
+        step={0.05}
+        format={strengthFmt}
+        onChange={(v) => setParam('strength', v)}
+      />
+      <p className="text-[11px] leading-relaxed text-slate-500">
+        {total === 0
+          ? 'Chưa chọn biểu cảm nào — bấm vào biểu cảm mẫu để chọn.'
+          : `Sẽ tạo ${total} ảnh, mỗi ảnh một biểu cảm — giữ nguyên người, tư thế, trang phục và bối cảnh, chỉ đổi nét mặt.`}
+      </p>
+    </div>
+  )
 }
 
 /** Ghép ảnh: chọn tỉ lệ khung + bố cục có sẵn theo số ảnh. */

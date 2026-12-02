@@ -192,3 +192,17 @@ File này là điểm vào cho tab mới. Đọc nó trước khi làm tiếp.
 - Kiểm chứng: drive-edit 34/34 (lưới 2×2 khung 16:9 ra 1024×576,
   4 ô đúng màu thứ tự; bố cục Một lớn hai phải đúng vị trí pixel;
   panel có chọn tỉ lệ + bố cục).
+
+## v0.3.10 (02/12/2026) — Biểu cảm chọn tự do + thêm bằng text
+
+- Biểu cảm: bỏ chọn số lượng theo thứ tự cố định. 8 biểu cảm mẫu
+  thành chip bấm chọn/bỏ chọn (bấm 1 lần chọn, bấm nữa bỏ); thêm
+  biểu cảm khác bằng text (ô nhập + Thêm, chip xanh lá bấm × để
+  bỏ). Số ảnh ra = tổng biểu cảm đã chọn (tối đa 16/lượt). Mặc
+  định chọn sẵn 4 biểu cảm đầu. Chưa chọn gì thì báo lỗi rõ.
+- Hàng đợi gắn expressionEn/expressionVi từng job từ lựa chọn
+  (selectedExpressions + customExpressions); text tự thêm đi
+  nguyên văn vào prompt và làm ghi chú trên card.
+- Kiểm chứng: drive-edit 35/35 (chọn mẫu Nháy mắt + Trầm ngâm +
+  text 'playful tongue-out grin' → 3 kết quả, prompt đúng lựa
+  chọn; panel có chip + ô thêm text).
