@@ -13,6 +13,7 @@ export {
   submitQwen,
 } from '../electron/main/edit/qwen'
 export { esrganModelSpec } from '../electron/main/edit/esrgan'
+export { getStatus } from '../electron/main/comfy'
 export {
   UPSCALE_SHARPEN,
   upscaleTargetFor,

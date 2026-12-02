@@ -118,16 +118,18 @@ export async function getStatus(comfyUrl: string): Promise<ComfyStatus> {
         queue_pending?: unknown[]
       }>,
     ])
-    // VRAM đã dùng = tổng − còn trống, ưu tiên số torch (ComfyUI báo
-    // torch_vram_total/free), fallback sang vram_total/free. ComfyUI
-    // không trả sẵn vram_used nên phải tự tính — không có số này header
-    // hiện "—" (đúng lỗi gặp trước khi sửa: stub cũng chỉ trả total/free).
+    // VRAM trên header phải là số của CARD: vram_total/vram_free là
+    // tổng/trống toàn thiết bị. torch_vram_total/free là vùng nhớ bộ
+    // cấp phát PyTorch của riêng tiến trình ComfyUI đang giữ chỗ
+    // (reserved/allocated) — ưu tiên số torch thì header hiện kiểu
+    // "82,2 MB/576 MB" thay vì 8 GB của card (lỗi Hung gặp 02/12).
+    // Chỉ khi thiết bị không báo vram_total mới lùi sang số torch.
     const devices = (stats.devices ?? []).map((d) => {
-      const total = d.torch_vram_total ?? d.vram_total
-      const free = d.torch_vram_free ?? d.vram_free
+      const total = d.vram_total ?? d.torch_vram_total
+      const free = d.vram_free ?? d.torch_vram_free
       return {
         ...d,
-        vram_total: total ?? d.vram_total,
+        vram_total: total,
         vram_used:
           total != null && free != null
             ? Math.max(0, total - free)
