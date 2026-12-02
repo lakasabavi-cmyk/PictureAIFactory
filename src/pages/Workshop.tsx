@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import Pagination, { PAGE_SIZE } from '../components/Pagination'
 import {
   Ban,
   Copy,
@@ -809,6 +810,17 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
         (j.style || DEFAULT_STYLE) === filterStyle) &&
       (!selectedJobId || j.id === selectedJobId)
   )
+  // Phân trang 30 ảnh/trang để nhẹ RAM (chỉ render trang hiện tại).
+  const [galleryPage, setGalleryPage] = useState(1)
+  useEffect(() => {
+    setGalleryPage(1)
+  }, [filterStyle, selectedJobId])
+  const galleryTotalPages = Math.max(1, Math.ceil(visibleJobs.length / PAGE_SIZE))
+  const galleryCurPage = Math.min(galleryPage, galleryTotalPages)
+  const pagedJobs = visibleJobs.slice(
+    (galleryCurPage - 1) * PAGE_SIZE,
+    galleryCurPage * PAGE_SIZE
+  )
 
   const aspectOptions =
     detected?.aspectOptions && detected.aspectOptions.length > 0
@@ -1558,16 +1570,20 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
             </p>
           ) : (
             <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
-              {visibleJobs.map((job, idx) => {
+              {pagedJobs.map((job, idx) => {
                 const file = job.outputs[0]
                 const showPrompt =
                   showAllPrompts || openPromptId === job.id
                 // Dòng tổng thời gian batch (v0.3.5): hiện 1 lần ở đầu
-                // mỗi nhóm job cùng batchId trong gallery.
+                // mỗi nhóm job cùng batchId trong gallery (đầu trang
+                // cũng hiện lại nếu batch kéo dài sang trang này).
+                const globalIdx = (galleryCurPage - 1) * PAGE_SIZE + idx
                 const showBatchHeader =
                   !!job.batchId &&
                   (job.batchSize ?? 1) > 1 &&
-                  (idx === 0 || visibleJobs[idx - 1].batchId !== job.batchId)
+                  (idx === 0 ||
+                    globalIdx === 0 ||
+                    visibleJobs[globalIdx - 1].batchId !== job.batchId)
                 return (
                   <Fragment key={job.id}>
                     {showBatchHeader ? (
@@ -1696,6 +1712,9 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                   </Fragment>
                 )
               })}
+              <div className="col-span-full">
+                <Pagination page={galleryCurPage} totalItems={visibleJobs.length} onPage={setGalleryPage} />
+              </div>
             </div>
           )}
         </div>

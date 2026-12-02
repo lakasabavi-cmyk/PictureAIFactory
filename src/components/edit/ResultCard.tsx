@@ -39,7 +39,11 @@ function Thumb({
     }
   }, [path])
   return (
-    <div className="relative min-w-0 flex-1 bg-slate-950">
+    <div className="relative min-w-0 flex-1" style={{
+          backgroundImage:
+            'repeating-conic-gradient(#334155 0% 25%, #1e293b 0% 50%)',
+          backgroundSize: '16px 16px',
+        }}>
       {src ? (
         <img src={src} alt="" className="aspect-[4/3] w-full object-cover" />
       ) : (

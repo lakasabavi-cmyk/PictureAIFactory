@@ -36,7 +36,7 @@
     "react": "^18.2.0",
     "react-dom": "^18.2.0"
   },
-  "description": "Xưởng Ảnh H3 — tạo ảnh bằng model H3 qua ComfyUI local, giao diện xưởng ảnh tiếng Việt",
+  "description": "Local app use ComfyUI, MiniMax H3, Qwen-Image, Gemini API, BiRefNet, YuNet, Real-ESRGAN, FFmpeg, ONNX Runtime, Electron + React + Vite + Tailwind + TypeScript.",
   "devDependencies": {
     "@types/node": "^20.10.6",
     "@types/react": "^18.2.46",
@@ -78,5 +78,5 @@
     "vite": "vite"
   },
   "type": "module",
-  "version": "0.3.5"
+  "version": "0.3.6"
 }

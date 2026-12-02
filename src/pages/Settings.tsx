@@ -1542,10 +1542,7 @@ export default function Settings({ agent, active }: Props) {
                   LAFDEV AI IMAGES TOOL{appVersion ? ` (V${appVersion})` : ''}
                 </h3>
                 <p className="text-xs leading-relaxed text-slate-400">
-                  App desktop tạo ảnh bằng workflow MiniMax H3 trên ComfyUI
-                  local — nối ComfyUI đang chạy trên máy, gửi prompt + ảnh
-                  tham chiếu, nhận ảnh về gallery. Electron + React + Vite +
-                  Tailwind.
+                  Local app use ComfyUI, MiniMax H3, Qwen-Image, Gemini API, BiRefNet, YuNet, Real-ESRGAN, FFmpeg, ONNX Runtime, Electron + React + Vite + Tailwind + TypeScript.
                 </p>
                 <dl className="mt-3 space-y-1 text-sm">
                   <div className="flex justify-between gap-2">

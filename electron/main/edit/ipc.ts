@@ -523,6 +523,18 @@ export function registerEditIpc(d: EditDeps): void {
       }
     }
     if (changed) D().saveJobs(jobs)
+    if (changed) {
+      const anyJob = jobs.find((j) => sidecars[j.id]?.runId === runId)
+      emitProgress({
+        runId,
+        toolId: (anyJob?.editToolId ?? 'remove-bg') as EditToolId,
+        done: 0,
+        total: 0,
+        finished: true,
+        error: 'Đã dừng',
+      })
+      emitResultsChanged()
+    }
     if (needInterrupt) {
       try {
         await interrupt(loadSettings().comfyUrl)

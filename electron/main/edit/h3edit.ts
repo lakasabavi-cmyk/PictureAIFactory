@@ -47,6 +47,7 @@ import {
   addResult,
   buildHistory,
   deleteSidecar,
+  loadSidecars,
   editModelsDir,
   editTmpDir,
   getSidecar,
@@ -1625,6 +1626,45 @@ async function runToolPipeline(
 }
 
 /** Hoàn tất job: tạo EditResultRecord + cập nhật JobRecord + bắn event. */
+
+/** Đếm tiến trình theo run hàng đợi: tổng số job của run (đọc từ
+ *  sidecar lúc job đầu tiên kết thúc) để phát event finished đúng lúc.
+ *  Trước đây finishJob/failJob không phát finished nên dòng "Đang sửa"
+ *  của run hàng đợi treo mãi trên UI dù job đã xong (Hung báo 02/12). */
+const runTotals = new Map<string, number>()
+
+function emitRunProgress(
+  sidecar: EditJobSidecar,
+  record: InternalEditRecord,
+  error?: string
+): void {
+  const runId = sidecar.runId
+  let total = runTotals.get(runId)
+  if (total == null) {
+    const sidecars = loadSidecars()
+    total = Math.max(
+      1,
+      Object.values(sidecars).filter((sc) => sc.runId === runId).length
+    )
+    runTotals.set(runId, total)
+  }
+  const remaining = Object.values(loadSidecars()).filter(
+    (sc) => sc.runId === runId
+  ).length
+  const done = Math.max(1, total - remaining + 1)
+  const finished = done >= total
+  if (finished) runTotals.delete(runId)
+  emitProgress({
+    runId,
+    toolId: sidecar.req.toolId,
+    done: Math.min(done, total),
+    total,
+    result: publicRecord(record),
+    finished,
+    ...(error ? { error } : {}),
+  })
+}
+
 function finishJob(
   job: JobRecord,
   sidecar: EditJobSidecar,
@@ -1670,6 +1710,7 @@ function finishJob(
     status: outcome.status === 'skipped' ? 'done' : 'done',
     doneAt: Date.now(),
   })
+  emitRunProgress(sidecar, record)
   deleteSidecar(job.id)
   emitResultsChanged()
 }
@@ -1695,6 +1736,7 @@ function failJob(job: JobRecord, sidecar: EditJobSidecar, error: string, started
   }
   addResult(record)
   updateJob(job.id, { status: 'failed', error, doneAt: Date.now() })
+  emitRunProgress(sidecar, record, error)
   deleteSidecar(job.id)
   emitResultsChanged()
   log('error', '[edit] Job sửa ảnh lỗi', { jobId: job.id, tool: sidecar.req.toolId, error })

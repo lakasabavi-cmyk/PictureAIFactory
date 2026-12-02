@@ -469,17 +469,24 @@ export async function imageDataUrl(
     const data = fs.readFileSync(filePath)
     return `data:${mime};base64,${data.toString('base64')}`
   }
+  // PNG/WebP có thể chứa alpha (kết quả Xóa nền): thu nhỏ bằng PNG để
+  // không mất kênh trong suốt — trước đây ép JPEG làm nền trong suốt
+  // hiện lại như chưa xóa nền trên preview (Hung báo 02/12/2026).
+  const keepAlpha = ext === '.png' || ext === '.webp'
   const { stdout } = await runFfmpeg([
     '-v', 'error',
     '-i', filePath,
     '-vf', `scale='if(gt(iw,ih),${maxDim},-2)':'if(gt(iw,ih),-2,${maxDim})':flags=area`,
     '-frames:v', '1',
     '-f', 'image2pipe',
-    '-vcodec', 'mjpeg',
-    '-q:v', '4',
+    ...(keepAlpha
+      ? ['-vcodec', 'png']
+      : ['-vcodec', 'mjpeg', '-q:v', '4']),
     '-',
   ])
-  return `data:image/jpeg;base64,${stdout.toString('base64')}`
+  return keepAlpha
+    ? `data:image/png;base64,${stdout.toString('base64')}`
+    : `data:image/jpeg;base64,${stdout.toString('base64')}`
 }
 
 /** Escape đường dẫn cho filter lut3d (Windows: dấu ':' và '\\'). */

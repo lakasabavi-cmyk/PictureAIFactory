@@ -50,6 +50,7 @@ import MaskCanvas, {
   type NormBox,
 } from '../components/edit/MaskCanvas'
 import ResultCard from '../components/edit/ResultCard'
+import Pagination, { PAGE_SIZE } from '../components/Pagination'
 import ToolParams from '../components/edit/ToolParams'
 import {
   Field,
@@ -228,6 +229,21 @@ export default function EditTab({ agent, status }: Props) {
         ? allResults
         : allResults.filter((r) => r.status === filter),
     [allResults, filter]
+  )
+
+  // Phân trang 30 ảnh/trang để nhẹ RAM (chỉ render trang hiện tại).
+  const [resultsPage, setResultsPage] = useState(1)
+  useEffect(() => {
+    setResultsPage(1)
+  }, [filter])
+  const resultsTotalPages = Math.max(
+    1,
+    Math.ceil(filteredResults.length / PAGE_SIZE)
+  )
+  const resultsCurPage = Math.min(resultsPage, resultsTotalPages)
+  const pagedResults = filteredResults.slice(
+    (resultsCurPage - 1) * PAGE_SIZE,
+    resultsCurPage * PAGE_SIZE
   )
 
   const editJobs = useMemo(
@@ -2193,7 +2209,7 @@ export default function EditTab({ agent, status }: Props) {
                   ) : null}
                 </>
               ) : null}
-              {filteredResults.map((r) => (
+              {pagedResults.map((r) => (
                 <ResultCard
                   key={r.id}
                   result={r}
@@ -2207,6 +2223,9 @@ export default function EditTab({ agent, status }: Props) {
                   onOpenSaved={openSaved}
                 />
               ))}
+              <div className="col-span-full">
+                <Pagination page={resultsCurPage} totalItems={filteredResults.length} onPage={setResultsPage} />
+              </div>
             </div>
           )}
         </div>

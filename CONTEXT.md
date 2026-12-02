@@ -120,3 +120,24 @@ File này là điểm vào cho tab mới. Đọc nó trước khi làm tiếp.
 - Kiểm chứng: graphToApi test PASS (gồm makeBlankPng + exclude);
   drive-picture1 17/17 (ảnh trống, kho, batch timing, thương hiệu,
   không còn Nguồn close-up); drive-edit 18/18.
+
+## v0.3.6 (02/12/2026) — sửa Xóa nền + phân trang 30 ảnh/trang
+
+- **Dòng "Đang sửa" treo sau khi job hàng đợi xong**: finishJob/failJob
+  không phát event `finished` nên run hàng đợi (vd Xóa nền lúc tải
+  model) treo mãi trên Danh sách Task. Nay `emitRunProgress` trong
+  h3edit.ts đếm tổng job của run từ sidecar và phát finished + result;
+  hủy run hàng đợi cũng phát finished.
+- **Preview Xóa nền hiện như chưa xóa nền**: `imageDataUrl` thu nhỏ
+  ảnh bằng JPEG nên kênh alpha bị mất trên preview (file PNG kết quả
+  vẫn đúng). Nay PNG/WebP thu nhỏ bằng PNG giữ alpha; card kết quả +
+  popup so sánh có nền caro để thấy vùng trong suốt. Pipeline alpha
+  (alphamerge) đã kiểm chứng bằng mask tổng hợp: góc alpha=0, tâm=255.
+  segmentSubject log thêm tỉ lệ chủ thể của mask (fgPercent) để chẩn
+  đoán trên máy thật.
+- **Phân trang 30 ảnh/trang** (Hung chốt 02/12 để giảm RAM): cả gallery
+  Xưởng tạo ảnh và lưới kết quả Xưởng chỉnh sửa chỉ render trang hiện
+  tại (component `src/components/Pagination.tsx`), trang 1/2/3… kèm
+  Trước/Sau + tổng số ảnh. Đổi bộ lọc thì về trang 1.
+- Kiểm chứng: drive-edit 22/22 (gồm 0 đang chạy sau job hàng đợi,
+  preview PNG giữ alpha, phân trang 30+6), drive-picture1 17/17.

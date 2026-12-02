@@ -1,6 +1,8 @@
-# Xưởng Ảnh H3
+# LAFDEV AI IMAGES TOOL
 
-App desktop tạo ảnh bằng model **H3** qua **ComfyUI local** — mở app, gõ ý tưởng/prompt, bấm Tạo ảnh, khỏi mở ComfyUI bấm tay từng node. Giao diện học theo app Xưởng Ảnh Krea 2 (header + 3 cột Task | Form | Gallery), tính năng làm theo danh sách đã chốt trong `TINH-NANG-v01.md`.
+Local app use ComfyUI, MiniMax H3, Qwen-Image, Gemini API, BiRefNet, YuNet, Real-ESRGAN, FFmpeg, ONNX Runtime, Electron + React + Vite + Tailwind + TypeScript.
+
+Mở app, gõ ý tưởng/prompt, bấm Tạo ảnh, khỏi mở ComfyUI bấm tay từng node. Giao diện học theo app Xưởng Ảnh Krea 2 (header + 3 cột Task | Form | Gallery), tính năng làm theo danh sách đã chốt trong `TINH-NANG-v01.md`.
 
 Repo GitHub: **https://github.com/lakasabavi-cmyk/PictureAIFactory**
 

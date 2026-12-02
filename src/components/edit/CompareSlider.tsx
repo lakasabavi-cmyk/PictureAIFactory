@@ -34,7 +34,12 @@ export default function CompareSlider({
   return (
     <div
       ref={boxRef}
-      className={`relative w-full touch-none select-none overflow-hidden bg-slate-950 ${heightCls} ${className}`}
+      className={`relative w-full touch-none select-none overflow-hidden ${heightCls} ${className}`}
+      style={{
+        backgroundImage:
+          'repeating-conic-gradient(#334155 0% 25%, #1e293b 0% 50%)',
+        backgroundSize: '16px 16px',
+      }}
       onPointerDown={(e) => {
         draggingRef.current = true
         e.currentTarget.setPointerCapture(e.pointerId)

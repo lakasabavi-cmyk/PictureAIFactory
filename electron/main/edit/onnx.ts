@@ -4,6 +4,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { probeImageSize, readRawRgbSized, writeRawRgb } from './ffmpeg'
+import { log } from '../logger'
 import type { EditFaceBox } from '../../../src/types/ipc'
 
 type OrtModule = {
@@ -204,8 +205,10 @@ export async function segmentSubject(opts: {
   const mh = last.dims[last.dims.length - 2]
   const mw = last.dims[last.dims.length - 1]
   const gray = Buffer.alloc(mw * mh * 3)
+  let fgCount = 0
   for (let i = 0; i < mw * mh; i++) {
     const v = 1 / (1 + Math.exp(-maskData[i]))
+    if (v > 0.5) fgCount++
     const g = Math.round(v * 255)
     gray[i * 3] = g
     gray[i * 3 + 1] = g
@@ -215,6 +218,10 @@ export async function segmentSubject(opts: {
     opts.tmpDir,
     `mask_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}.png`
   )
+  log('info', '[edit] BiRefNet mask xong', {
+    fgPercent: Math.round((fgCount / (mw * mh)) * 1000) / 10,
+    maskSize: `${mw}x${mh}`,
+  })
   await writeRawRgb(gray, mw, mh, smallMask, { runId: opts.runId })
   // Phóng mask về kích thước gốc.
   const { width, height } = await probeImageSize(opts.source)

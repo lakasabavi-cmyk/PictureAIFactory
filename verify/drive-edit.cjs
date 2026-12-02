@@ -250,6 +250,23 @@ async function main() {
     check('Prompt phục hồi gửi stub chứa mẫu cứng',
       promptLog.includes('Restore this old damaged photograph'))
 
+
+    // 5b. Run hàng đợi xong thì dòng "Đang sửa" phải biến mất (v0.3.5:
+    // trước đây finishJob không phát finished nên run treo mãi)
+    await waitFor(async () => {
+      const t = await bodyText()
+      return t.includes('0 đang chạy') ? true : null
+    }, 15000, '0 đang chạy')
+    check('Task list: 0 đang chạy sau khi job hàng đợi xong', true)
+
+    // 5c. Preview giữ alpha: PNG trong suốt thu nhỏ vẫn là PNG (không ép JPEG)
+    const rgbaPng = path.join(HOME, 'rgba-test.png')
+    await evalJs(`window.api.edit.readDataUrl(${JSON.stringify(rgbaPng)}, 100)`).catch(() => null)
+    const { execFileSync } = require('node:child_process')
+    execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'color=red:s=400x400:d=1', '-vf', 'format=rgba,drawbox=x=0:y=0:w=200:h=400:color=black@0:t=fill', '-frames:v', '1', rgbaPng])
+    const durl = await evalJs(`window.api.edit.readDataUrl(${JSON.stringify(rgbaPng)}, 100)`)
+    check('Preview PNG giữ alpha (data:image/png)', typeof durl === 'string' && durl.startsWith('data:image/png'), String(durl).slice(0, 30))
+
     // 6. So sánh kéo-thả
     await clickText('So sánh')
     await waitFor(async () => {
@@ -291,6 +308,35 @@ async function main() {
     await sleep(1000)
     const tCreate = await bodyText()
     check('Tab Tạo ảnh không hiện job sửa ảnh', !tCreate.includes('edit-src-zzz'))
+
+    // 7. Phân trang 30 ảnh/trang (v0.3.5): tạo thêm 31 kết quả nén
+    const beforeCount = (await evalJs('window.api.edit.results()')).length
+    await evalJs(`window.api.edit.runImmediate(${JSON.stringify({
+      toolId: 'compress', mode: 'batch',
+      sources: Array.from({ length: 31 }, () => plain),
+      params: { format: 'jpg', quality: 70 },
+      output,
+    })})`)
+    await waitFor(async () => {
+      const rs = await evalJs('window.api.edit.results()')
+      return rs && rs.length >= beforeCount + 31 ? true : null
+    }, 120000, '31 kết quả nén')
+    const totalResults = (await evalJs('window.api.edit.results()')).length
+    await sleep(1200)
+    const gridInfo = await evalJs(`(() => {
+      const grids = [...document.querySelectorAll('div.grid')].filter(g => g.className.includes('grid-cols-2'))
+      const g = grids[grids.length - 1]
+      return { children: g ? g.children.length : -1, text: document.body.innerText.slice(-300) }
+    })()`)
+    check('Phân trang: trang 1 hiện đúng 30 card + thanh trang', gridInfo.children === 31, JSON.stringify(gridInfo).slice(0, 200))
+    await evalJs(`(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === '2'); b && b.click(); return !!b })()`)
+    await sleep(800)
+    const grid2 = await evalJs(`(() => {
+      const grids = [...document.querySelectorAll('div.grid')].filter(g => g.className.includes('grid-cols-2'))
+      const g = grids[grids.length - 1]
+      return g ? g.children.length : -1
+    })()`)
+    check('Phân trang: trang 2 hiện phần còn lại', grid2 === totalResults - 30 + 1, `children=${grid2} total=${totalResults}`)
 
     // Cài đặt: mục ESRGAN + nút Chọn file
     await clickText('Cài đặt')
