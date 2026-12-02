@@ -6,6 +6,13 @@ export * from '../electron/main/edit/esrgan'
 export * from '../electron/main/edit/store'
 export { detectFacesDetailed } from '../electron/main/edit/onnx'
 export {
+  QwenUnavailableError,
+  buildQwenApiPrompt,
+  qwenSizeFor,
+  resolveQwenModels,
+  submitQwen,
+} from '../electron/main/edit/qwen'
+export {
   engineOf,
   resolveEditPrompt,
   restorePrompt,

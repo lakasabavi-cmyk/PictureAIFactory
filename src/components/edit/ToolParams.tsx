@@ -57,6 +57,16 @@ export default function ToolParams(props: Props) {
     case 'restore-old':
       return (
         <div className="space-y-3">
+          <Field label="Engine phục hồi">
+            <select
+              value={str('engine', 'qwen')}
+              onChange={(e) => setParam('engine', e.target.value)}
+              className={inputCls}
+            >
+              <option value="qwen">Qwen (mặt nhỏ rõ hơn)</option>
+              <option value="h3">H3</option>
+            </select>
+          </Field>
           <Toggle
             label="Xóa xước & vết bẩn"
             value={bool('fixScratches', true)}

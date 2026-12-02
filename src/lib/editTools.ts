@@ -268,6 +268,7 @@ export function defaultEditParams(
   switch (toolId) {
     case 'restore-old':
       return {
+        engine: 'qwen',
         strength: 0.7,
         fixScratches: true,
         fixColor: true,

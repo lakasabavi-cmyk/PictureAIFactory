@@ -39,6 +39,7 @@ import {
   toolAutoBalance,
 } from './tools'
 import { upscaleImage } from './esrgan'
+import { QwenUnavailableError, qwenSizeFor, submitQwen } from './qwen'
 import { detectFacesDetailed, segmentSubject } from './onnx'
 import { detectWatermarkBox } from './gemini'
 import {
@@ -395,10 +396,10 @@ async function waitH3Output(job: JobRecord): Promise<string> {
       }
       // Có entry nhưng chưa có ảnh: nếu status success mà không ảnh → lỗi.
       if (h.status?.status_str === 'success') {
-        throw new Error('H3 chạy xong nhưng không ra ảnh — kiểm tra workflow/ComfyUI')
+        throw new Error('ComfyUI chạy xong nhưng không ra ảnh — kiểm tra workflow/ComfyUI')
       }
     }
-    if (Date.now() > deadline) throw new Error('H3 chạy quá 30 phút, đã dừng chờ')
+    if (Date.now() > deadline) throw new Error('ComfyUI chạy quá 30 phút, đã dừng chờ')
     await new Promise((r) => setTimeout(r, 3000))
   }
 }
@@ -639,6 +640,65 @@ async function runH3Once(
     width: opts.expectW,
     height: opts.expectH,
   })
+  sidecar.tmpFiles.push(resized)
+  return resized
+}
+
+/**
+ * Chạy Qwen sửa ảnh 1 lượt (đồ thị dựng trong qwen.ts từ workflow của
+ * Hung): submit → chờ → tải output → chuẩn hóa đúng kích thước đích.
+ * Lỗi khâu submit/kiểm tra model ném QwenUnavailableError để caller
+ * rơi về H3; lỗi lúc chạy cũng gói thành QwenUnavailableError trừ hủy.
+ */
+async function runQwenOnce(
+  job: JobRecord,
+  sidecar: EditJobSidecar,
+  opts: {
+    picturePath: string
+    prompt: string
+    width: number
+    height: number
+  }
+): Promise<string> {
+  const settings = loadSettings()
+  sidecar.stage = 'h3'
+  saveSidecar(job.id, sidecar)
+  const { promptId, seed, filename } = await submitQwen(settings.comfyUrl, {
+    imageName: D().makeUniqueFilename(path.basename(opts.picturePath)),
+    imageData: fs.readFileSync(opts.picturePath),
+    prompt: opts.prompt,
+    width: opts.width,
+    height: opts.height,
+    savePrefix: `xuong-anh/qwen-${job.editToolId ?? 'edit'}`,
+    clientId: randomUUID(),
+  })
+  updateJob(job.id, {
+    promptId,
+    status: 'running',
+    seed,
+    prompt: opts.prompt,
+    picture1: filename,
+    pictures: [{ slot: 1, filename }],
+    size: Math.round(((opts.width * opts.height) / 1_000_000) * 10) / 10,
+    aspect: '',
+  })
+  log('info', '[edit] Đã submit Qwen', { jobId: job.id, promptId, tool: job.editToolId })
+  const fresh = D().loadJobs().find((j) => j.id === job.id)
+  if (!fresh) throw new Error('Job đã bị xóa')
+  let rawOut: string
+  try {
+    rawOut = await waitH3Output(fresh)
+  } catch (e) {
+    if (jobCancelled(job.id)) throw e
+    throw new QwenUnavailableError(
+      e instanceof Error ? e.message : 'Qwen chạy lỗi trên ComfyUI'
+    )
+  }
+  sidecar.tmpFiles.push(rawOut)
+  const got = await probeImageSize(rawOut)
+  if (got.width === opts.width && got.height === opts.height) return rawOut
+  const resized = tmpFile()
+  await convertImage(rawOut, resized, { width: opts.width, height: opts.height })
   sidecar.tmpFiles.push(resized)
   return resized
 }
@@ -1246,73 +1306,180 @@ async function runToolPipeline(
         sidecar.tmpFiles.push(picture)
         notes.push('Đã tiền xử lý khử ố vàng + nhiễu')
       }
-      // (2) H3 phục hồi trên tham chiếu (bản đã tiền xử lý = Picture 1).
+      // (2) Phục hồi chính trên tham chiếu (bản đã tiền xử lý).
+      // Engine Qwen (mặc định, Hung chốt 02/12): chạy ~1MP cho nhanh,
+      // trộn theo Cường độ, ESRGAN nâng về cỡ gốc — mặt nhỏ giữ nhận
+      // diện tốt hơn H3. Qwen lỗi → rơi về H3 và ghi chú rõ.
       const prompt =
         req.h3Prompt && req.h3Prompt.trim()
           ? req.h3Prompt.trim()
           : restorePrompt(params)
-      let working = await runH3Once(job, sidecar, {
-        picturePath: picture,
-        prompt,
-        strength: num(params.strength, 0.7),
-        expectW: W,
-        expectH: H,
-      })
-      sidecar.tmpFiles.push(working)
-      // (3) Làm rõ mặt: YuNet → crop mở rộng → H3 retouch → ghép lông vũ.
-      if (bool(params.faceEnhance)) {
+      const strength = num(params.strength, 0.7)
+      const restoreMainH3 = async (): Promise<string> => {
+        const out = await runH3Once(job, sidecar, {
+          picturePath: picture,
+          prompt,
+          strength,
+          expectW: W,
+          expectH: H,
+        })
+        sidecar.tmpFiles.push(out)
+        return out
+      }
+      const restoreMainQwen = async (): Promise<string> => {
+        const { width: qw, height: qh } = qwenSizeFor(W, H)
+        let input = picture
+        if (qw !== W || qh !== H) {
+          input = tmpFile()
+          await convertImage(picture, input, { width: qw, height: qh, runId })
+          sidecar.tmpFiles.push(input)
+        }
+        const qout = await runQwenOnce(job, sidecar, {
+          picturePath: input,
+          prompt,
+          width: qw,
+          height: qh,
+        })
+        let full = qout
+        if (qw !== W || qh !== H) {
+          const settings = loadSettings()
+          try {
+            const up = tmpFile()
+            await upscaleImage({
+              input: qout,
+              output: up,
+              scale: 2,
+              model: settings.lightModel ? 'light' : 'standard',
+              targetLongEdge: Math.max(W, H),
+              esrganPath: settings.esrganPath,
+              appPath: D().appPath,
+              runId,
+              tmpDir: editTmpDir(),
+            })
+            sidecar.tmpFiles.push(up)
+            full = up
+            notes.push('Qwen phục hồi 1MP, ESRGAN nâng về cỡ gốc')
+          } catch {
+            full = tmpFile()
+            await convertImage(qout, full, { width: W, height: H, runId })
+            sidecar.tmpFiles.push(full)
+            notes.push('Qwen phục hồi 1MP, nâng cỡ thường (chưa có ESRGAN)')
+          }
+        } else {
+          notes.push('Đã phục hồi bằng Qwen')
+        }
+        // Cường độ phục hồi = tỉ lệ trộn bản Qwen vào bản đã làm sạch.
+        const blended = await blendOver(picture, full, strength, runId)
+        sidecar.tmpFiles.push(blended)
+        return blended
+      }
+      const editFaceCropH3 = async (crop: string, cw: number, ch: number) =>
+        runH3Once(job, sidecar, {
+          picturePath: crop,
+          prompt: FIXED_PROMPTS.retouch,
+          strength: 0.6,
+          expectW: cw,
+          expectH: ch,
+        })
+      const editFaceCropQwen = async (crop: string, cw: number, ch: number) => {
+        const { width: qw, height: qh } = qwenSizeFor(cw, ch)
+        let input = crop
+        if (qw !== cw || qh !== ch) {
+          input = tmpFile()
+          await convertImage(crop, input, { width: qw, height: qh, runId })
+          sidecar.tmpFiles.push(input)
+        }
+        const qout = await runQwenOnce(job, sidecar, {
+          picturePath: input,
+          prompt: FIXED_PROMPTS.retouch,
+          width: qw,
+          height: qh,
+        })
+        let back = qout
+        if (qw !== cw || qh !== ch) {
+          back = tmpFile()
+          await convertImage(qout, back, { width: cw, height: ch, runId })
+          sidecar.tmpFiles.push(back)
+        }
+        // Trộn 75% bản Qwen để neo nhận diện vào crop gốc.
+        const blended = await blendOver(crop, back, 0.75, runId)
+        sidecar.tmpFiles.push(blended)
+        return blended
+      }
+      const faceEnhanceLoop = async (
+        base: string,
+        editCrop: (crop: string, cw: number, ch: number) => Promise<string>
+      ): Promise<string> => {
         const faces = await detectFacesDetailed({
-          source: working,
+          source: base,
           modelsDir: editModelsDir(),
           runId,
         })
         if (faces.length === 0) {
           notes.push('Không thấy mặt — bỏ qua làm rõ mặt')
-        } else {
-          for (const face of faces) {
-            const fx = face.box.x * W
-            const fy = face.box.y * H
-            const fw = face.box.w * W
-            const fh = face.box.h * H
-            const cx = Math.max(0, Math.floor(fx - fw * 0.45))
-            const cy = Math.max(0, Math.floor(fy - fh * 0.45))
-            const cw = Math.min(W - cx, Math.ceil(fw * 1.9))
-            const ch = Math.min(H - cy, Math.ceil(fh * 1.9))
-            const crop = tmpFile()
-            await applyFilter(working, crop, `crop=${cw}:${ch}:${cx}:${cy}`, {
-              runId,
-            })
-            sidecar.tmpFiles.push(crop)
-            const editedCrop = await runH3Once(job, sidecar, {
-              picturePath: crop,
-              prompt: FIXED_PROMPTS.retouch,
-              strength: 0.6,
-              expectW: cw,
-              expectH: ch,
-            })
-            const detailedCrop = await reinjectDetail(crop, editedCrop, 0.6, runId)
-            sidecar.tmpFiles.push(detailedCrop)
-            const mask = await featherEllipseMask(
-              cw,
-              ch,
-              fx + fw / 2 - cx,
-              fy + fh / 2 - cy,
-              fw * 0.66,
-              fh * 0.74,
-              runId
-            )
-            sidecar.tmpFiles.push(mask)
-            working = await compositeCrop({
-              original: working,
-              cropEdited: detailedCrop,
-              maskPath: mask,
-              x: cx,
-              y: cy,
-              runId,
-            })
-            sidecar.tmpFiles.push(working)
+          return base
+        }
+        let current = base
+        for (const face of faces) {
+          const fx = face.box.x * W
+          const fy = face.box.y * H
+          const fw = face.box.w * W
+          const fh = face.box.h * H
+          const cx = Math.max(0, Math.floor(fx - fw * 0.45))
+          const cy = Math.max(0, Math.floor(fy - fh * 0.45))
+          const cw = Math.min(W - cx, Math.ceil(fw * 1.9))
+          const ch = Math.min(H - cy, Math.ceil(fh * 1.9))
+          const crop = tmpFile()
+          await applyFilter(current, crop, `crop=${cw}:${ch}:${cx}:${cy}`, {
+            runId,
+          })
+          sidecar.tmpFiles.push(crop)
+          const editedCrop = await editCrop(crop, cw, ch)
+          const detailedCrop = await reinjectDetail(crop, editedCrop, 0.6, runId)
+          sidecar.tmpFiles.push(detailedCrop)
+          const mask = await featherEllipseMask(
+            cw,
+            ch,
+            fx + fw / 2 - cx,
+            fy + fh / 2 - cy,
+            fw * 0.66,
+            fh * 0.74,
+            runId
+          )
+          sidecar.tmpFiles.push(mask)
+          current = await compositeCrop({
+            original: current,
+            cropEdited: detailedCrop,
+            maskPath: mask,
+            x: cx,
+            y: cy,
+            runId,
+          })
+          sidecar.tmpFiles.push(current)
+        }
+        notes.push(`Đã làm rõ ${faces.length} khuôn mặt`)
+        return current
+      }
+      let working: string
+      if (str(params.engine, 'qwen') === 'qwen') {
+        try {
+          working = await restoreMainQwen()
+          if (bool(params.faceEnhance)) {
+            working = await faceEnhanceLoop(working, editFaceCropQwen)
           }
-          notes.push(`Đã làm rõ ${faces.length} khuôn mặt`)
+        } catch (e) {
+          if (jobCancelled(job.id)) throw e
+          const why = e instanceof Error ? e.message : String(e)
+          notes.push(`Qwen không chạy được (${why.slice(0, 160)}) — đã dùng H3`)
+          working = await restoreMainH3()
+          if (bool(params.faceEnhance)) {
+            working = await faceEnhanceLoop(working, editFaceCropH3)
+          }
+        }
+      } else {
+        working = await restoreMainH3()
+        if (bool(params.faceEnhance)) {
+          working = await faceEnhanceLoop(working, editFaceCropH3)
         }
       }
       // (4) Có mask (vùng rách/mất góc): ngoài mask giữ pixel gốc 100%.
