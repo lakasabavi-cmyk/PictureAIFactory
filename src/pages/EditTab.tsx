@@ -1,4 +1,4 @@
-import { tr } from '../lib/i18n'
+import { tf, tr } from '../lib/i18n'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Ban,
@@ -369,7 +369,7 @@ export default function EditTab({ agent, status }: Props) {
           return cur
         })
       })
-      showToast('Batch xong — chọn công cụ tiếp theo hoặc dùng kết quả làm nguồn')
+      showToast(tr('Batch xong — chọn công cụ tiếp theo hoặc dùng kết quả làm nguồn'))
       void lock
     },
     [refreshResults, showToast]
@@ -399,7 +399,7 @@ export default function EditTab({ agent, status }: Props) {
             return [result, ...rest]
           })
         }
-        if (e.error) showToast(`Sửa ảnh lỗi: ${e.error}`)
+        if (e.error) showToast(tf('Sửa ảnh lỗi: {0}', e.error))
         if (e.finished) {
           setBatchLock((lock) => {
             if (lock && lock.runId === e.runId) {
@@ -410,7 +410,7 @@ export default function EditTab({ agent, status }: Props) {
           })
           if (e.toolId) {
             showToast(
-              `Xong ${editToolName(e.toolId)}: ${e.done}/${e.total} ảnh`
+              tf('Xong {0}: {1}/{2} ảnh', editToolName(e.toolId), e.done, e.total)
             )
           }
         }
@@ -539,7 +539,7 @@ export default function EditTab({ agent, status }: Props) {
         setWmBox(null)
         setFaceBoxes(null)
       } catch (e) {
-        showToast(`Đọc ảnh thất bại: ${errText(e)}`)
+        showToast(tf('Đọc ảnh thất bại: {0}', errText(e)))
       }
     },
     [showToast]
@@ -550,7 +550,7 @@ export default function EditTab({ agent, status }: Props) {
       const p = await editApi().pickImage()
       if (p) await setSource(p)
     } catch (e) {
-      showToast(`Chọn ảnh thất bại: ${errText(e)}`)
+      showToast(tf('Chọn ảnh thất bại: {0}', errText(e)))
     }
   }, [setSource, showToast])
 
@@ -572,7 +572,7 @@ export default function EditTab({ agent, status }: Props) {
     }
     const p = filePathOf(files[0])
     if (p) void setSource(p)
-    else showToast('Không lấy được đường dẫn file — dùng nút Chọn ảnh')
+    else showToast(tr('Không lấy được đường dẫn file — dùng nút Chọn ảnh'))
   }
 
   const onDropBatch = (e: React.DragEvent) => {
@@ -582,7 +582,7 @@ export default function EditTab({ agent, status }: Props) {
     )
     const paths = files.map(filePathOf).filter(Boolean)
     if (paths.length === 0) {
-      showToast('Không lấy được đường dẫn file — dùng nút Chọn thư mục')
+      showToast(tr('Không lấy được đường dẫn file — dùng nút Chọn thư mục'))
       return
     }
     if (paths.length === 1) {
@@ -601,7 +601,7 @@ export default function EditTab({ agent, status }: Props) {
         setBatchBox(null)
         setBatchMaskResetKey((k) => k + 1)
       } catch (err) {
-        showToast(`Đọc ảnh thất bại: ${errText(err)}`)
+        showToast(tf('Đọc ảnh thất bại: {0}', errText(err)))
       }
     })()
   }
@@ -617,10 +617,10 @@ export default function EditTab({ agent, status }: Props) {
         setBatchBox(null)
         setBatchMaskResetKey((k) => k + 1)
         if (images.length === 0) {
-          showToast('Thư mục không có ảnh PNG/JPG/WebP nào')
+          showToast(tr('Thư mục không có ảnh PNG/JPG/WebP nào'))
         }
       } catch (e) {
-        showToast(`Quét thư mục thất bại: ${errText(e)}`)
+        showToast(tf('Quét thư mục thất bại: {0}', errText(e)))
       }
     },
     [showToast]
@@ -631,7 +631,7 @@ export default function EditTab({ agent, status }: Props) {
       const dir = await window.electronAPI.selectFolder()
       if (dir) await loadBatchFolder(dir)
     } catch (e) {
-      showToast(`Chọn thư mục thất bại: ${errText(e)}`)
+      showToast(tf('Chọn thư mục thất bại: {0}', errText(e)))
     }
   }, [loadBatchFolder, showToast])
 
@@ -649,7 +649,7 @@ export default function EditTab({ agent, status }: Props) {
       const threshold = settings?.apiConfirmThreshold ?? 0
       if (estimate && threshold > 0 && estimate.total > threshold) {
         return window.confirm(
-          `Lượt này ước tính dùng ~${fmtTokens(estimate.total)} token Gemini (ngưỡng hỏi: ${fmtTokens(threshold)}). Tiếp tục?`
+          tf('Lượt này ước tính dùng ~{0} token Gemini (ngưỡng hỏi: {1}). Tiếp tục?', fmtTokens(estimate.total), fmtTokens(threshold))
         )
       }
       return true
@@ -673,13 +673,13 @@ export default function EditTab({ agent, status }: Props) {
       if (r.box) {
         setWmBox(r.box)
         showToast(
-          `Đã khoanh vùng watermark (${fmtTokens(r.tokensUsed)} token) — kéo lại khung nếu chưa đúng`
+          tf('Đã khoanh vùng watermark ({0} token) — kéo lại khung nếu chưa đúng', fmtTokens(r.tokensUsed))
         )
       } else {
-        showToast('Không thấy watermark rõ — khoanh tay bằng khung chữ nhật')
+        showToast(tr('Không thấy watermark rõ — khoanh tay bằng khung chữ nhật'))
       }
     } catch (e) {
-      showToast(`Tìm watermark thất bại: ${errText(e)}`)
+      showToast(tf('Tìm watermark thất bại: {0}', errText(e)))
     } finally {
       setAutoDetectBusy(false)
     }
@@ -693,11 +693,11 @@ export default function EditTab({ agent, status }: Props) {
       setFaceBoxes(boxes)
       showToast(
         boxes.length > 0
-          ? `Thấy ${boxes.length} khuôn mặt`
-          : 'Không thấy mặt trong ảnh này'
+          ? tf('Thấy {0} khuôn mặt', boxes.length)
+          : tr('Không thấy mặt trong ảnh này')
       )
     } catch (e) {
-      showToast(`Nhận diện mặt thất bại: ${errText(e)}`)
+      showToast(tf('Nhận diện mặt thất bại: {0}', errText(e)))
     } finally {
       setDetectFacesBusy(false)
     }
@@ -709,8 +709,8 @@ export default function EditTab({ agent, status }: Props) {
     if (sources.length === 0) {
       showToast(
         mode === 'batch'
-          ? 'Chọn thư mục và tick ít nhất 1 ảnh'
-          : 'Chọn ảnh nguồn trước đã'
+          ? tr('Chọn thư mục và tick ít nhất 1 ảnh')
+          : tr('Chọn ảnh nguồn trước đã')
       )
       return null
     }
@@ -725,11 +725,11 @@ export default function EditTab({ agent, status }: Props) {
       const box = mode === 'single' ? wmBox : batchBox
       if (box) p.box = box
       if (p.regionMode === 'box' && !box) {
-        showToast('Kéo khung quanh vùng watermark trước đã')
+        showToast(tr('Kéo khung quanh vùng watermark trước đã'))
         return null
       }
       if (p.regionMode === 'mask' && !mask) {
-        showToast('Vẽ mask vùng watermark trước đã')
+        showToast(tr('Vẽ mask vùng watermark trước đã'))
         return null
       }
     }
@@ -737,7 +737,7 @@ export default function EditTab({ agent, status }: Props) {
       (toolId === 'remove-object' || toolId === 'replace-region') &&
       !mask
     ) {
-      showToast('Vẽ mask vùng cần sửa trước đã')
+      showToast(tr('Vẽ mask vùng cần sửa trước đã'))
       return null
     }
     if (
@@ -745,11 +745,11 @@ export default function EditTab({ agent, status }: Props) {
       !requestText.trim() &&
       !(h3Edited && h3Prompt.trim())
     ) {
-      showToast('Nhập yêu cầu sửa trước đã')
+      showToast(tr('Nhập yêu cầu sửa trước đã'))
       return null
     }
     if (toolId === 'change-bg' && !String(p.bgImagePath ?? '').trim()) {
-      showToast('Chọn ảnh nền mới trước đã')
+      showToast(tr('Chọn ảnh nền mới trước đã'))
       return null
     }
     if (
@@ -757,11 +757,11 @@ export default function EditTab({ agent, status }: Props) {
       p.output === 'image' &&
       !String(p.bgImagePath ?? '').trim()
     ) {
-      showToast('Chọn ảnh nền trước đã')
+      showToast(tr('Chọn ảnh nền trước đã'))
       return null
     }
     if (toolId === 'logo' && !String(p.logoPath ?? '').trim()) {
-      showToast('Chọn file logo trước đã')
+      showToast(tr('Chọn file logo trước đã'))
       return null
     }
     if (
@@ -769,7 +769,7 @@ export default function EditTab({ agent, status }: Props) {
       !String(p.presetId ?? '').trim() &&
       !String(p.cubePath ?? '').trim()
     ) {
-      showToast('Chọn preset màu hoặc file .cube trước đã')
+      showToast(tr('Chọn preset màu hoặc file .cube trước đã'))
       return null
     }
     if (
@@ -777,7 +777,7 @@ export default function EditTab({ agent, status }: Props) {
       p.mode === 'reference' &&
       !String(p.referencePath ?? '').trim()
     ) {
-      showToast('Chọn ảnh mẫu trước đã')
+      showToast(tr('Chọn ảnh mẫu trước đã'))
       return null
     }
     if (
@@ -785,11 +785,11 @@ export default function EditTab({ agent, status }: Props) {
       p.aiRelight === true &&
       !String(p.relightRequest ?? '').trim()
     ) {
-      showToast('Mô tả ánh sáng mới trước đã')
+      showToast(tr('Mô tả ánh sáng mới trước đã'))
       return null
     }
     if (toolId === 'collage' && sources.length < 2) {
-      showToast('Ghép ảnh cần ít nhất 2 ảnh')
+      showToast(tr('Ghép ảnh cần ít nhất 2 ảnh'))
       return null
     }
     if (toolId === 'expand') {
@@ -799,7 +799,7 @@ export default function EditTab({ agent, status }: Props) {
         Number(p.top ?? 0) +
         Number(p.bottom ?? 0)
       if (total <= 0) {
-        showToast('Nhập số px mở rộng ít nhất 1 phía')
+        showToast(tr('Nhập số px mở rộng ít nhất 1 phía'))
         return null
       }
     }
@@ -854,7 +854,7 @@ export default function EditTab({ agent, status }: Props) {
           batchResultIdsRef.current = new Set()
           setBatchLock({ toolId: req.toolId, jobIds, startedAt: Date.now() })
         }
-        showToast(`Đã đưa vào hàng đợi (${jobIds.length} ảnh)`)
+        showToast(tf('Đã đưa vào hàng đợi ({0} ảnh)', jobIds.length))
         void refreshJobs()
         return
       } catch {
@@ -935,7 +935,7 @@ export default function EditTab({ agent, status }: Props) {
           return lock
         })
       }
-      showToast(`Mô tả xong ${done}/${req.sources.length} ảnh`)
+      showToast(tf('Mô tả xong {0}/{1} ảnh', done, req.sources.length))
     },
     [mode, rememberRequest, refreshJobs, showToast, finishBatch]
   )
@@ -945,7 +945,7 @@ export default function EditTab({ agent, status }: Props) {
     if (!req) return
     if (runUsesApi(req.toolId, req.params)) {
       if (!agentOn) {
-        showToast('Chọn agent ở header (cần API key) để chạy công cụ này')
+        showToast(tr('Chọn agent ở header (cần API key) để chạy công cụ này'))
         return
       }
       const ok = await confirmApiSpend(tokenEstimate, req)
@@ -976,7 +976,7 @@ export default function EditTab({ agent, status }: Props) {
           batchResultIdsRef.current = new Set()
           setBatchLock({ toolId: req.toolId, runId, startedAt: Date.now() })
         }
-        showToast('Đang chạy…')
+        showToast(tr('Đang chạy…'))
       } else {
         const { jobIds } = await editApi().queue(req)
         rememberRequest(req, undefined, jobIds)
@@ -984,11 +984,11 @@ export default function EditTab({ agent, status }: Props) {
           batchResultIdsRef.current = new Set()
           setBatchLock({ toolId: req.toolId, jobIds, startedAt: Date.now() })
         }
-        showToast(`Đã đưa vào hàng đợi (${jobIds.length} ảnh)`)
+        showToast(tf('Đã đưa vào hàng đợi ({0} ảnh)', jobIds.length))
         void refreshJobs()
       }
     } catch (e) {
-      showToast(`Chạy thất bại: ${errText(e)}`)
+      showToast(tf('Chạy thất bại: {0}', errText(e)))
     }
   }, [
     buildRequest,
@@ -1011,10 +1011,10 @@ export default function EditTab({ agent, status }: Props) {
       for (const id of batchLock.jobIds ?? []) {
         await window.electronAPI.cancelJob(id).catch(() => undefined)
       }
-      showToast('Đã dừng batch')
+      showToast(tr('Đã dừng batch'))
       void refreshJobs()
     } catch (e) {
-      showToast(`Dừng batch thất bại: ${errText(e)}`)
+      showToast(tf('Dừng batch thất bại: {0}', errText(e)))
     }
   }, [batchLock, refreshJobs, showToast])
 
@@ -1031,9 +1031,9 @@ export default function EditTab({ agent, status }: Props) {
       setBatchBox(null)
       setBatchMaskResetKey((k) => k + 1)
       setLastBatchSources([])
-      showToast(`Đã lấy ${infos.length} kết quả làm nguồn cho lượt sau`)
+      showToast(tf('Đã lấy {0} kết quả làm nguồn cho lượt sau', infos.length))
     } catch (e) {
-      showToast(`Lấy kết quả làm nguồn thất bại: ${errText(e)}`)
+      showToast(tf('Lấy kết quả làm nguồn thất bại: {0}', errText(e)))
     }
   }, [lastBatchSources, showToast])
 
@@ -1048,7 +1048,7 @@ export default function EditTab({ agent, status }: Props) {
         setCompareSrcs({ before, after })
         setCompareResult(r)
       } catch (e) {
-        showToast(`Mở so sánh thất bại: ${errText(e)}`)
+        showToast(tf('Mở so sánh thất bại: {0}', errText(e)))
       }
     },
     [showToast]
@@ -1061,7 +1061,7 @@ export default function EditTab({ agent, status }: Props) {
       setMode('single')
       setCompareResult(null)
       void setSource(path)
-      showToast('Đã lấy kết quả làm ảnh nguồn — chọn công cụ sửa tiếp')
+      showToast(tr('Đã lấy kết quả làm ảnh nguồn — chọn công cụ sửa tiếp'))
     },
     [setSource, showToast]
   )
@@ -1094,15 +1094,15 @@ export default function EditTab({ agent, status }: Props) {
         if (eng === 'ffmpeg') {
           const { runId } = await editApi().runImmediate(req)
           rememberRequest(req, runId)
-          showToast('Đang chạy lại…')
+          showToast(tr('Đang chạy lại…'))
         } else {
           const { jobIds } = await editApi().queue(req)
           rememberRequest(req, undefined, jobIds)
-          showToast('Đã đưa vào hàng đợi')
+          showToast(tr('Đã đưa vào hàng đợi'))
           void refreshJobs()
         }
       } catch (e) {
-        showToast(`Chạy lại thất bại: ${errText(e)}`)
+        showToast(tf('Chạy lại thất bại: {0}', errText(e)))
       } finally {
         setBusyIds((prev) => ({ ...prev, [r.id]: false }))
       }
@@ -1121,11 +1121,11 @@ export default function EditTab({ agent, status }: Props) {
         setCompareResult((cur) => (cur?.id === updated.id ? updated : cur))
         showToast(
           updated.savedPath
-            ? `Đã lưu: ${baseName(updated.savedPath)}`
-            : 'Đã chấp nhận kết quả'
+            ? tf('Đã lưu: {0}', baseName(updated.savedPath))
+            : tr('Đã chấp nhận kết quả')
         )
       } catch (e) {
-        showToast(`Chấp nhận thất bại: ${errText(e)}`)
+        showToast(tf('Chấp nhận thất bại: {0}', errText(e)))
       } finally {
         setBusyIds((prev) => ({ ...prev, [r.id]: false }))
       }
@@ -1150,7 +1150,7 @@ export default function EditTab({ agent, status }: Props) {
         // đếm số thành công ở cuối
       }
     }
-    showToast(`Đã lưu ${okCount}/${targets.length} kết quả`)
+    showToast(tf('Đã lưu {0}/{1} kết quả', okCount, targets.length))
   }, [allResults, showToast])
 
   const deleteResult = useCallback(
@@ -1164,7 +1164,7 @@ export default function EditTab({ agent, status }: Props) {
         await editApi().deleteResult(r.id)
         setResults((prev) => prev.filter((x) => x.id !== r.id))
       } catch (e) {
-        showToast(`Xóa kết quả thất bại: ${errText(e)}`)
+        showToast(tf('Xóa kết quả thất bại: {0}', errText(e)))
       } finally {
         setBusyIds((prev) => ({ ...prev, [r.id]: false }))
       }
@@ -1176,9 +1176,9 @@ export default function EditTab({ agent, status }: Props) {
     async (r: EditResultRecord) => {
       try {
         await navigator.clipboard.writeText(r.note ?? '')
-        showToast('Đã sao chép mô tả')
+        showToast(tr('Đã sao chép mô tả'))
       } catch {
-        showToast('Sao chép thất bại')
+        showToast(tr('Sao chép thất bại'))
       }
     },
     [showToast]
@@ -1210,7 +1210,7 @@ export default function EditTab({ agent, status }: Props) {
   const savePreset = useCallback(async () => {
     const name = presetName.trim()
     if (!name) {
-      showToast('Nhập tên thông số trước đã')
+      showToast(tr('Nhập tên thông số trước đã'))
       return
     }
     try {
@@ -1222,9 +1222,9 @@ export default function EditTab({ agent, status }: Props) {
       })
       setPresetName('')
       await refreshSettings()
-      showToast(`Đã lưu thông số "${name}"`)
+      showToast(tf('Đã lưu thông số "{0}"', name))
     } catch (e) {
-      showToast(`Lưu thông số thất bại: ${errText(e)}`)
+      showToast(tf('Lưu thông số thất bại: {0}', errText(e)))
     }
   }, [presetName, toolId, params, refreshSettings, showToast])
 
@@ -1236,7 +1236,7 @@ export default function EditTab({ agent, status }: Props) {
         ...prev,
         [toolId]: { ...defaultEditParams(toolId), ...preset.params },
       }))
-      showToast(`Đã áp thông số "${preset.name}"`)
+      showToast(tf('Đã áp thông số "{0}"', preset.name))
     },
     [toolPresets, toolId, showToast]
   )
@@ -1247,7 +1247,7 @@ export default function EditTab({ agent, status }: Props) {
         await editApi().deletePreset(presetId)
         await refreshSettings()
       } catch (e) {
-        showToast(`Xóa thông số thất bại: ${errText(e)}`)
+        showToast(tf('Xóa thông số thất bại: {0}', errText(e)))
       }
     },
     [refreshSettings, showToast]
@@ -1273,19 +1273,19 @@ export default function EditTab({ agent, status }: Props) {
   )
 
   const runButtonLabel = (() => {
-    if (batchRunning) return 'Đang chạy…'
+    if (batchRunning) return tr('Đang chạy…')
     const n = runSources.length
     if (engine === 'api') {
       return mode === 'batch'
-        ? `Chạy mô tả (API • tốn token) (${n} ảnh)`
-        : 'Chạy mô tả (API • tốn token)'
+        ? tf('Chạy mô tả (API • tốn token) ({0} ảnh)', n)
+        : tr('Chạy mô tả (API • tốn token)')
     }
     if (engine === 'ffmpeg') {
       return mode === 'batch'
-        ? `⚡ Thực thi ngay (${n} ảnh)`
-        : '⚡ Thực thi ngay'
+        ? tf('⚡ Thực thi ngay ({0} ảnh)', n)
+        : tr('⚡ Thực thi ngay')
     }
-    return mode === 'batch' ? `Đưa vào hàng đợi (${n} ảnh)` : 'Đưa vào hàng đợi'
+    return mode === 'batch' ? tf('Đưa vào hàng đợi ({0} ảnh)', n) : tr('Đưa vào hàng đợi')
   })()
 
   const runDisabled = batchRunning || runSources.length === 0
@@ -1330,13 +1330,13 @@ export default function EditTab({ agent, status }: Props) {
         className={`${smallBtnCls} ${current === 'brush' ? 'border-indigo-500 bg-indigo-600 text-white' : ''}`}
         onClick={() => onChange('brush')}
       >
-        <Brush size={12} /> Bút vẽ mask
+        <Brush size={12} /> {tr('Bút vẽ mask')}
       </button>
       <button
         className={`${smallBtnCls} ${current === 'eraser' ? 'border-indigo-500 bg-indigo-600 text-white' : ''}`}
         onClick={() => onChange('eraser')}
       >
-        <Eraser size={12} /> Tẩy
+        <Eraser size={12} /> {tr('Tẩy')}
       </button>
       <button
         className={`${smallBtnCls} ${current === 'box' ? 'border-indigo-500 bg-indigo-600 text-white' : ''}`}
@@ -1345,10 +1345,10 @@ export default function EditTab({ agent, status }: Props) {
         <Square size={12} /> Khung
       </button>
       <button className={smallBtnCls} onClick={onClear}>
-        <Trash2 size={12} /> Xóa mask
+        <Trash2 size={12} /> {tr('Xóa mask')}
       </button>
       <span className="ml-1 flex items-center gap-2 text-[11px] text-slate-400">
-        Cỡ bút
+        {tr('Cỡ bút')}
         <input
           type="range"
           min={4}
@@ -1403,7 +1403,7 @@ export default function EditTab({ agent, status }: Props) {
   const renderOutputBlock = () => (
     <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/40 p-3">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold text-slate-200">Đầu ra</span>
+        <span className="text-xs font-semibold text-slate-200">{tr('Đầu ra')}</span>
         <span className="text-[11px] text-sky-400">
           {runSources.length} ảnh sẽ sửa
         </span>
@@ -1412,7 +1412,7 @@ export default function EditTab({ agent, status }: Props) {
         <input
           value={output.dir}
           onChange={(e) => setOutput({ ...output, dir: e.target.value })}
-          placeholder="Thư mục đích (trống = cạnh ảnh nguồn)"
+          placeholder={tr('Thư mục đích (trống = cạnh ảnh nguồn)')}
           className={inputCls}
         />
         <button
@@ -1426,7 +1426,7 @@ export default function EditTab({ agent, status }: Props) {
               .catch(() => undefined)
           }}
         >
-          <FolderOpen size={12} /> Đích…
+          <FolderOpen size={12} /> {tr('Đích…')}
         </button>
       </div>
       <div className="grid grid-cols-2 gap-2">
@@ -1440,15 +1440,15 @@ export default function EditTab({ agent, status }: Props) {
           }
           className={inputCls}
         >
-          <option value="keep">Định dạng: Giữ gốc</option>
-          <option value="png">Định dạng: PNG</option>
-          <option value="jpg">Định dạng: JPG</option>
-          <option value="webp">Định dạng: WebP</option>
+          <option value="keep">{tr('Định dạng: Giữ gốc')}</option>
+          <option value="png">{tr('Định dạng: PNG')}</option>
+          <option value="jpg">{tr('Định dạng: JPG')}</option>
+          <option value="webp">{tr('Định dạng: WebP')}</option>
         </select>
         <input
           value={output.prefix}
           onChange={(e) => setOutput({ ...output, prefix: e.target.value })}
-          placeholder="Tiền tố tên file"
+          placeholder={tr('Tiền tố tên file')}
           className={inputCls}
         />
       </div>
@@ -1462,7 +1462,7 @@ export default function EditTab({ agent, status }: Props) {
             }
             className="accent-indigo-500"
           />
-          Bỏ qua ảnh đã có
+          {tr('Bỏ qua ảnh đã có')}
         </label>
         {mode === 'batch' ? (
           <label className="flex cursor-pointer items-center gap-1.5">
@@ -1474,7 +1474,7 @@ export default function EditTab({ agent, status }: Props) {
               }
               className="accent-indigo-500"
             />
-            Giữ thư mục con
+            {tr('Giữ thư mục con')}
           </label>
         ) : null}
       </div>
@@ -1482,7 +1482,7 @@ export default function EditTab({ agent, status }: Props) {
   )
 
   const renderPresetsBlock = () => (
-    <Field label="Thông số đã lưu">
+    <Field label={tr('Thông số đã lưu')}>
       <div className="flex gap-2">
         <select
           value={selectedPresetId}
@@ -1492,7 +1492,7 @@ export default function EditTab({ agent, status }: Props) {
           }}
           className={inputCls}
         >
-          <option value="">(Chọn thông số đã lưu)</option>
+          <option value="">{tr('(Chọn thông số đã lưu)')}</option>
           {toolPresets.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
@@ -1502,7 +1502,7 @@ export default function EditTab({ agent, status }: Props) {
         {selectedPresetId ? (
           <button
             className={`${smallBtnCls} shrink-0`}
-            title="Xóa thông số đã lưu này"
+            title={tr('Xóa thông số đã lưu này')}
             onClick={() => {
               void deletePreset(selectedPresetId)
               setSelectedPresetId('')
@@ -1516,14 +1516,14 @@ export default function EditTab({ agent, status }: Props) {
         <input
           value={presetName}
           onChange={(e) => setPresetName(e.target.value)}
-          placeholder="Tên thông số…"
+          placeholder={tr('Tên thông số…')}
           className={inputCls}
         />
         <button
           className={`${smallBtnCls} shrink-0`}
           onClick={() => void savePreset()}
         >
-          Lưu thông số
+          {tr('Lưu thông số')}
         </button>
       </div>
     </Field>
@@ -1535,21 +1535,23 @@ export default function EditTab({ agent, status }: Props) {
 
   const runNote =
     engine === 'api'
-      ? 'Công cụ này dùng API — tốn token Gemini.'
+      ? tr('Công cụ này dùng API — tốn token Gemini.')
       : engine === 'ffmpeg'
-        ? 'Bấm là chạy ngay, kết quả hiện tức thì.'
-        : 'Chạy trong Danh sách Task, xong sẽ hiện kết quả ở cột phải.'
+        ? tr('Bấm là chạy ngay, kết quả hiện tức thì.')
+        : tr('Chạy trong Danh sách Task, xong sẽ hiện kết quả ở cột phải.')
 
   return (
     <div className="flex h-full min-h-0 gap-3 p-3">
       {/* ===== Cột trái: Danh sách Task ===== */}
       <section className="flex w-60 shrink-0 flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
         <div className="flex items-center justify-between border-b border-slate-800 px-3 py-2">
-          <h2 className="text-sm font-semibold">Danh sách Task</h2>
+          <h2 className="text-sm font-semibold">{tr('Danh sách Task')}</h2>
           <span className="text-[11px] text-slate-500">
-            {editJobs.filter((j) => j.status === 'running' || j.status === 'queued').length +
-              Object.values(immediateRuns).filter((r) => !r.finished).length}{' '}
-            đang chạy
+            {tf(
+              '{0} đang chạy',
+              editJobs.filter((j) => j.status === 'running' || j.status === 'queued').length +
+                Object.values(immediateRuns).filter((r) => !r.finished).length
+            )}
           </span>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -1566,7 +1568,7 @@ export default function EditTab({ agent, status }: Props) {
                     {r.current ? ` • ${r.current}` : ''}
                   </span>
                   <span className="shrink-0 text-[11px] font-medium text-sky-400">
-                    Đang sửa
+                    {tr('Đang sửa')}
                   </span>
                 </div>
                 <div className="mt-1.5 flex items-center gap-2">
@@ -1589,7 +1591,7 @@ export default function EditTab({ agent, status }: Props) {
                         .catch(() => undefined)
                     }}
                   >
-                    <Ban size={12} /> Hủy
+                    <Ban size={12} /> {tr('Hủy')}
                   </button>
                 </div>
               </div>
@@ -1597,7 +1599,7 @@ export default function EditTab({ agent, status }: Props) {
           {editJobs.length === 0 &&
           Object.values(immediateRuns).every((r) => r.finished) ? (
             <p className="px-3 py-4 text-xs leading-relaxed text-slate-500">
-              Chưa có task sửa ảnh nào. Chọn ảnh rồi bấm chạy.
+              {tr('Chưa có task sửa ảnh nào. Chọn ảnh rồi bấm chạy.')}
             </p>
           ) : (
             editJobs.map((job) => {
@@ -1613,7 +1615,7 @@ export default function EditTab({ agent, status }: Props) {
                     <span className="truncate text-xs font-medium">
                       {job.editToolId
                         ? editToolName(job.editToolId)
-                        : 'Sửa ảnh'}
+                        : tr('Sửa ảnh')}
                       {job.editSourcePath
                         ? ` • ${baseName(job.editSourcePath)}`
                         : ''}
@@ -1621,7 +1623,7 @@ export default function EditTab({ agent, status }: Props) {
                     <span
                       className={`shrink-0 text-[11px] font-medium ${meta.cls}`}
                     >
-                      {meta.label}
+                      {tr(meta.label)}
                     </span>
                   </div>
                   <div className="mt-0.5 flex items-center justify-between gap-2">
@@ -1642,12 +1644,12 @@ export default function EditTab({ agent, status }: Props) {
                             .catch(() => undefined)
                         }}
                       >
-                        <Ban size={12} /> Hủy
+                        <Ban size={12} /> {tr('Hủy')}
                       </button>
                     ) : (
                       <button
                         className="flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-slate-500 hover:bg-slate-800 hover:text-slate-300"
-                        title="Xóa task khỏi danh sách"
+                        title={tr('Xóa task khỏi danh sách')}
                         onClick={() => {
                           void window.electronAPI
                             .removeJob(job.id)
@@ -1728,12 +1730,12 @@ export default function EditTab({ agent, status }: Props) {
                           }
                         })
                         .catch((e) =>
-                          showToast(`Chọn ảnh thất bại: ${errText(e)}`)
+                          showToast(tf('Chọn ảnh thất bại: {0}', errText(e)))
                         )
                     }}
                     className="flex aspect-square flex-col items-center justify-center gap-1 rounded-md border border-dashed border-slate-600 text-[11px] text-slate-300 hover:bg-slate-800"
                   >
-                    <ImagePlus size={16} /> Thêm ảnh
+                    <ImagePlus size={16} /> {tr('Thêm ảnh')}
                   </button>
                 </div>
                 <p className="mt-1.5 text-[11px] text-slate-500">
@@ -1770,7 +1772,7 @@ export default function EditTab({ agent, status }: Props) {
                     className="shrink-0 text-sky-400 hover:underline"
                     onClick={() => void pickSource()}
                   >
-                    Chọn ảnh khác…
+                    {tr('Chọn ảnh khác…')}
                   </button>
                 </div>
               </div>
@@ -1792,7 +1794,7 @@ export default function EditTab({ agent, status }: Props) {
         ) : (
           <>
             <div className="mb-1 flex items-center justify-between">
-              <label className={labelCls}>Ảnh hàng loạt</label>
+              <label className={labelCls}>{tr('Ảnh hàng loạt')}</label>
               <span className="text-[11px] font-medium text-sky-400">
                 {batchImages.length} ảnh • đã chọn {selectedPaths.length}
               </span>
@@ -1811,14 +1813,14 @@ export default function EditTab({ agent, status }: Props) {
                       void loadBatchFolder(batchDir.trim())
                     }
                   }}
-                  placeholder="Thư mục chứa ảnh…"
+                  placeholder={tr('Thư mục chứa ảnh…')}
                   className={inputCls}
                 />
                 <button
                   className={`${smallBtnCls} shrink-0`}
                   onClick={() => void pickBatchFolder()}
                 >
-                  <FolderOpen size={12} /> Chọn thư mục…
+                  <FolderOpen size={12} /> {tr('Chọn thư mục…')}
                 </button>
               </div>
               {batchImages.length > 0 ? (
@@ -1839,7 +1841,7 @@ export default function EditTab({ agent, status }: Props) {
                     ))}
                   </div>
                   <div className="flex items-center justify-between text-[11px] text-slate-500">
-                    <span>Bấm vào ảnh để chọn/bỏ chọn</span>
+                    <span>{tr('Bấm vào ảnh để chọn/bỏ chọn')}</span>
                     <span className="flex gap-2">
                       <button
                         className="text-sky-400 hover:underline"
@@ -1851,29 +1853,28 @@ export default function EditTab({ agent, status }: Props) {
                           )
                         }
                       >
-                        Chọn tất cả
+                        {tr('Chọn tất cả')}
                       </button>
                       <button
                         className="text-sky-400 hover:underline"
                         onClick={() => setSelected({})}
                       >
-                        Bỏ chọn
+                        {tr('Bỏ chọn')}
                       </button>
                     </span>
                   </div>
                 </>
               ) : (
                 <p className="rounded-lg border border-dashed border-slate-700 px-3 py-4 text-center text-[11px] text-slate-500">
-                  Chọn thư mục hoặc kéo thả ảnh vào đây
+                  {tr('Chọn thư mục hoặc kéo thả ảnh vào đây')}
                 </p>
               )}
             </div>
 
-            <label className={`${labelCls} mt-3`}>Công cụ hàng loạt</label>
+            <label className={`${labelCls} mt-3`}>{tr('Công cụ hàng loạt')}</label>
             {renderToolGrid()}
             <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
-              Chạy từng công cụ một: chạy xong mới chọn được công cụ tiếp
-              theo, kết quả tự thành nguồn cho lượt sau.
+              {tr('Chạy từng công cụ một: chạy xong mới chọn được công cụ tiếp theo, kết quả tự thành nguồn cho lượt sau.')}
             </p>
           </>
         )}
@@ -1881,7 +1882,7 @@ export default function EditTab({ agent, status }: Props) {
         {/* Thông số theo công cụ */}
         <div className="mt-3">
           {mode === 'batch' ? (
-            <label className={labelCls}>Thông số áp cho tất cả</label>
+            <label className={labelCls}>{tr('Thông số áp cho tất cả')}</label>
           ) : null}
           <ToolParams
             toolId={toolId}
@@ -1906,7 +1907,7 @@ export default function EditTab({ agent, status }: Props) {
         batchFirstDataUrl ? (
           <div className="mt-3 space-y-2">
             <label className={labelCls}>
-              Vùng watermark (vẽ trên ảnh đầu danh sách)
+              {tr('Vùng watermark (vẽ trên ảnh đầu danh sách)')}
             </label>
             <MaskCanvas
               src={batchFirstDataUrl}
@@ -1932,12 +1933,12 @@ export default function EditTab({ agent, status }: Props) {
         {mode === 'single' &&
         (toolId === 'prompt-edit' || toolId === 'replace-region') ? (
           <div className="mt-3 space-y-2">
-            <label className={labelCls}>Yêu cầu sửa</label>
+            <label className={labelCls}>{tr('Yêu cầu sửa')}</label>
             <textarea
               value={requestText}
               onChange={(e) => setRequestText(e.target.value)}
               rows={2}
-              placeholder="vd: Xóa người đàn ông phía sau, giữ nguyên cô gái và bối cảnh"
+              placeholder={tr('vd: Xóa người đàn ông phía sau, giữ nguyên cô gái và bối cảnh')}
               className={`${inputCls} resize-y`}
             />
           </div>
@@ -1946,14 +1947,14 @@ export default function EditTab({ agent, status }: Props) {
           <div className="mt-3 rounded-lg border border-indigo-800 bg-indigo-950/50 p-2.5">
             <div className="flex items-center justify-between gap-2">
               <p className="text-[10px] font-bold tracking-wide text-indigo-300">
-                PROMPT H3 — SỬA TRÊN ẢNH THAM CHIẾU (Picture 1)
+                {tr('PROMPT H3 — SỬA TRÊN ẢNH THAM CHIẾU (Picture 1)')}
               </p>
               {h3Edited ? (
                 <button
                   className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium text-indigo-300 hover:bg-indigo-900"
                   onClick={() => setH3Edited(false)}
                 >
-                  Điền lại mẫu
+                  {tr('Điền lại mẫu')}
                 </button>
               ) : null}
             </div>
@@ -1964,11 +1965,11 @@ export default function EditTab({ agent, status }: Props) {
                 setH3Edited(true)
               }}
               rows={4}
-              placeholder="Prompt H3 gửi kèm khi chạy…"
+              placeholder={tr('Prompt H3 gửi kèm khi chạy…')}
               className="mt-1.5 w-full resize-y rounded-md border border-indigo-900 bg-slate-950/60 px-2 py-1.5 text-xs leading-relaxed text-indigo-100 placeholder:text-indigo-300/40 focus:border-indigo-500 focus:outline-none"
             />
             <p className="mt-1 text-[10px] text-indigo-300/60">
-              Tự điền theo mẫu của công cụ — sửa tay được trước khi chạy.
+              {tr('Tự điền theo mẫu của công cụ — sửa tay được trước khi chạy.')}
             </p>
           </div>
         ) : null}
@@ -1976,10 +1977,10 @@ export default function EditTab({ agent, status }: Props) {
         {/* Model nhẹ + Realism */}
         <div className="mt-3 space-y-2">
           <Toggle
-            label="Model nhẹ"
+            label={tr('Model nhẹ')}
             value={lightModel}
             onChange={(v) => void updateSettingField({ lightModel: v })}
-            hint="chạy nhanh hơn trên máy 8GB"
+            hint={tr('chạy nhanh hơn trên máy 8GB')}
           />
           {mode === 'single' ? (
             <div className="flex items-center gap-3">
@@ -1998,7 +1999,7 @@ export default function EditTab({ agent, status }: Props) {
                     : 'border-slate-700 text-slate-400 hover:bg-slate-800'
                 }`}
               >
-                {settings?.realismEnabled !== false ? 'Bật' : 'Tắt'}
+                {settings?.realismEnabled !== false ? tr('Bật') : tr('Tắt')}
               </button>
               <input
                 type="range"
@@ -2056,14 +2057,14 @@ export default function EditTab({ agent, status }: Props) {
             <div className="mt-2 flex items-center justify-between">
               <span className="truncate text-[11px] text-slate-400">
                 {batchProgress.current
-                  ? `Đang chạy: ${batchProgress.current}`
-                  : 'Đang chờ…'}
+                  ? tf('Đang chạy: {0}', batchProgress.current)
+                  : tr('Đang chờ…')}
               </span>
               <button
                 className="flex shrink-0 items-center gap-1 rounded-md border border-red-900 px-2 py-1 text-[11px] text-red-400 hover:bg-red-950"
                 onClick={() => void cancelBatch()}
               >
-                <Ban size={11} /> Dừng batch
+                <Ban size={11} /> {tr('Dừng batch')}
               </button>
             </div>
           </div>
@@ -2101,7 +2102,7 @@ export default function EditTab({ agent, status }: Props) {
           ) : null}
           {engine !== 'ffmpeg' && status && !status.online ? (
             <span className="block text-red-400">
-              ComfyUI chưa chạy — mở ComfyUI rồi chạy lại.
+              {tr('ComfyUI chưa chạy — mở ComfyUI rồi chạy lại.')}
             </span>
           ) : null}
         </p>
@@ -2120,7 +2121,7 @@ export default function EditTab({ agent, status }: Props) {
                     .catch(() => undefined)
                 }}
               >
-                Dừng
+                {tr('Dừng')}
               </button>
             </div>
             <div className="mt-1 h-1.5 overflow-hidden rounded bg-slate-800">
@@ -2146,9 +2147,9 @@ export default function EditTab({ agent, status }: Props) {
           {(
             [
               ['all', `${tr('Tất cả')} (${filterCounts.all})`],
-              ['done', `Xong (${filterCounts.done})`],
-              ['failed', `Lỗi (${filterCounts.failed})`],
-              ['skipped', `Bỏ qua (${filterCounts.skipped})`],
+              ['done', tf('Xong ({0})', filterCounts.done)],
+              ['failed', tf('Lỗi ({0})', filterCounts.failed)],
+              ['skipped', tf('Bỏ qua ({0})', filterCounts.skipped)],
             ] as const
           ).map(([value, label]) => (
             <button
@@ -2175,7 +2176,7 @@ export default function EditTab({ agent, status }: Props) {
         <div className="min-h-0 flex-1 overflow-y-auto p-3">
           {filteredResults.length === 0 && !batchRunning ? (
             <p className="px-2 py-6 text-center text-xs leading-relaxed text-slate-500">
-              Chưa có kết quả nào. Chọn ảnh, chọn công cụ rồi bấm chạy.
+              {tr('Chưa có kết quả nào. Chọn ảnh, chọn công cụ rồi bấm chạy.')}
             </p>
           ) : (
             <div className="grid grid-cols-2 gap-3">
@@ -2205,7 +2206,7 @@ export default function EditTab({ agent, status }: Props) {
                         {batchProgress.total - batchProgress.done - 1} ảnh chờ
                       </span>
                       <span className="text-[11px] text-slate-500">
-                        xếp hàng sau ảnh đang sửa
+                        {tr('xếp hàng sau ảnh đang sửa')}
                       </span>
                     </div>
                   ) : null}
@@ -2251,7 +2252,7 @@ export default function EditTab({ agent, status }: Props) {
               <button
                 className="rounded-md p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
                 onClick={() => setCompareResult(null)}
-                title="Đóng"
+                title={tr('Đóng')}
               >
                 <X size={16} />
               </button>
@@ -2267,7 +2268,7 @@ export default function EditTab({ agent, status }: Props) {
                 className="rounded-lg border border-slate-700 px-4 py-2 text-sm hover:bg-slate-800"
                 onClick={() => editNext(compareResult)}
               >
-                Sửa tiếp từ kết quả
+                {tr('Sửa tiếp từ kết quả')}
               </button>
               {!compareResult.accepted ? (
                 <button
@@ -2275,18 +2276,18 @@ export default function EditTab({ agent, status }: Props) {
                   disabled={Boolean(busyIds[compareResult.id])}
                   onClick={() => void acceptResult(compareResult)}
                 >
-                  <Check size={14} /> Chấp nhận
+                  <Check size={14} /> {tr('Chấp nhận')}
                 </button>
               ) : (
                 <span className="flex items-center gap-1.5 rounded-lg border border-emerald-700 px-4 py-2 text-sm text-emerald-300">
-                  <Check size={14} /> Đã lưu
+                  <Check size={14} /> {tr('Đã lưu')}
                 </span>
               )}
               <button
                 className="rounded-lg border border-slate-700 px-4 py-2 text-sm hover:bg-slate-800"
                 onClick={() => setCompareResult(null)}
               >
-                Đóng
+                {tr('Đóng')}
               </button>
             </div>
           </div>
@@ -2378,7 +2379,7 @@ function CollageThumb({
       )}
       <button
         onClick={onRemove}
-        title="Bỏ ảnh này"
+        title={tr('Bỏ ảnh này')}
         className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded bg-black/70 text-white hover:bg-red-600"
       >
         <X size={11} />

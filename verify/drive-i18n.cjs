@@ -112,10 +112,10 @@ async function main() {
       return t && t.includes('Create') && t.includes('Settings') ? true : null
     }, 30000, 'UI EN load')
     const bodyEn = await evalJs('document.body.innerText')
-    check('Header EN: Create/Edit/Settings/Free VRAM', bodyEn.includes('Free VRAM') && bodyEn.includes('Settings'))
+    check('Header EN: tab theo MD + Settings', bodyEn.includes('AI Images Factory') && bodyEn.includes('AI Images edit') && bodyEn.includes('Settings'))
     check('Form EN: Style/Topic/Image size/Create', bodyEn.includes('Image size') && bodyEn.includes('Topic'))
     await screenshot('20-i18n-en-create.png')
-    await evalJs(`(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Edit'); if (!b) throw new Error('Edit tab not found'); b.click(); return true; })()`)
+    await evalJs(`(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'AI Images edit'); if (!b) throw new Error('Edit tab not found'); b.click(); return true; })()`)
     await waitFor(async () => {
       const t = await evalJs('document.body.innerText')
       return t && t.includes('Change outfit') ? true : null
@@ -127,6 +127,27 @@ async function main() {
     const outfitEn = await evalJs('document.body.innerText')
     check('Outfit EN: Outfit image/Outfit description', outfitEn.includes('Outfit image') && outfitEn.includes('Outfit description'))
     await screenshot('21-i18n-en-edit.png')
+    // Lỗi từ hệ thống (main process) cũng phải tiếng Anh:
+    // queue Đổi mặt thiếu ảnh mặt nguồn -> result lỗi ghi tiếng Anh.
+    const fsTarget = path.join(__dirname, 'fixtures', 'edit-src.png')
+    const output = { dir: '', prefix: '', format: 'keep', skipExisting: false, keepSubfolders: false }
+    await evalJs(`window.api.edit.queue(${JSON.stringify({ toolId: 'face-swap', mode: 'single', sources: [fsTarget], params: {}, output })})`)
+    let lastErr = ''
+    await waitFor(async () => {
+      const rs = await evalJs('window.api.edit.results()')
+      const r = (rs || []).find((x) => x.toolId === 'face-swap' && x.sourcePath === fsTarget)
+      if (r) lastErr = `${r.status}: ${r.note || r.error || ''}`
+      return r && r.status === 'failed' && /Could not read the image size|No source face image selected/.test(r.note || r.error || '') && !/[àáâãèéêìíòóôõùúýăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/.test(r.note || '') ? true : null
+    }, 20000, 'main error EN').catch((e) => { throw new Error(e.message + ' | last: ' + lastErr) })
+    check('EN: lỗi hệ thống tiếng Anh (face swap)', true)
+    await screenshot('22-i18n-en-main-error.png')
+    await evalJs(`(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent.includes('Settings')); if (b) b.click(); return true; })()`)
+    await sleep(800)
+    await evalJs(`(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'General'); if (b) b.click(); return true; })()`)
+    await sleep(600)
+    const setEn = await evalJs('document.body.innerText')
+    check('EN: Settings có Language/Output/Log', setEn.includes('Language') && setEn.includes('Output setting') && setEn.includes('Log'))
+    await screenshot('23-i18n-en-settings.png')
     await evalJs(`window.electronAPI.updateSettings({ language: 'vi' })`)
     await evalJs('location.reload()')
     await waitFor(async () => {

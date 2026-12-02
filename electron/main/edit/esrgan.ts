@@ -4,6 +4,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { convertImage, probeImageSize, trackExternalChild } from './ffmpeg'
+import { tr, tf } from '../i18n'
 
 const EXE_NAME =
   process.platform === 'win32'
@@ -36,7 +37,7 @@ export function findEsrganExe(
 
 export function esrganMissingError(): Error {
   return new Error(
-    'Chưa tìm thấy Real-ESRGAN (realesrgan-ncnn-vulkan.exe) — đặt đường dẫn trong Cài đặt → Sửa ảnh, hoặc cài vào C:\\tools\\realesrgan'
+    tr('Chưa tìm thấy Real-ESRGAN (realesrgan-ncnn-vulkan.exe) — đặt đường dẫn trong Cài đặt → Sửa ảnh, hoặc cài vào C:\\tools\\realesrgan')
   )
 }
 
@@ -143,7 +144,7 @@ function runEsrgan(
       if (stderr.length > 100_000) stderr = stderr.slice(-50_000)
     })
     child.on('error', (e) => {
-      reject(new Error(`Không chạy được Real-ESRGAN: ${e.message}`))
+      reject(new Error(tf('Không chạy được Real-ESRGAN: {0}', e.message)))
     })
     child.on('close', (code) => {
       if (code === 0 && fs.existsSync(output)) {
@@ -152,7 +153,7 @@ function runEsrgan(
         const tail = stderr.trim().split('\n').slice(-4).join('\n')
         reject(
           new Error(
-            `Real-ESRGAN lỗi (mã ${code}) — kiểm tra model ${model} trong thư mục models cạnh exe. ${tail.slice(0, 400)}`
+            tf('Real-ESRGAN lỗi (mã {0}) — kiểm tra model {1} trong thư mục models cạnh exe. {2}', code, model, tail.slice(0, 400))
           )
         )
       }

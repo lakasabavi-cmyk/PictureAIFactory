@@ -33,6 +33,7 @@ import { engineOf, EXPRESSIONS, initEditEngine, processEditJob, type EditDeps } 
 import { detectFaces } from './onnx'
 import { describeImage, detectWatermarkBox } from './gemini'
 import { translatePromptToEn } from '../translate'
+import { tr, tf } from '../i18n'
 import {
   acceptResult,
   addResult,
@@ -64,7 +65,7 @@ import type {
 let deps: EditDeps | null = null
 
 function D(): EditDeps {
-  if (!deps) throw new Error('Edit IPC chưa khởi tạo')
+  if (!deps) throw new Error(tr('Edit IPC chưa khởi tạo'))
   return deps
 }
 
@@ -183,7 +184,7 @@ async function runImmediateTool(
         )
         outcome = {
           outputPath: out,
-          note: `Đã khử nhiễu (mức nhiễu ${noise.toFixed(1)})`,
+          note: tf('Đã khử nhiễu (mức nhiễu {0})', noise.toFixed(1)),
         }
         break
       }
@@ -198,7 +199,7 @@ async function runImmediateTool(
         })
       }
       default:
-        throw new Error(`Công cụ ${req.toolId} không chạy ngay được`)
+        throw new Error(tf('Công cụ {0} không chạy ngay được', req.toolId))
     }
     return makeResult(
       req,
@@ -306,7 +307,7 @@ async function runImmediateBatch(req: EditRunRequest, runId: string): Promise<vo
         done,
         total,
         finished: true,
-        error: 'Đã dừng',
+        error: tr('Đã dừng'),
       })
     }
   } finally {
@@ -355,7 +356,7 @@ export function kickEditQueue(): void {
         }
       }
     } catch (e) {
-      log('error', '[edit] Runner hàng đợi lỗi', {
+      log('error', tr('[edit] Runner hàng đợi lỗi'), {
         error: e instanceof Error ? e.message : String(e),
       })
     } finally {
@@ -370,7 +371,7 @@ function estimateTokens(req: EditRunRequest): EditTokenEstimate {
     return {
       perImage: 300,
       total: 300 * n,
-      note: `Mô tả ảnh dùng Gemini: ~300 token/ảnh × ${n} ảnh`,
+      note: tf('Mô tả ảnh dùng Gemini: ~300 token/ảnh × {0} ảnh', n),
     }
   }
   if (
@@ -380,10 +381,10 @@ function estimateTokens(req: EditRunRequest): EditTokenEstimate {
     return {
       perImage: 300,
       total: 300 * n,
-      note: `Tự động tìm watermark dùng Gemini: ~300 token/ảnh × ${n} ảnh`,
+      note: tf('Tự động tìm watermark dùng Gemini: ~300 token/ảnh × {0} ảnh', n),
     }
   }
-  return { perImage: 0, total: 0, note: 'Công cụ này chạy local, không tốn token' }
+  return { perImage: 0, total: 0, note: tr('Công cụ này chạy local, không tốn token') }
 }
 
 export function registerEditIpc(d: EditDeps): void {
@@ -426,7 +427,7 @@ export function registerEditIpc(d: EditDeps): void {
     async (_e, req: EditRunRequest): Promise<{ runId: string }> => {
       const engine = engineOf(req.toolId, req.params)
       if (engine !== 'ffmpeg' && engine !== 'api') {
-        throw new Error('Công cụ này phải đưa vào hàng đợi (H3/GPU)')
+        throw new Error(tr('Công cụ này phải đưa vào hàng đợi (H3/GPU)'))
       }
       const runId = randomUUID()
       void runImmediateBatch(req, runId)
@@ -439,9 +440,9 @@ export function registerEditIpc(d: EditDeps): void {
     async (_e, req: EditRunRequest): Promise<{ jobIds: string[] }> => {
       const engine = engineOf(req.toolId, req.params)
       if (engine === 'ffmpeg' || engine === 'api') {
-        throw new Error('Công cụ này chạy ngay, không qua hàng đợi')
+        throw new Error(tr('Công cụ này chạy ngay, không qua hàng đợi'))
       }
-      if (req.sources.length === 0) throw new Error('Chưa chọn ảnh nguồn')
+      if (req.sources.length === 0) throw new Error(tr('Chưa chọn ảnh nguồn'))
       const runId = randomUUID()
       // Mask vẽ tay: ghi ra file dùng chung cho các job của run.
       let maskFile: string | undefined
@@ -478,7 +479,7 @@ export function registerEditIpc(d: EditDeps): void {
           }
         }
         if (exprList.length === 0) {
-          throw new Error('Chưa chọn biểu cảm nào — bấm chọn ít nhất 1 biểu cảm')
+          throw new Error(tr('Chưa chọn biểu cảm nào — bấm chọn ít nhất 1 biểu cảm'))
         }
       }
       const count =
@@ -528,7 +529,7 @@ export function registerEditIpc(d: EditDeps): void {
         }
       }
       D().saveJobs([...jobs, ...D().loadJobs()])
-      log('info', '[edit] Đã đưa vào hàng đợi', {
+      log('info', tr('[edit] Đã đưa vào hàng đợi'), {
         runId,
         tool: req.toolId,
         jobs: jobs.length,
@@ -575,7 +576,7 @@ export function registerEditIpc(d: EditDeps): void {
         done: 0,
         total: 0,
         finished: true,
-        error: 'Đã dừng',
+        error: tr('Đã dừng'),
       })
       emitResultsChanged()
     }
@@ -630,7 +631,7 @@ export function registerEditIpc(d: EditDeps): void {
 
   ipcMain.handle('edit:pickCube', async (): Promise<string | null> => {
     const r = await dialog.showOpenDialog({
-      title: 'Chọn file LUT .cube',
+      title: tr('Chọn file LUT .cube'),
       filters: [{ name: 'LUT .cube', extensions: ['cube'] }],
       properties: ['openFile'],
     })
@@ -639,9 +640,9 @@ export function registerEditIpc(d: EditDeps): void {
 
   ipcMain.handle('edit:pickLogo', async (): Promise<string | null> => {
     const r = await dialog.showOpenDialog({
-      title: 'Chọn file logo',
+      title: tr('Chọn file logo'),
       filters: [
-        { name: 'Ảnh', extensions: ['png', 'jpg', 'jpeg', 'webp'] },
+        { name: tr('Ảnh'), extensions: ['png', 'jpg', 'jpeg', 'webp'] },
       ],
       properties: ['openFile'],
     })
@@ -650,8 +651,8 @@ export function registerEditIpc(d: EditDeps): void {
 
   ipcMain.handle('edit:pickEsrgan', async (): Promise<string | null> => {
     const r = await dialog.showOpenDialog({
-      title: 'Chọn file chạy Real-ESRGAN',
-      filters: [{ name: 'File chạy', extensions: ['exe'] }],
+      title: tr('Chọn file chạy Real-ESRGAN'),
+      filters: [{ name: tr('File chạy'), extensions: ['exe'] }],
       properties: ['openFile'],
     })
     return r.canceled ? null : (r.filePaths[0] ?? null)
@@ -659,9 +660,9 @@ export function registerEditIpc(d: EditDeps): void {
 
   ipcMain.handle('edit:pickImage', async (): Promise<string | null> => {
     const r = await dialog.showOpenDialog({
-      title: 'Chọn ảnh',
+      title: tr('Chọn ảnh'),
       filters: [
-        { name: 'Ảnh', extensions: ['png', 'jpg', 'jpeg', 'webp'] },
+        { name: tr('Ảnh'), extensions: ['png', 'jpg', 'jpeg', 'webp'] },
       ],
       properties: ['openFile'],
     })

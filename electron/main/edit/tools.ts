@@ -2,6 +2,7 @@
 // công cụ GPU/H3. Không import electron — đường dẫn thư mục LUT truyền vào.
 import fs from 'node:fs'
 import path from 'node:path'
+import { tr, tf } from '../i18n'
 import {
   applyFilter,
   compositeOverBackground,
@@ -70,7 +71,7 @@ export async function toolAutoBalance(ctx: ToolContext): Promise<ToolOutcome> {
   if (p.mode === 'reference') {
     const refPath = str(ctx.params.referencePath)
     if (!refPath || !fs.existsSync(refPath)) {
-      throw new Error('Chưa chọn ảnh mẫu để cân bằng theo')
+      throw new Error(tr('Chưa chọn ảnh mẫu để cân bằng theo'))
     }
     const r = await readRawRgb(refPath, 320, { runId: ctx.runId })
     refStats = computeStats(r.data, r.width, r.height)
@@ -82,8 +83,8 @@ export async function toolAutoBalance(ctx: ToolContext): Promise<ToolOutcome> {
     outputPath: out,
     note:
       p.mode === 'reference'
-        ? 'Đã khớp sáng/màu theo ảnh mẫu'
-        : `Đã cân bằng tự động (nhiễu hạt ước lượng ${stats.noise.toFixed(1)})`,
+        ? tr('Đã khớp sáng/màu theo ảnh mẫu')
+        : tf('Đã cân bằng tự động (nhiễu hạt ước lượng {0})', stats.noise.toFixed(1)),
   }
 }
 
@@ -102,7 +103,7 @@ export function lutFileFor(
 ): string {
   if (cubePath) {
     if (!fs.existsSync(cubePath)) {
-      throw new Error(`Không thấy file LUT: ${cubePath}`)
+      throw new Error(tf('Không thấy file LUT: {0}', cubePath))
     }
     return cubePath
   }
@@ -110,7 +111,7 @@ export function lutFileFor(
   const file = path.join(lutDir, `${preset.id}.cube`)
   if (!fs.existsSync(file)) {
     throw new Error(
-      `Thiếu file LUT có sẵn ${preset.id}.cube — chạy lại app (prebuild sinh LUT) hoặc chọn file .cube ngoài`
+      tf('Thiếu file LUT có sẵn {0}.cube — chạy lại app (prebuild sinh LUT) hoặc chọn file .cube ngoài', preset.id)
     )
   }
   return file
@@ -139,7 +140,7 @@ export async function toolPresetLut(ctx: ToolContext): Promise<ToolOutcome> {
   const name =
     LUT_PRESETS.find((p) => p.id === str(ctx.params.presetId))?.name ??
     path.basename(cube)
-  return { outputPath: out, note: `Đã áp preset ${name}` }
+  return { outputPath: out, note: tf('Đã áp preset {0}', name) }
 }
 
 /** Ánh sáng cơ bản (phần ffmpeg). */
@@ -240,9 +241,9 @@ export async function toolStraightenCrop(
     const det = detectHorizonAngle(raw.data, raw.width, raw.height)
     if (det.confident) {
       angle = Math.max(-maxAngle, Math.min(maxAngle, det.angleDeg))
-      note = `Đã căn thẳng ${angle.toFixed(1)}°`
+      note = tf('Đã căn thẳng {0}°', angle.toFixed(1))
     } else {
-      note = 'Không rõ chân trời — giữ nguyên góc'
+      note = tr('Không rõ chân trời — giữ nguyên góc')
     }
   }
   const ratio = parseRatio(str(ctx.params.ratio, 'keep'), W, H)
@@ -270,7 +271,7 @@ export async function toolStraightenCrop(
 export async function toolLogo(ctx: ToolContext): Promise<ToolOutcome> {
   const logoPath = str(ctx.params.logoPath)
   if (!logoPath || !fs.existsSync(logoPath)) {
-    throw new Error('Chưa chọn file logo (hoặc file không tồn tại)')
+    throw new Error(tr('Chưa chọn file logo (hoặc file không tồn tại)'))
   }
   const { width: W } = await probeImageSize(ctx.source)
   const scalePct = Math.max(1, Math.min(80, num(ctx.params.scalePct, 15)))
@@ -333,7 +334,7 @@ export async function toolCollage(
   tmpDir: string,
   runId?: string
 ): Promise<ToolOutcome> {
-  if (sources.length < 2) throw new Error('Ghép ảnh cần ít nhất 2 ảnh')
+  if (sources.length < 2) throw new Error(tr('Ghép ảnh cần ít nhất 2 ảnh'))
   const gap = Math.max(0, Math.round(num(params.gap, 8)))
   const bg = str(params.bgColor, '#111827').replace('#', '0x')
   const out = path.join(
@@ -349,7 +350,7 @@ export async function toolCollage(
   const want = Math.max(2, Math.min(9, Math.round(num(params.collageCount, sources.length)) || sources.length))
   if (sources.length < want) {
     throw new Error(
-      `Ghép ${want} ảnh cần thêm ${want - sources.length} ảnh nguồn (đang có ${sources.length})`
+      tf('Ghép {0} ảnh cần thêm {1} ảnh nguồn (đang có {2})', want, want - sources.length, sources.length)
     )
   }
   sources = sources.slice(0, want)
@@ -393,7 +394,7 @@ export async function toolCollage(
   )
   return {
     outputPath: out,
-    note: `Đã ghép ${sources.length} ảnh • ${collageLayoutName(layoutId, sources.length)} • ${W}×${H}`,
+    note: tf('Đã ghép {0} ảnh • {1} • {2}×{3}', sources.length, collageLayoutName(layoutId, sources.length), W, H),
   }
 }
 
@@ -456,7 +457,7 @@ async function toolCollageLegacy(
     ],
     { runId }
   )
-  return { outputPath: out, note: `Đã ghép ${sources.length} ảnh` }
+  return { outputPath: out, note: tf('Đã ghép {0} ảnh', sources.length) }
 }
 
 /** Khử nhiễu bằng ffmpeg (phần denoise của Khử nhiễu & Nâng nét). */

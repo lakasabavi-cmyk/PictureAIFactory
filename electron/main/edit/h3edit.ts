@@ -45,6 +45,7 @@ import { QwenUnavailableError, qwenSizeFor, submitQwen } from './qwen'
 import { detectFacesDetailed, segmentSubject } from './onnx'
 import { swapFace } from './faceswap'
 import { detectWatermarkBox } from './gemini'
+import { tr, tf } from '../i18n'
 import {
   adoptResultFile,
   addResult,
@@ -85,7 +86,7 @@ export function initEditEngine(d: EditDeps): void {
 }
 
 function D(): EditDeps {
-  if (!deps) throw new Error('Edit engine chưa khởi tạo')
+  if (!deps) throw new Error(tr('Edit engine chưa khởi tạo'))
   return deps
 }
 
@@ -292,16 +293,16 @@ async function submitH3(job: JobRecord, opts: {
     objectInfo = await getObjectInfo(comfyUrl)
   } catch {
     throw new Error(
-      'Không nối được ComfyUI — mở ComfyUI rồi thử lại (kiểm tra địa chỉ ở Cài đặt)'
+      tr('Không nối được ComfyUI — mở ComfyUI rồi thử lại (kiểm tra địa chỉ ở Cài đặt)')
     )
   }
   const detected = detectOverrides(graph, graphToApi(graph, objectInfo), objectInfo)
   if (!detected.prompt) {
-    throw new Error('Không tìm thấy node prompt trong workflow — kiểm tra file workflow ở Cài đặt')
+    throw new Error(tr('Không tìm thấy node prompt trong workflow — kiểm tra file workflow ở Cài đặt'))
   }
   const slot1 = detected.pictures?.find((p) => p.slot === 1)
   if (!slot1) {
-    throw new Error('Workflow không có slot Picture 1 để đưa ảnh nguồn vào')
+    throw new Error(tr('Workflow không có slot Picture 1 để đưa ảnh nguồn vào'))
   }
   const pictures: { slot: number; nodeId: number; input: string; filename: string }[] = []
   const up1 = await uploadImage(
@@ -388,7 +389,7 @@ async function submitH3(job: JobRecord, opts: {
   }
   const { promptId, nodeErrors } = await submitPrompt(comfyUrl, apiPrompt, randomUUID())
   if (Object.keys(nodeErrors).length > 0) {
-    log('error', '[edit] Submit có node_errors', { promptId, nodeErrors })
+    log('error', tr('[edit] Submit có node_errors'), { promptId, nodeErrors })
     const saveId = detected.saveImage ? String(detected.saveImage.nodeId) : null
     const excluded =
       saveId != null &&
@@ -401,7 +402,7 @@ async function submitH3(job: JobRecord, opts: {
       )
     if (excluded) {
       throw new Error(
-        `ComfyUI loại output lưu ảnh vì lỗi validation: ${JSON.stringify(nodeErrors).slice(0, 600)}`
+        tf('ComfyUI loại output lưu ảnh vì lỗi validation: {0}', JSON.stringify(nodeErrors).slice(0, 600))
       )
     }
   }
@@ -417,7 +418,7 @@ async function submitH3(job: JobRecord, opts: {
     size: sizeMp,
     aspect: aspect ?? '',
   })
-  log('info', '[edit] Đã submit H3', { jobId: job.id, promptId, tool: job.editToolId })
+  log('info', tr('[edit] Đã submit H3'), { jobId: job.id, promptId, tool: job.editToolId })
   return promptId
 }
 
@@ -427,18 +428,18 @@ async function waitH3Output(job: JobRecord): Promise<string> {
   const comfyUrl = settings.comfyUrl
   const deadline = Date.now() + 30 * 60_000
   for (;;) {
-    if (jobCancelled(job.id)) throw new Error('Đã hủy')
+    if (jobCancelled(job.id)) throw new Error('__cancelled__')
     const h = await getHistoryOne(comfyUrl, job.promptId)
     if (h) {
       if (h.status?.status_str === 'error') {
         const msg = (h.status.messages ?? []).join('\n').trim()
-        throw new Error(msg ? msg.slice(0, 800) : 'ComfyUI báo lỗi lúc chạy — xem console ComfyUI')
+        throw new Error(msg ? msg.slice(0, 800) : tr('ComfyUI báo lỗi lúc chạy — xem console ComfyUI'))
       }
       for (const out of Object.values(h.outputs ?? {})) {
         for (const img of out.images ?? []) {
           const url = viewUrl(comfyUrl, img)
           const res = await fetch(url)
-          if (!res.ok) throw new Error(`Tải ảnh kết quả từ ComfyUI lỗi: HTTP ${res.status}`)
+          if (!res.ok) throw new Error(tf('Tải ảnh kết quả từ ComfyUI lỗi: HTTP {0}', res.status))
           const buf = Buffer.from(await res.arrayBuffer())
           const ext = path.extname(img.filename).toLowerCase() || '.png'
           const file = tmpFile(ext)
@@ -448,10 +449,10 @@ async function waitH3Output(job: JobRecord): Promise<string> {
       }
       // Có entry nhưng chưa có ảnh: nếu status success mà không ảnh → lỗi.
       if (h.status?.status_str === 'success') {
-        throw new Error('ComfyUI chạy xong nhưng không ra ảnh — kiểm tra workflow/ComfyUI')
+        throw new Error(tr('ComfyUI chạy xong nhưng không ra ảnh — kiểm tra workflow/ComfyUI'))
       }
     }
-    if (Date.now() > deadline) throw new Error('ComfyUI chạy quá 30 phút, đã dừng chờ')
+    if (Date.now() > deadline) throw new Error(tr('ComfyUI chạy quá 30 phút, đã dừng chờ'))
     await new Promise((r) => setTimeout(r, 3000))
   }
 }
@@ -594,7 +595,7 @@ export function resolveEditPrompt(req: EditRunRequest): string {
   if (req.h3Prompt && req.h3Prompt.trim()) return req.h3Prompt.trim()
   const requestText = (req.requestText ?? '').trim()
   if (!requestText) {
-    throw new Error('Chưa nhập yêu cầu sửa')
+    throw new Error(tr('Chưa nhập yêu cầu sửa'))
   }
   if (req.toolId === 'replace-region') {
     return `Edit the reference image: in the marked area, ${requestText}. Blend the edited area seamlessly with the surrounding scene, matching light, color and perspective. Keep everything else exactly the same. Photorealistic, smooth clear skin.`
@@ -625,7 +626,7 @@ async function resolveMask(
       const box = req.params.box as
         | { x: number; y: number; w: number; h: number }
         | undefined
-      if (!box) throw new Error('Chưa khoanh vùng watermark')
+      if (!box) throw new Error(tr('Chưa khoanh vùng watermark'))
       const mask = tmpFile()
       await maskFromBox({ width, height, box, output: mask })
       sidecar.tmpFiles.push(mask)
@@ -674,22 +675,22 @@ async function runH3Once(
   saveSidecar(job.id, sidecar)
   // Prompt chứa tiếng Việt -> Agent dịch sang tiếng Anh giàu chi
   // tiết trước khi gửi H3 (chốt 02/12/2026, mọi tool).
-  const tr = await translatePromptToEn(opts.prompt, { kind: 'prompt' })
-  if (tr.translated) {
-    sidecar.notes.push('Prompt tiếng Việt đã dịch sang tiếng Anh bằng Agent')
+  const translated = await translatePromptToEn(opts.prompt, { kind: 'prompt' })
+  if (translated.translated) {
+    sidecar.notes.push(tr('Prompt tiếng Việt đã dịch sang tiếng Anh bằng Agent'))
     saveSidecar(job.id, sidecar)
   }
   await submitH3(job, {
     picturePath: opts.picturePath,
     picture2Path: opts.picture2Path,
-    prompt: tr.text,
+    prompt: translated.text,
     strength: opts.strength,
     sizeParam: opts.sizeParam,
     srcW: opts.expectW,
     srcH: opts.expectH,
   })
   const fresh = D().loadJobs().find((j) => j.id === job.id)
-  if (!fresh) throw new Error('Job đã bị xóa')
+  if (!fresh) throw new Error(tr('Job đã bị xóa'))
   const rawOut = await waitH3Output(fresh)
   sidecar.tmpFiles.push(rawOut)
   const got = await probeImageSize(rawOut)
@@ -724,7 +725,7 @@ async function runQwenOnce(
   saveSidecar(job.id, sidecar)
   const trQ = await translatePromptToEn(opts.prompt, { kind: 'prompt' })
   if (trQ.translated) {
-    sidecar.notes.push('Prompt tiếng Việt đã dịch sang tiếng Anh bằng Agent')
+    sidecar.notes.push(tr('Prompt tiếng Việt đã dịch sang tiếng Anh bằng Agent'))
     saveSidecar(job.id, sidecar)
   }
   const { promptId, seed, filename } = await submitQwen(settings.comfyUrl, {
@@ -746,16 +747,16 @@ async function runQwenOnce(
     size: Math.round(((opts.width * opts.height) / 1_000_000) * 10) / 10,
     aspect: '',
   })
-  log('info', '[edit] Đã submit Qwen', { jobId: job.id, promptId, tool: job.editToolId })
+  log('info', tr('[edit] Đã submit Qwen'), { jobId: job.id, promptId, tool: job.editToolId })
   const fresh = D().loadJobs().find((j) => j.id === job.id)
-  if (!fresh) throw new Error('Job đã bị xóa')
+  if (!fresh) throw new Error(tr('Job đã bị xóa'))
   let rawOut: string
   try {
     rawOut = await waitH3Output(fresh)
   } catch (e) {
     if (jobCancelled(job.id)) throw e
     throw new QwenUnavailableError(
-      e instanceof Error ? e.message : 'Qwen chạy lỗi trên ComfyUI'
+      e instanceof Error ? e.message : tr('Qwen chạy lỗi trên ComfyUI')
     )
   }
   sidecar.tmpFiles.push(rawOut)
@@ -1036,7 +1037,7 @@ async function runToolPipeline(
       const faceSourcePath = str(params.faceSourcePath)
       if (!faceSourcePath || !fs.existsSync(faceSourcePath)) {
         throw new Error(
-          'Chưa chọn ảnh mặt nguồn. Chọn ảnh có khuôn mặt muốn ghép vào.'
+          tr('Chưa chọn ảnh mặt nguồn. Chọn ảnh có khuôn mặt muốn ghép vào.')
         )
       }
       const out = tmpFile()
@@ -1059,7 +1060,7 @@ async function runToolPipeline(
       return {
         status: 'done',
         resultFile: out,
-        note: `Đã ghép mặt từ ảnh mẫu (${r.faces} khuôn mặt)`,
+        note: tf('Đã ghép mặt từ ảnh mẫu ({0} khuôn mặt)', r.faces),
       }
     }
     case 'change-bg': {
@@ -1071,7 +1072,7 @@ async function runToolPipeline(
         const bgPrompt = (req.h3Prompt ?? '').trim()
         if (!bgPrompt) {
           throw new Error(
-            'Chưa chọn ảnh nền mới — chọn ảnh nền, hoặc nhập prompt tạo nền ở ô PROMPT H3'
+            tr('Chưa chọn ảnh nền mới — chọn ảnh nền, hoặc nhập prompt tạo nền ở ô PROMPT H3')
           )
         }
         emitProgress({
@@ -1079,7 +1080,7 @@ async function runToolPipeline(
           toolId: req.toolId,
           done: 0,
           total: 1,
-          current: 'Đang tạo nền bằng H3…',
+          current: tr('Đang tạo nền bằng H3…'),
         })
         const blankPath = tmpFile()
         fs.writeFileSync(blankPath, makeBlankPng())
@@ -1091,7 +1092,7 @@ async function runToolPipeline(
           expectW: W,
           expectH: H,
         })
-        sidecar.notes.push('Nền tạo bằng H3 từ prompt')
+        sidecar.notes.push(tr('Nền tạo bằng H3 từ prompt'))
       }
       const mask = await segmentSubject({
         source,
@@ -1126,7 +1127,7 @@ async function runToolPipeline(
         return { status: 'done', resultFile: blended }
       } catch (e) {
         sidecar.notes.push(
-          `Ghép viền bằng H3 lỗi (${e instanceof Error ? e.message : String(e)}) — đã dùng bản ghép thường`
+          tf('Ghép viền bằng H3 lỗi ({0}) — đã dùng bản ghép thường', e instanceof Error ? e.message : String(e))
         )
         return { status: 'done', resultFile: composited }
       }
@@ -1156,7 +1157,7 @@ async function runToolPipeline(
         )
         sidecar.tmpFiles.push(dn)
         current = dn
-        notes.push(`Đã khử nhiễu (mức nhiễu ${stats.noise.toFixed(1)})`)
+        notes.push(tf('Đã khử nhiễu (mức nhiễu {0})', stats.noise.toFixed(1)))
       }
       if (needUpscale) {
         const up = tmpFile()
@@ -1175,13 +1176,13 @@ async function runToolPipeline(
         })
         sidecar.tmpFiles.push(up)
         current = up
-        notes.push(`Đã nâng nét ${scaleUsed}x`)
+        notes.push(tf('Đã nâng nét {0}x', scaleUsed))
       }
       if (current === source) {
         const copy = tmpFile()
         fs.copyFileSync(source, copy)
         current = copy
-        notes.push('Ảnh đã sạch và đủ lớn — giữ nguyên')
+        notes.push(tr('Ảnh đã sạch và đủ lớn — giữ nguyên'))
       }
       return { status: 'done', resultFile: current, note: notes.join(' • ') }
     }
@@ -1210,7 +1211,7 @@ async function runToolPipeline(
         fs.copyFileSync(source, copy)
         sidecar.tmpFiles.push(copy)
         current = copy
-        notes.push('Ảnh đã đủ lớn cho đích đã chọn — giữ nguyên')
+        notes.push(tr('Ảnh đã đủ lớn cho đích đã chọn — giữ nguyên'))
       } else if (model === 'lanczos') {
         current = await lanczosTo(source)
         notes.push('Lanczos')
@@ -1242,7 +1243,7 @@ async function runToolPipeline(
           notes.push(`ESRGAN ${spec.modelName}`)
         } catch {
           current = await lanczosTo(source)
-          notes.push('Lanczos (chưa có ESRGAN)')
+          notes.push(tr('Lanczos (chưa có ESRGAN)'))
         }
       }
       const sharpenAmt = UPSCALE_SHARPEN[str(params.sharpen, 'none')] ?? 0
@@ -1254,7 +1255,7 @@ async function runToolPipeline(
         sidecar.tmpFiles.push(current)
         current = sharp
       }
-      notes.push(`Đã upscale ${W}×${H} → ${target.width}×${target.height}`)
+      notes.push(tf('Đã upscale {0}×{1} → {2}×{3}', W, H, target.width, target.height))
       return { status: 'done', resultFile: current, note: notes.join(' • ') }
     }
     case 'expand': {
@@ -1263,7 +1264,7 @@ async function runToolPipeline(
       const top = Math.max(0, Math.round(num(params.top, 0)))
       const bottom = Math.max(0, Math.round(num(params.bottom, 0)))
       if (left + right + top + bottom === 0) {
-        throw new Error('Chưa đặt số px mở rộng cho phía nào')
+        throw new Error(tr('Chưa đặt số px mở rộng cho phía nào'))
       }
       const raw = await readRawRgb(source, 160, { runId })
       const stats = computeStats(raw.data, raw.width, raw.height)
@@ -1297,7 +1298,7 @@ async function runToolPipeline(
         runId,
       })
       if (faces.length === 0) {
-        return { status: 'skipped', note: 'Không thấy mặt trong ảnh' }
+        return { status: 'skipped', note: tr('Không thấy mặt trong ảnh') }
       }
       let working = source
       const skin = num(params.skin, 40)
@@ -1362,13 +1363,13 @@ async function runToolPipeline(
       return {
         status: 'done',
         resultFile: adjusted,
-        note: `Đã hậu kỳ ${faces.length} khuôn mặt`,
+        note: tf('Đã hậu kỳ {0} khuôn mặt', faces.length),
       }
     }
     case 'remove-watermark': {
       const mask = await resolveMask(job, sidecar, source)
       if (!mask) {
-        return { status: 'skipped', note: 'Không tìm thấy watermark' }
+        return { status: 'skipped', note: tr('Không tìm thấy watermark') }
       }
       const edited = await runH3Once(job, sidecar, {
         picturePath: source,
@@ -1395,8 +1396,8 @@ async function runToolPipeline(
       if (!mask) {
         throw new Error(
           req.toolId === 'remove-object'
-            ? 'Chưa vẽ vùng cần xóa'
-            : 'Chưa vẽ vùng cần thay'
+            ? tr('Chưa vẽ vùng cần xóa')
+            : tr('Chưa vẽ vùng cần thay')
         )
       }
       const prompt =
@@ -1460,7 +1461,7 @@ async function runToolPipeline(
       let picture2Path: string | undefined
       if (outfitPath) {
         if (!fs.existsSync(outfitPath)) {
-          throw new Error('Không thấy file ảnh trang phục — chọn lại ảnh trang phục')
+          throw new Error(tr('Không thấy file ảnh trang phục — chọn lại ảnh trang phục'))
         }
         if (extract) {
           const osz = await probeImageSize(outfitPath)
@@ -1472,7 +1473,7 @@ async function runToolPipeline(
             expectW: osz.width,
             expectH: osz.height,
           })
-          sidecar.notes.push('Đã tách trang phục từ ảnh đính kèm')
+          sidecar.notes.push(tr('Đã tách trang phục từ ảnh đính kèm'))
           saveSidecar(job.id, sidecar)
         } else {
           picture2Path = outfitPath
@@ -1487,7 +1488,7 @@ async function runToolPipeline(
       const editedPrompt = req.h3Prompt && req.h3Prompt.trim()
       if (!picture2Path && !outfitDesc && !editedPrompt) {
         throw new Error(
-          'Chưa có trang phục: chọn ảnh trang phục hoặc gõ mô tả trang phục'
+          tr('Chưa có trang phục: chọn ảnh trang phục hoặc gõ mô tả trang phục')
         )
       }
       const base = editedPrompt
@@ -1534,12 +1535,12 @@ async function runToolPipeline(
         expectW: W,
         expectH: H,
       })
-      sidecar.notes.push(`Biểu cảm: ${expr.vi}`)
+      sidecar.notes.push(tf('Biểu cảm: {0}', expr.vi))
       // Không trộn lên ảnh gốc (bóng ma đè ảnh).
       return { status: 'done', resultFile: edited }
     }
     case 'style': {
-      const styleName = str(params.styleName, 'Điện ảnh')
+      const styleName = str(params.styleName, tr('Điện ảnh'))
       const styleEn = STYLE_EN[styleName] ?? styleName
       const strength = num(params.strength, 0.65)
       const intensity =
@@ -1559,7 +1560,7 @@ async function runToolPipeline(
     }
     case 'lighting': {
       const relight = str(params.relightRequest) || (req.requestText ?? '').trim()
-      if (!relight) throw new Error('Chưa nhập yêu cầu đổi ánh sáng')
+      if (!relight) throw new Error(tr('Chưa nhập yêu cầu đổi ánh sáng'))
       const edited = await runH3Once(job, sidecar, {
         picturePath: source,
         prompt: `Relight the reference image: ${relight}. Keep the same subject, composition and identity. Photorealistic, smooth clear skin.`,
@@ -1577,7 +1578,7 @@ async function runToolPipeline(
       if (bool(params.preClean, true)) {
         picture = await preCleanOldPhoto(source, editTmpDir(), runId)
         sidecar.tmpFiles.push(picture)
-        notes.push('Đã tiền xử lý khử ố vàng + nhiễu')
+        notes.push(tr('Đã tiền xử lý khử ố vàng + nhiễu'))
       }
       // (2) Phục hồi chính trên tham chiếu (bản đã tiền xử lý).
       // Engine Qwen (mặc định, Hung chốt 02/12): chạy ~1MP cho nhanh,
@@ -1631,15 +1632,15 @@ async function runToolPipeline(
             })
             sidecar.tmpFiles.push(up)
             full = up
-            notes.push('Qwen phục hồi 1MP, ESRGAN nâng về cỡ gốc')
+            notes.push(tr('Qwen phục hồi 1MP, ESRGAN nâng về cỡ gốc'))
           } catch {
             full = tmpFile()
             await convertImage(qout, full, { width: W, height: H, runId })
             sidecar.tmpFiles.push(full)
-            notes.push('Qwen phục hồi 1MP, nâng cỡ thường (chưa có ESRGAN)')
+            notes.push(tr('Qwen phục hồi 1MP, nâng cỡ thường (chưa có ESRGAN)'))
           }
         } else {
-          notes.push('Đã phục hồi bằng Qwen')
+          notes.push(tr('Đã phục hồi bằng Qwen'))
         }
         // Cường độ phục hồi = tỉ lệ trộn bản Qwen vào bản đã làm sạch.
         const blended = await blendOver(picture, full, strength, runId)
@@ -1689,7 +1690,7 @@ async function runToolPipeline(
           runId,
         })
         if (faces.length === 0) {
-          notes.push('Không thấy mặt — bỏ qua làm rõ mặt')
+          notes.push(tr('Không thấy mặt — bỏ qua làm rõ mặt'))
           return base
         }
         let current = base
@@ -1730,7 +1731,7 @@ async function runToolPipeline(
           })
           sidecar.tmpFiles.push(current)
         }
-        notes.push(`Đã làm rõ ${faces.length} khuôn mặt`)
+        notes.push(tf('Đã làm rõ {0} khuôn mặt', faces.length))
         return current
       }
       let working: string
@@ -1743,7 +1744,7 @@ async function runToolPipeline(
         } catch (e) {
           if (jobCancelled(job.id)) throw e
           const why = e instanceof Error ? e.message : String(e)
-          notes.push(`Qwen không chạy được (${why.slice(0, 160)}) — đã dùng H3`)
+          notes.push(tf('Qwen không chạy được ({0}) — đã dùng H3', why.slice(0, 160)))
           working = await restoreMainH3()
           if (bool(params.faceEnhance)) {
             working = await faceEnhanceLoop(working, editFaceCropH3)
@@ -1770,7 +1771,7 @@ async function runToolPipeline(
         })
         sidecar.tmpFiles.push(working)
         working = out
-        notes.push('Đã lấp vùng vẽ mask, ngoài mask giữ nguyên ảnh gốc')
+        notes.push(tr('Đã lấp vùng vẽ mask, ngoài mask giữ nguyên ảnh gốc'))
       }
       // (5) Tăng nét nhẹ bước cuối.
       if (bool(params.sharpen, true)) {
@@ -1786,7 +1787,7 @@ async function runToolPipeline(
       }
     }
     default:
-      throw new Error(`Công cụ ${req.toolId} không chạy trong hàng đợi`)
+      throw new Error(tf('Công cụ {0} không chạy trong hàng đợi', req.toolId))
   }
 }
 
@@ -1904,7 +1905,7 @@ function failJob(job: JobRecord, sidecar: EditJobSidecar, error: string, started
   emitRunProgress(sidecar, record, error)
   deleteSidecar(job.id)
   emitResultsChanged()
-  log('error', '[edit] Job sửa ảnh lỗi', { jobId: job.id, tool: sidecar.req.toolId, error })
+  log('error', tr('[edit] Job sửa ảnh lỗi'), { jobId: job.id, tool: sidecar.req.toolId, error })
 }
 
 /** Xử lý 1 job edit trong hàng đợi (runner gọi tuần tự). */
@@ -1919,7 +1920,7 @@ export async function processEditJob(jobId: string): Promise<void> {
   if (!sidecar) {
     updateJob(jobId, {
       status: 'failed',
-      error: 'Mất dữ liệu job sửa ảnh (app đã khởi động lại?) — chạy lại công cụ này',
+      error: tr('Mất dữ liệu job sửa ảnh (app đã khởi động lại?) — chạy lại công cụ này'),
       doneAt: Date.now(),
     })
     return
@@ -1937,7 +1938,7 @@ export async function processEditJob(jobId: string): Promise<void> {
     finishJob(job, sidecar, outcome, startedAt)
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
-    if (msg === 'Đã hủy' || jobCancelled(jobId)) {
+    if (msg === '__cancelled__' || jobCancelled(jobId)) {
       deleteSidecar(jobId)
       return
     }

@@ -6,6 +6,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { tr, tf } from '../i18n'
 
 let cachedBin: string | null = null
 
@@ -99,7 +100,7 @@ export function runFfmpeg(
             }
             if (!settled) {
               settled = true
-              reject(new Error('ffmpeg chạy quá lâu, đã dừng'))
+              reject(new Error(tr('ffmpeg chạy quá lâu, đã dừng')))
             }
           }, opts.timeoutMs)
         : null
@@ -114,7 +115,7 @@ export function runFfmpeg(
         settled = true
         reject(
           new Error(
-            `Không chạy được ffmpeg (${ffmpegBin()}): ${e.message}. Cài lại app hoặc kiểm tra ffmpeg-static.`
+            tf('Không chạy được ffmpeg ({0}): {1}. Cài lại app hoặc kiểm tra ffmpeg-static.', ffmpegBin(), e.message)
           )
         )
       }
@@ -127,7 +128,7 @@ export function runFfmpeg(
         resolve({ stdout: Buffer.concat(outChunks), stderr })
       } else {
         const tail = stderr.trim().split('\n').slice(-6).join('\n')
-        reject(new Error(`ffmpeg lỗi (mã ${code}): ${tail.slice(0, 800)}`))
+        reject(new Error(tf('ffmpeg lỗi (mã {0}): {1}', code, tail.slice(0, 800))))
       }
     })
     if (opts.input) {
@@ -156,7 +157,7 @@ export async function probeImageSize(
   if (!m) {
     // Thử parse dạng rút gọn trong message lỗi của runFfmpeg.
     const m2 = stderr.match(/(\d{2,5})x(\d{2,5})/)
-    if (!m2) throw new Error(`Không đọc được kích thước ảnh: ${path.basename(filePath)}`)
+    if (!m2) throw new Error(tf('Không đọc được kích thước ảnh: {0}', path.basename(filePath)))
     return { width: Number(m2[1]), height: Number(m2[2]) }
   }
   return { width: Number(m[1]), height: Number(m[2]) }
@@ -186,7 +187,7 @@ export async function readRawRgb(
   )
   const expected = width * height * 3
   if (stdout.length < expected) {
-    throw new Error(`Đọc pixel ảnh thất bại: ${path.basename(filePath)}`)
+    throw new Error(tf('Đọc pixel ảnh thất bại: {0}', path.basename(filePath)))
   }
   return { data: stdout.subarray(0, expected), width, height }
 }
@@ -214,7 +215,7 @@ export async function readRawRgbSized(
     { runId: opts.runId }
   )
   const expected = width * height * 3
-  if (stdout.length < expected) throw new Error('Đọc pixel ảnh thất bại')
+  if (stdout.length < expected) throw new Error(tr('Đọc pixel ảnh thất bại'))
   return stdout.subarray(0, expected)
 }
 

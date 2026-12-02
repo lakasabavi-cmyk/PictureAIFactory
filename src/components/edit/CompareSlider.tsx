@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { ChevronsLeftRight } from 'lucide-react'
+import { tr } from '../../lib/i18n'
 
 /**
  * So sánh trước/sau: 2 ảnh đè lên nhau trên cùng 1 frame, kéo chuột để
@@ -54,7 +55,7 @@ export default function CompareSlider({
       onPointerCancel={() => {
         draggingRef.current = false
       }}
-      title="Kéo để so sánh trước / sau"
+      title={tr('Kéo để so sánh trước / sau')}
     >
       {/* Ảnh SAU (nằm dưới, hiện toàn khung) */}
       <img
@@ -83,7 +84,7 @@ export default function CompareSlider({
         <ChevronsLeftRight size={18} />
       </div>
       <span className="pointer-events-none absolute bottom-2 left-2 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-        TRƯỚC
+        {tr('TRƯỚC')}
       </span>
       <span className="pointer-events-none absolute bottom-2 right-2 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-white">
         SAU

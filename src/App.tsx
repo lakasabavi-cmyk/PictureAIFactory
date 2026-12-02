@@ -11,7 +11,7 @@ import {
 import Workshop from './pages/Workshop'
 import EditTab from './pages/EditTab'
 import Settings from './pages/Settings'
-import { setLang, tr, type Lang } from './lib/i18n'
+import { setLang, tf, tr, type Lang } from './lib/i18n'
 import { formatBytes } from './lib/format'
 import type {
   AgentConfig,
@@ -100,11 +100,11 @@ export default function App() {
   const freeVram = async () => {
     try {
       await window.electronAPI.freeMemory()
-      setFreeMsg('Đã giải phóng VRAM')
+      setFreeMsg(tr('Đã giải phóng VRAM'))
       refreshStatus()
     } catch (e) {
       setFreeMsg(
-        `Giải phóng thất bại: ${e instanceof Error ? e.message : String(e)}`
+        tf('Giải phóng thất bại: {0}', e instanceof Error ? e.message : String(e))
       )
     }
     if (freeTimer.current !== null) window.clearTimeout(freeTimer.current)
@@ -158,18 +158,18 @@ export default function App() {
                 : 'text-slate-300 hover:bg-slate-800'
             }`}
           >
-            <Wand2 size={15} /> {tr('Xưởng chỉnh sửa')}
+            <Wand2 size={15} /> {tr('Xưởng sửa ảnh')}
           </button>
         </nav>
 
         <div className="ml-auto flex items-center gap-3 text-xs text-slate-300">
-          <span title="CPU máy local">
+          <span title={tr('CPU máy')}>
             CPU{' '}
             <span className="font-semibold text-slate-100">
               {status?.cpuPercent != null ? `${status.cpuPercent}%` : '—'}
             </span>
           </span>
-          <span title="RAM máy local">
+          <span title={tr('RAM máy')}>
             RAM{' '}
             <span className="font-semibold text-slate-100">
               {status?.ramUsed != null && status?.ramTotal
@@ -185,7 +185,7 @@ export default function App() {
                 : '—'}
             </span>
           </span>
-          <span title="Tải GPU và nhiệt độ (nvidia-smi)">
+          <span title={tr('Tải GPU và nhiệt độ (nvidia-smi)')}>
             GPU{' '}
             <span className="font-semibold text-slate-100">
               {status?.gpuUtilPercent != null
@@ -196,7 +196,7 @@ export default function App() {
           </span>
           <button
             onClick={freeVram}
-            title="Giải phóng VRAM/RAM trên ComfyUI (POST /free)"
+            title={tr('Giải phóng VRAM/RAM trên ComfyUI (POST /free)')}
             className="flex items-center gap-1 rounded-md border border-slate-700 px-2 py-1 text-xs text-slate-200 hover:bg-slate-800"
           >
             <Zap size={13} /> {tr('Giải phóng VRAM')}
@@ -254,7 +254,7 @@ export default function App() {
                 ))}
                 {agentsWithKey.length === 0 ? (
                   <div className="border-t border-slate-800 px-3 py-2 text-[11px] leading-snug text-slate-500">
-                    Chưa có agent nào nhập key — thêm trong Cài đặt → API.
+                    {tr('Chưa có API Key nào nhập key — thêm trong Cài đặt → API.')}
                   </div>
                 ) : null}
               </div>

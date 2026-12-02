@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n'
 /** Phân trang 30 ảnh/trang (Hung chốt 02/12/2026): cột phải càng nhiều
  *  ảnh càng nặng RAM vì mỗi card giữ data URL — chỉ render trang hiện
  *  tại, các trang khác không mount nên bộ nhớ được giải phóng. */
@@ -30,7 +31,7 @@ export default function Pagination({
         disabled={cur <= 1}
         onClick={() => onPage(cur - 1)}
       >
-        ‹ Trước
+        {tr('‹ Trước')}
       </button>
       {nums.map((n, i) =>
         n === '…' ? (

@@ -216,7 +216,7 @@ async function main() {
     // --- Thương hiệu (v0.3.5): header chỉ còn icon + 2 tab, title LAFDEV ---
     const headerText2 = await evalJs(`document.querySelector('header')?.innerText || ''`)
     check('Header: không còn text Xưởng Ảnh H3', !headerText2.includes('Xưởng Ảnh H3'), headerText2.replace(/\n/g, ' | ').slice(0, 120))
-    check('Header: có 2 tab Xưởng tạo ảnh + Xưởng chỉnh sửa', headerText2.includes('Xưởng tạo ảnh') && headerText2.includes('Xưởng chỉnh sửa'))
+    check('Header: có 2 tab Xưởng tạo ảnh + Xưởng sửa ảnh', headerText2.includes('Xưởng tạo ảnh') && headerText2.includes('Xưởng sửa ảnh'))
     const docTitle = await evalJs(`document.title`)
     check('Title: LAFDEV AI IMAGES TOOL (V1.0.0 Beta)', docTitle === 'LAFDEV AI IMAGES TOOL (V1.0.0 Beta)', docTitle)
 

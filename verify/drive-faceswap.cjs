@@ -122,7 +122,7 @@ async function main() {
       return t && t.includes('Xưởng tạo ảnh') ? true : null
     }, 30000, 'app load')
     // UI: tab Edit có tool Đổi mặt.
-    await evalJs(`(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent.includes('Xưởng chỉnh sửa')); b.click(); return true; })()`)
+    await evalJs(`(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent.includes('Xưởng sửa ảnh')); b.click(); return true; })()`)
     await waitFor(async () => {
       const t = await evalJs('document.body.innerText')
       return t && t.includes('Đổi mặt (Face swap)') ? true : null

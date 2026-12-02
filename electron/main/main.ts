@@ -30,6 +30,7 @@ import {
   DEFAULT_AGENT_MODEL,
   FALLBACK_AGENT_MODEL,
 } from './settings'
+import { setMainLang } from './i18n'
 import {
   initLogger,
   log,
@@ -59,6 +60,7 @@ import {
 import { registerEditIpc, kickEditQueue } from './edit/ipc'
 import { getSidecar } from './edit/store'
 import { killRunChildren } from './edit/ffmpeg'
+import { tr, tf } from './i18n'
 import type {
   AgentComposeRequest,
   AgentComposeResult,
@@ -145,7 +147,8 @@ app.whenReady().then(() => {
   // Nhật ký bền vững (v0.1.2): ghi từ lúc khởi động, xem lại ở Cài đặt.
   initLogger(app.getPath('userData'))
   const bootSettings = loadSettings()
-  log('info', 'App khởi động', {
+  setMainLang(bootSettings.language)
+  log('info', tr('App khởi động'), {
     version: app.getVersion(),
     comfyUrl: bootSettings.comfyUrl,
     workflow: path.basename(workflowFile(bootSettings)),
@@ -222,7 +225,7 @@ ipcMain.handle(
       await shell.openExternal(url)
       return { ok: true }
     }
-    return { ok: false, error: 'Chỉ mở được link https://' }
+    return { ok: false, error: tr('Chỉ mở được link https://') }
   }
 )
 
@@ -237,8 +240,8 @@ ipcMain.handle(
   ): Promise<AgentTestResult> => {
     const base = (req.apiUrl || '').trim().replace(/\/+$/, '')
     const key = (req.apiKey || '').trim()
-    if (!base) return { ok: false, error: 'Chưa nhập URL API' }
-    if (!key) return { ok: false, error: 'Chưa nhập API Key' }
+    if (!base) return { ok: false, error: tr('Chưa nhập URL API') }
+    if (!key) return { ok: false, error: tr('Chưa nhập API Key') }
     try {
       const res = await fetch(`${base}/models?key=${encodeURIComponent(key)}`, {
         method: 'GET',
@@ -282,7 +285,7 @@ ipcMain.handle(
   ): Promise<AgentComposeResult> => {
     const settings = loadSettings()
     const agent = settings.agents.find((a) => a.id === req.agentId)
-    if (!agent) return { ok: false, error: 'Chưa chọn agent' }
+    if (!agent) return { ok: false, error: tr('Chưa chọn agent') }
     const count = Math.max(1, Math.min(10, req.count || 1))
     const topicEn = TOPIC_EN[req.topic] ?? req.topic
     const idea = (req.idea || '').trim()
@@ -328,8 +331,8 @@ async function geminiGenerate(
 ): Promise<GeminiResult> {
   const base = (agent.apiUrl || '').trim().replace(/\/+$/, '')
   const key = (agent.apiKey || '').trim()
-  if (!base) return { ok: false, error: 'Agent chưa nhập URL API' }
-  if (!key) return { ok: false, error: 'Agent chưa nhập API Key' }
+  if (!base) return { ok: false, error: tr('Agent chưa nhập URL API') }
+  if (!key) return { ok: false, error: tr('Agent chưa nhập API Key') }
   const model = (agent.model || '').trim() || DEFAULT_AGENT_MODEL
   const callModel = async (m: string): Promise<GeminiResult> => {
     try {
@@ -367,7 +370,7 @@ async function geminiGenerate(
           ?.map((p) => p.text ?? '')
           .join('')
           .trim() ?? ''
-      if (!text) return { ok: false, error: 'Gemini trả về prompt trống' }
+      if (!text) return { ok: false, error: tr('Gemini trả về prompt trống') }
       return { ok: true, text }
     } catch (e) {
       // AbortSignal.timeout ném TimeoutError ("The operation timed out").
@@ -377,7 +380,7 @@ async function geminiGenerate(
       return {
         ok: false,
         error: timedOut
-          ? 'Gemini phản hồi quá chậm (timeout)'
+          ? tr('Gemini phản hồi quá chậm (timeout)')
           : e instanceof Error
             ? e.message
             : String(e),
@@ -395,7 +398,7 @@ async function geminiGenerate(
   ) {
     log(
       'warn',
-      `[agent] model ${model} lỗi ${result.status ?? 'timeout'}, thử lại bằng ${FALLBACK_AGENT_MODEL}`
+      tf('[agent] model {0} lỗi {1}, thử lại bằng {2}', model, result.status ?? 'timeout', FALLBACK_AGENT_MODEL)
     )
     result = await callModel(FALLBACK_AGENT_MODEL)
   }
@@ -413,7 +416,7 @@ ipcMain.handle(
   'app:openLog',
   async (): Promise<{ ok: boolean; error?: string }> => {
     const p = getLogPath()
-    if (!p) return { ok: false, error: 'Chưa có file log' }
+    if (!p) return { ok: false, error: tr('Chưa có file log') }
     const err = await shell.openPath(p)
     return err ? { ok: false, error: err } : { ok: true }
   }
@@ -427,7 +430,11 @@ ipcMain.handle('settings:get', (): AppSettings => loadSettings())
 
 ipcMain.handle(
   'settings:update',
-  (_e, partial: Partial<AppSettings>): AppSettings => updateSettings(partial)
+  (_e, partial: Partial<AppSettings>): AppSettings => {
+    const next = updateSettings(partial)
+    setMainLang(next.language)
+    return next
+  }
 )
 
 ipcMain.handle('comfy:status', async (): Promise<ComfyStatusInfo> => {
@@ -607,11 +614,11 @@ ipcMain.handle('jobs:refresh', async (): Promise<JobRecord[]> => {
         if (h.status?.status_str === 'error') {
           const msg =
             (h.status.messages ?? []).join('\n').trim() ||
-            'ComfyUI báo lỗi lúc chạy — xem console ComfyUI'
+            tr('ComfyUI báo lỗi lúc chạy — xem console ComfyUI')
           job.status = 'failed'
           job.error = msg.slice(0, 2000)
           changed = true
-          log('error', 'Job lỗi lúc chạy', {
+          log('error', tr('Job lỗi lúc chạy'), {
             promptId: job.promptId,
             error: job.error,
           })
@@ -655,7 +662,7 @@ ipcMain.handle('jobs:refresh', async (): Promise<JobRecord[]> => {
           job.status = 'done'
           job.doneAt = Date.now()
           changed = true
-          log('info', 'Job xong (không có ảnh)', {
+          log('info', tr('Job xong (không có ảnh)'), {
             promptId: job.promptId,
             status: h.status?.status_str ?? 'none',
             messages: h.status?.messages ?? [],
@@ -673,9 +680,9 @@ ipcMain.handle('jobs:refresh', async (): Promise<JobRecord[]> => {
         // Give it a grace window (fresh jobs may not appear in history yet).
         if (Date.now() - job.createdAt > 30_000) {
           job.status = 'failed'
-          job.error = 'Không thấy trong hàng đợi/lịch sử — xem console ComfyUI'
+          job.error = tr('Không thấy trong hàng đợi/lịch sử — xem console ComfyUI')
           changed = true
-          log('error', 'Job lỗi', {
+          log('error', tr('Job lỗi'), {
             promptId: job.promptId,
             error: job.error,
           })
@@ -750,7 +757,7 @@ ipcMain.handle(
 
     if (!detected.prompt) {
       throw new Error(
-        'Không tìm thấy node prompt trong workflow — kiểm tra lại file workflow ở Cài đặt'
+        tr('Không tìm thấy node prompt trong workflow — kiểm tra lại file workflow ở Cài đặt')
       )
     }
 
@@ -771,7 +778,7 @@ ipcMain.handle(
       const loraOptions = loraOptionsFromObjectInfo(objectInfo)
       if (loraOptions.length === 0) {
         throw new Error(
-          'ComfyUI không có file LoRA nào — kiểm tra thư mục models/loras (cần file Facial Realism), hoặc tắt Realism trong form'
+          tr('ComfyUI không có file LoRA nào — kiểm tra thư mục models/loras (cần file Facial Realism), hoặc tắt Realism trong form')
         )
       }
       realismLoraName =
@@ -781,7 +788,7 @@ ipcMain.handle(
             loraOptions[0])
       realismEffective = realismEnabled ? realismStrength : 0
     } else if (realismEnabled) {
-      log('warn', 'Workflow không có node Realism LoRA — bỏ qua Realism', {
+      log('warn', tr('Workflow không có node Realism LoRA — bỏ qua Realism'), {
         workflow: workflowFile(settings),
       })
     }
@@ -789,7 +796,7 @@ ipcMain.handle(
     // giàu chi tiết trước khi gửi H3 (chốt 02/12/2026).
     const promptTr = await translatePromptToEn(req.prompt, { kind: 'prompt' })
     if (promptTr.translated) {
-      log('info', 'Prompt tạo ảnh tiếng Việt đã dịch sang tiếng Anh bằng Agent')
+      log('info', tr('Prompt tạo ảnh tiếng Việt đã dịch sang tiếng Anh bằng Agent'))
     }
     const promptEn = promptTr.text
     const finalPrompt =
@@ -865,18 +872,18 @@ ipcMain.handle(
             )
             selectedPictures.push({ ...slot1Ref, filename: up.name })
             autoReference = true
-            log('info', 'Tự gắn ảnh close-up từ kho', {
+            log('info', tr('Tự gắn ảnh close-up từ kho'), {
               poolFile: pick,
               uploaded: up.name,
             })
           } catch (e) {
-            log('warn', 'Không gắn được ảnh close-up từ kho', {
+            log('warn', tr('Không gắn được ảnh close-up từ kho'), {
               poolFile: pick,
               error: e instanceof Error ? e.message : String(e),
             })
           }
         } else if (slot1Ref) {
-          log('warn', 'Prompt full body nhưng kho close-up trống', {
+          log('warn', tr('Prompt full body nhưng kho close-up trống'), {
             dir: closeupPoolPath(settings),
           })
         }
@@ -896,10 +903,10 @@ ipcMain.handle(
       try {
         const up = await uploadImage(comfyUrl, 'blank-reference.png', makeBlankPng())
         selectedPictures.push({ ...slot1Node, filename: up.name })
-        log('info', 'Picture 1: dùng ảnh tham chiếu trống', { uploaded: up.name })
+        log('info', tr('Picture 1: dùng ảnh tham chiếu trống'), { uploaded: up.name })
       } catch (e) {
         slot1Excluded = true
-        log('warn', 'Không upload được ảnh trống, loại node Picture 1', {
+        log('warn', tr('Không upload được ảnh trống, loại node Picture 1'), {
           error: e instanceof Error ? e.message : String(e),
         })
       }
@@ -958,7 +965,7 @@ ipcMain.handle(
         const opts = detected.aspect.options
         if (opts && opts.length > 0 && !opts.includes(req.aspect)) {
           throw new Error(
-            `Tỉ lệ "${req.aspect}" không có trong workflow — chọn lại tỉ lệ trong danh sách`
+            tf('Tỉ lệ "{0}" không có trong workflow — chọn lại tỉ lệ trong danh sách', req.aspect)
           )
         }
         apiPrompt[String(detected.aspect.nodeId)].inputs[
@@ -1034,7 +1041,7 @@ ipcMain.handle(
             { recursive: true }
           )
         } catch (e) {
-          log('warn', 'Không tạo được thư mục style trong output', {
+          log('warn', tr('Không tạo được thư mục style trong output'), {
             style: req.style || '',
             dir: styleDirName,
             error: e instanceof Error ? e.message : String(e),
@@ -1060,7 +1067,7 @@ ipcMain.handle(
       // loại khỏi hàng đợi (không chạy, không ảnh) nhưng prompt vẫn 200.
       // Ghi rõ để biết SaveImage 34 (hay node nào trong chuỗi) lỗi gì.
       if (Object.keys(nodeErrors).length > 0) {
-        log('error', 'Submit có node_errors — một số output bị loại', {
+        log('error', tr('Submit có node_errors — một số output bị loại'), {
           promptId,
           nodeErrors,
         })
@@ -1085,7 +1092,7 @@ ipcMain.handle(
         )
         if (saveImageExcluded) {
           throw new Error(
-            `ComfyUI loại output SaveImage vì lỗi validation (xem node_errors trong log): ${JSON.stringify(nodeErrors).slice(0, 1000)}`
+            tf('ComfyUI loại output SaveImage vì lỗi validation (xem node_errors trong log): {0}', JSON.stringify(nodeErrors).slice(0, 1000))
           )
         }
       }
@@ -1157,7 +1164,7 @@ ipcMain.handle('comfy:interrupt', async (): Promise<void> => {
 /** Giải phóng VRAM/RAM trên ComfyUI (POST /free). */
 ipcMain.handle('comfy:free', async (): Promise<void> => {
   await freeMemory(loadSettings().comfyUrl)
-  log('info', 'Giải phóng VRAM')
+  log('info', tr('Giải phóng VRAM'))
 })
 
 // --- Ngăn máy ngủ trong lúc batch chạy (tính năng 1: treo máy qua đêm) ---
@@ -1186,12 +1193,12 @@ ipcMain.handle(
   ): Promise<{ ok: boolean; error?: string }> => {
     const outDir = loadSettings().outputDir
     if (!outDir) {
-      return { ok: false, error: 'Chưa đặt thư mục output trong Cài đặt' }
+      return { ok: false, error: tr('Chưa đặt thư mục output trong Cài đặt') }
     }
     const full = path.join(outDir, req.subfolder || '', req.filename)
     try {
       if (!fs.existsSync(full)) {
-        return { ok: false, error: 'Không tìm thấy file' }
+        return { ok: false, error: tr('Không tìm thấy file') }
       }
       await shell.trashItem(full)
       return { ok: true }
@@ -1213,11 +1220,11 @@ ipcMain.handle(
   ): Promise<{ ok: boolean; error?: string }> => {
     const outDir = loadSettings().outputDir
     if (!outDir) {
-      return { ok: false, error: 'Chưa đặt thư mục output trong Cài đặt' }
+      return { ok: false, error: tr('Chưa đặt thư mục output trong Cài đặt') }
     }
     const full = path.join(outDir, req.subfolder || '', req.filename)
     if (!fs.existsSync(full)) {
-      return { ok: false, error: 'Không tìm thấy file' }
+      return { ok: false, error: tr('Không tìm thấy file') }
     }
     shell.showItemInFolder(full)
     return { ok: true }
@@ -1241,12 +1248,12 @@ ipcMain.handle(
   ): Promise<{ ok: boolean; dataUrl?: string; error?: string }> => {
     const outDir = loadSettings().outputDir
     if (!outDir) {
-      return { ok: false, error: 'Chưa đặt thư mục output trong Cài đặt' }
+      return { ok: false, error: tr('Chưa đặt thư mục output trong Cài đặt') }
     }
     const full = path.join(outDir, req.subfolder || '', req.filename)
     try {
       if (!fs.existsSync(full)) {
-        return { ok: false, error: 'Không tìm thấy file' }
+        return { ok: false, error: tr('Không tìm thấy file') }
       }
       const buf = fs.readFileSync(full)
       const ext = path.extname(req.filename).toLowerCase()
@@ -1349,14 +1356,14 @@ ipcMain.handle(
     // slot 2–10 là ảnh tham chiếu thêm.
     const title =
       slot === 1
-        ? 'Chọn ảnh Picture 1 — ảnh để edit (nhận diện)'
+        ? tr('Chọn ảnh Picture 1 — ảnh để edit (nhận diện)')
         : slot != null
-          ? `Chọn ảnh Picture ${slot} — ảnh tham chiếu thêm`
-          : 'Chọn ảnh tham chiếu'
+          ? tf('Chọn ảnh Picture {0} — ảnh tham chiếu thêm', slot)
+          : tr('Chọn ảnh tham chiếu')
     const res = await dialog.showOpenDialog(mainWindow, {
       title,
       filters: [
-        { name: 'Ảnh', extensions: ['png', 'jpg', 'jpeg', 'webp'] },
+        { name: tr('Ảnh'), extensions: ['png', 'jpg', 'jpeg', 'webp'] },
       ],
       properties: ['openFile'],
     })
@@ -1374,7 +1381,7 @@ ipcMain.handle(
   async (): Promise<string | null> => {
     if (!mainWindow) return null
     const res = await dialog.showOpenDialog(mainWindow, {
-      title: 'Chọn file workflow ComfyUI (.json)',
+      title: tr('Chọn file workflow ComfyUI (.json)'),
       filters: [{ name: 'Workflow JSON', extensions: ['json'] }],
       properties: ['openFile'],
     })
@@ -1388,7 +1395,7 @@ ipcMain.handle(
   async (): Promise<string | null> => {
     if (!mainWindow) return null
     const res = await dialog.showOpenDialog(mainWindow, {
-      title: 'Chọn thư mục output của ComfyUI',
+      title: tr('Chọn thư mục output của ComfyUI'),
       properties: ['openDirectory'],
     })
     if (res.canceled || res.filePaths.length === 0) return null
@@ -1403,11 +1410,11 @@ ipcMain.handle(
     url: string,
     filename: string
   ): Promise<{ ok: boolean; error?: string }> => {
-    if (!mainWindow) return { ok: false, error: 'Không có cửa sổ' }
+    if (!mainWindow) return { ok: false, error: tr('Không có cửa sổ') }
     const res = await dialog.showSaveDialog(mainWindow, {
-      title: 'Lưu ảnh',
+      title: tr('Lưu ảnh'),
       defaultPath: filename,
-      filters: [{ name: 'Ảnh', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+      filters: [{ name: tr('Ảnh'), extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
     })
     if (res.canceled || !res.filePath) return { ok: false }
     try {

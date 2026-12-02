@@ -6,6 +6,7 @@ import path from 'node:path'
 import { probeImageSize, readRawRgbSized, writeRawRgb } from './ffmpeg'
 import { log } from '../logger'
 import type { EditFaceBox } from '../../../src/types/ipc'
+import { tr, tf } from '../i18n'
 
 type OrtModule = {
   InferenceSession: {
@@ -40,7 +41,7 @@ export function loadOrt(): OrtModule {
     return ortCache
   } catch (e) {
     throw new Error(
-      `Chưa nạp được onnxruntime-node (cần cho Tách nền / Nhận diện mặt): ${e instanceof Error ? e.message : String(e)}. Cài lại app hoặc chạy npm install trong thư mục app.`
+      tf('Chưa nạp được onnxruntime-node (cần cho Tách nền / Nhận diện mặt): {0}. Cài lại app hoặc chạy npm install trong thư mục app.', e instanceof Error ? e.message : String(e))
     )
   }
 }
@@ -53,7 +54,7 @@ const MODEL_SOURCES: Record<
 > = {
   yunet: {
     file: 'face_detection_yunet_2023mar.onnx',
-    label: 'YuNet (nhận diện mặt)',
+    label: tr('YuNet (nhận diện mặt)'),
     urls: [
       'https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx',
       'https://huggingface.co/opencv/face_detection_yunet/resolve/main/face_detection_yunet_2023mar.onnx',
@@ -61,7 +62,7 @@ const MODEL_SOURCES: Record<
   },
   arcface: {
     file: 'w600k_r50.onnx',
-    label: 'ArcFace (đọc khuôn mặt, 174 MB)',
+    label: tr('ArcFace (đọc khuôn mặt, 174 MB)'),
     minBytes: 150_000_000,
     urls: [
       'https://huggingface.co/immich-app/buffalo_l/resolve/main/recognition/model.onnx',
@@ -69,7 +70,7 @@ const MODEL_SOURCES: Record<
   },
   inswapper: {
     file: 'inswapper_128.onnx',
-    label: 'INSwapper (ghép mặt, 554 MB)',
+    label: tr('INSwapper (ghép mặt, 554 MB)'),
     minBytes: 500_000_000,
     urls: [
       'https://huggingface.co/ezioruan/inswapper_128.onnx/resolve/main/inswapper_128.onnx',
@@ -77,7 +78,7 @@ const MODEL_SOURCES: Record<
   },
   birefnet: {
     file: 'birefnet-general-lite.onnx',
-    label: 'BiRefNet-lite (tách nền)',
+    label: tr('BiRefNet-lite (tách nền)'),
     urls: [
       'https://github.com/danielgatis/rembg/releases/download/v0.0.0/BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx',
     ],
@@ -102,7 +103,7 @@ export async function ensureModel(
     let lastErr = ''
     for (const url of src.urls) {
       try {
-        onProgress?.(`Đang tải model ${src.label}…`)
+        onProgress?.(tf('Đang tải model {0}…', src.label))
         const res = await fetch(url, { redirect: 'follow' })
         if (!res.ok || !res.body) {
           lastErr = `HTTP ${res.status}`
@@ -121,7 +122,7 @@ export async function ensureModel(
             got += value.length
             if (total > 0) {
               onProgress?.(
-                `Đang tải model ${src.label}: ${Math.round((got / total) * 100)}%`
+                tf('Đang tải model {0}: {1}%', src.label, Math.round((got / total) * 100))
               )
             }
           }
@@ -131,18 +132,18 @@ export async function ensureModel(
           ws.on('error', reject)
         })
         if (fs.statSync(tmp).size < (src.minBytes ?? 10_000)) {
-          lastErr = 'file tải về chưa đủ (mạng đứt giữa chừng)'
+          lastErr = tr('file tải về chưa đủ (mạng đứt giữa chừng)')
           continue
         }
         fs.renameSync(tmp, dest)
-        onProgress?.(`Đã tải xong model ${src.label}`)
+        onProgress?.(tf('Đã tải xong model {0}', src.label))
         return dest
       } catch (e) {
         lastErr = e instanceof Error ? e.message : String(e)
       }
     }
     throw new Error(
-      `Không tải được model ${src.label} (${lastErr}). Kiểm tra mạng rồi thử lại, hoặc đặt file ${src.file} vào thư mục ${modelsDir}.`
+      tf('Không tải được model {0} ({1}). Kiểm tra mạng rồi thử lại, hoặc đặt file {2} vào thư mục {3}.', src.label, lastErr, src.file, modelsDir)
     )
   })()
   downloading.set(id, task)

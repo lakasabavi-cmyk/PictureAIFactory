@@ -1,4 +1,5 @@
 import type { EditAPI } from '../../types/electron'
+import { tr } from '../../lib/i18n'
 
 /** Lấy API sửa ảnh từ preload. Hợp đồng: preload expose window.api.edit;
  *  dự phòng cả trường hợp main gắn edit vào electronAPI sẵn có. */
@@ -10,7 +11,7 @@ export function editApi(): EditAPI {
   const found = w.api?.edit ?? w.electronAPI?.edit
   if (!found) {
     throw new Error(
-      'Tính năng sửa ảnh chưa sẵn sàng (main process chưa đăng ký kênh edit)'
+      tr('Tính năng sửa ảnh chưa sẵn sàng (main process chưa đăng ký kênh edit)')
     )
   }
   return found as EditAPI

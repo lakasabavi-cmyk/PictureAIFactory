@@ -15,6 +15,7 @@ import {
   type ObjectInfo,
 } from '../comfy'
 import { log } from '../logger'
+import { tr, tf } from '../i18n'
 
 /** Qwen không dùng được trên ComfyUI này (thiếu node/model) — caller rơi về H3. */
 export class QwenUnavailableError extends Error {}
@@ -67,7 +68,7 @@ function pickModel(
     if (hit) return hit
   }
   throw new QwenUnavailableError(
-    `ComfyUI chưa có model ${label} cho Qwen (cần ${exact})`
+    tf('ComfyUI chưa có model {0} cho Qwen (cần {1})', label, exact)
   )
 }
 
@@ -76,7 +77,7 @@ export function resolveQwenModels(objectInfo: ObjectInfo): QwenModels {
   const missing = REQUIRED_NODES.filter((t) => !objectInfo[t])
   if (missing.length > 0) {
     throw new QwenUnavailableError(
-      `ComfyUI thiếu node cho Qwen: ${missing.join(', ')}`
+      tf('ComfyUI thiếu node cho Qwen: {0}', missing.join(', '))
     )
   }
   const unet = pickModel(
@@ -208,7 +209,7 @@ export async function submitQwen(
     objectInfo = await getObjectInfo(comfyUrl)
   } catch {
     throw new Error(
-      'Không nối được ComfyUI — mở ComfyUI rồi thử lại (kiểm tra địa chỉ ở Cài đặt)'
+      tr('Không nối được ComfyUI — mở ComfyUI rồi thử lại (kiểm tra địa chỉ ở Cài đặt)')
     )
   }
   const models = resolveQwenModels(objectInfo)
@@ -225,9 +226,9 @@ export async function submitQwen(
   })
   const { promptId, nodeErrors } = await submitPrompt(comfyUrl, api, opts.clientId)
   if (Object.keys(nodeErrors).length > 0) {
-    log('error', '[edit] Submit Qwen có node_errors', { promptId, nodeErrors })
+    log('error', tr('[edit] Submit Qwen có node_errors'), { promptId, nodeErrors })
     throw new QwenUnavailableError(
-      `ComfyUI từ chối đồ thị Qwen: ${JSON.stringify(nodeErrors).slice(0, 400)}`
+      tf('ComfyUI từ chối đồ thị Qwen: {0}', JSON.stringify(nodeErrors).slice(0, 400))
     )
   }
   return { promptId, seed, filename: up.name, models }

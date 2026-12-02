@@ -15,6 +15,7 @@ import {
   type FaceDetection,
 } from './onnx'
 import { log } from '../logger'
+import { tr, tf } from '../i18n'
 
 type Pt = { x: number; y: number }
 /** Ma trận affine 2x3: [a b tx; c d ty]. */
@@ -169,7 +170,7 @@ async function faceEmbedding(opts: {
   })
   if (!faces.length) {
     throw new Error(
-      'Không tìm thấy khuôn mặt trong ảnh mặt nguồn. Chọn ảnh có khuôn mặt rõ, nhìn thẳng.'
+      tr('Không tìm thấy khuôn mặt trong ảnh mặt nguồn. Chọn ảnh có khuôn mặt rõ, nhìn thẳng.')
     )
   }
   const face = faces.reduce((a, b) => (faceArea(b) > faceArea(a) ? b : a))
@@ -236,7 +237,7 @@ function* protoFields(buf: Buffer, start: number, end: number): Generator<ProtoF
       yield { field, wire, start: pos, end: pos + 8, value: 0 }
       pos += 8
     } else {
-      throw new Error(`protobuf wire type lạ: ${wire}`)
+      throw new Error(tf('protobuf wire type lạ: {0}', wire))
     }
   }
 }
@@ -248,7 +249,7 @@ function parseEmap(modelPath: string): Float32Array {
   for (const f of protoFields(buf, 0, buf.length)) {
     if (f.field === 7 && f.wire === 2) graph = f
   }
-  if (!graph) throw new Error('Không đọc được graph trong file INSwapper')
+  if (!graph) throw new Error(tr('Không đọc được graph trong file INSwapper'))
   // GraphProto: field 5 = initializer (TensorProto, lặp).
   let found: Float32Array | null = null
   for (const init of protoFields(buf, graph.start, graph.end)) {
@@ -287,7 +288,7 @@ function parseEmap(modelPath: string): Float32Array {
     }
   }
   if (!found || found.length !== 512 * 512) {
-    throw new Error('Không tìm thấy ma trận emap 512x512 trong file INSwapper')
+    throw new Error(tr('Không tìm thấy ma trận emap 512x512 trong file INSwapper'))
   }
   return found
 }
@@ -304,7 +305,7 @@ async function loadEmap(modelsDir: string, modelPath: string): Promise<Float32Ar
     )
     return emapCache
   }
-  log('info', '[faceswap] Đang đọc ma trận emap từ INSwapper (lần đầu)…')
+  log('info', tr('[faceswap] Đang đọc ma trận emap từ INSwapper (lần đầu)…'))
   const emap = parseEmap(modelPath)
   fs.writeFileSync(cachePath, Buffer.from(emap.buffer))
   emapCache = emap
@@ -452,7 +453,7 @@ export async function swapFace(opts: {
   onProgress?: (note: string) => void
 }): Promise<{ faces: number }> {
   const ort = loadOrt()
-  opts.onProgress?.('Đang đọc khuôn mặt nguồn…')
+  opts.onProgress?.(tr('Đang đọc khuôn mặt nguồn…'))
   const embedding = await faceEmbedding({
     source: opts.sourceFacePath,
     modelsDir: opts.modelsDir,
@@ -466,7 +467,7 @@ export async function swapFace(opts: {
     onProgress: opts.onProgress,
   })
   if (!faces.length) {
-    throw new Error('Không tìm thấy khuôn mặt nào trong ảnh đích để ghép.')
+    throw new Error(tr('Không tìm thấy khuôn mặt nào trong ảnh đích để ghép.'))
   }
   const targets = opts.allFaces
     ? faces
@@ -491,8 +492,8 @@ export async function swapFace(opts: {
   for (const face of targets) {
     opts.onProgress?.(
       targets.length > 1
-        ? `Đang ghép mặt ${done + 1}/${targets.length}…`
-        : 'Đang ghép mặt…'
+        ? tf('Đang ghép mặt {0}/{1}…', done + 1, targets.length)
+        : tr('Đang ghép mặt…')
     )
     const m = similarityTransform(landmarksPx(face, width, height), SWAP_DST)
     const aligned = warpRgb(work, width, height, m, 128, 128)
@@ -518,6 +519,6 @@ export async function swapFace(opts: {
     done++
   }
   await writeRawRgb(work, width, height, opts.outputPath, { runId: opts.runId })
-  log('info', '[faceswap] Ghép mặt xong', { faces: done, size: `${width}x${height}` })
+  log('info', tr('[faceswap] Ghép mặt xong'), { faces: done, size: `${width}x${height}` })
   return { faces: done }
 }

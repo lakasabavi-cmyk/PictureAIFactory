@@ -12,6 +12,7 @@ import {
   type CollageOrientation,
 } from '../../lib/collageLayouts'
 import { editApi, editDataUrl, errText, baseName } from './api'
+import { tf, tr } from '../../lib/i18n'
 import {
   ChoiceRow,
   Field,
@@ -54,7 +55,7 @@ export default function ToolParams(props: Props) {
 
   const strengthSlider = (
     <Slider
-      label="Mức sửa (giữ ảnh gốc ↔ đổi mạnh)"
+      label={tr('Mức sửa (giữ ảnh gốc ↔ đổi mạnh)')}
       value={num('strength', 0.65)}
       min={0.1}
       max={1}
@@ -68,53 +69,53 @@ export default function ToolParams(props: Props) {
     case 'restore-old':
       return (
         <div className="space-y-3">
-          <Field label="Engine phục hồi">
+          <Field label={tr('Engine phục hồi')}>
             <select
               value={str('engine', 'qwen')}
               onChange={(e) => setParam('engine', e.target.value)}
               className={inputCls}
             >
-              <option value="qwen">Qwen (mặt nhỏ rõ hơn)</option>
+              <option value="qwen">{tr('Qwen (mặt nhỏ rõ hơn)')}</option>
               <option value="h3">H3</option>
             </select>
           </Field>
           <Toggle
-            label="Xóa xước & vết bẩn"
+            label={tr('Xóa xước & vết bẩn')}
             value={bool('fixScratches', true)}
             onChange={(v) => setParam('fixScratches', v)}
-            hint="xước, nứt, bụi, ố mốc, nếp gấp"
+            hint={tr('xước, nứt, bụi, ố mốc, nếp gấp')}
           />
           <Toggle
-            label="Khử ố & mờ màu"
+            label={tr('Khử ố & mờ màu')}
             value={bool('fixColor', true)}
             onChange={(v) => setParam('fixColor', v)}
-            hint="màu phai, ngả vàng, bạc màu"
+            hint={tr('màu phai, ngả vàng, bạc màu')}
           />
           <Toggle
-            label="Làm nét chi tiết"
+            label={tr('Làm nét chi tiết')}
             value={bool('sharpen', true)}
             onChange={(v) => setParam('sharpen', v)}
           />
           <Toggle
-            label="Tô màu ảnh đen trắng"
+            label={tr('Tô màu ảnh đen trắng')}
             value={bool('colorize')}
             onChange={(v) => setParam('colorize', v)}
-            hint="màu tự nhiên đúng thời kỳ"
+            hint={tr('màu tự nhiên đúng thời kỳ')}
           />
           <Toggle
-            label="Làm rõ khuôn mặt"
+            label={tr('Làm rõ khuôn mặt')}
             value={bool('faceEnhance')}
             onChange={(v) => setParam('faceEnhance', v)}
-            hint="phục hồi riêng vùng mặt, giữ nhận diện"
+            hint={tr('phục hồi riêng vùng mặt, giữ nhận diện')}
           />
           <Toggle
-            label="Làm sạch sơ bộ"
+            label={tr('Làm sạch sơ bộ')}
             value={bool('preClean', true)}
             onChange={(v) => setParam('preClean', v)}
-            hint="khử ố + khử nhiễu nhẹ trước khi phục hồi"
+            hint={tr('khử ố + khử nhiễu nhẹ trước khi phục hồi')}
           />
           <Slider
-            label="Cường độ phục hồi"
+            label={tr('Cường độ phục hồi')}
             value={num('strength', 0.7)}
             min={0}
             max={1}
@@ -124,8 +125,8 @@ export default function ToolParams(props: Props) {
           />
           <p className="text-[11px] leading-relaxed text-slate-500">
             {mode === 'single'
-              ? 'Ảnh rách/mất góc: vẽ mask lên vùng hư hỏng để phục hồi đúng chỗ đó.'
-              : 'Ảnh rách/mất góc: chuyển sang Ảnh đơn để vẽ mask vùng hư hỏng.'}
+              ? tr('Ảnh rách/mất góc: vẽ mask lên vùng hư hỏng để phục hồi đúng chỗ đó.')
+              : tr('Ảnh rách/mất góc: chuyển sang Ảnh đơn để vẽ mask vùng hư hỏng.')}
           </p>
         </div>
       )
@@ -134,15 +135,15 @@ export default function ToolParams(props: Props) {
       return (
         <div className="space-y-3">
           {strengthSlider}
-          <Field label="Kích thước đầu ra">
+          <Field label={tr('Kích thước đầu ra')}>
             <select
               value={str('size', 'keep')}
               onChange={(e) => setParam('size', e.target.value)}
               className={inputCls}
             >
-              <option value="keep">Giữ nguyên gốc</option>
+              <option value="keep">{tr('Giữ nguyên gốc')}</option>
               <option value="4mp">4MP (nhanh)</option>
-              <option value="16mp">16MP (rõ nét)</option>
+              <option value="16mp">{tr('16MP (rõ nét)')}</option>
             </select>
           </Field>
         </div>
@@ -156,15 +157,15 @@ export default function ToolParams(props: Props) {
       return (
         <div className="space-y-3">
           <p className="text-[11px] leading-relaxed text-slate-500">
-            Số px nới thêm mỗi phía. AI vẽ tiếp cảnh vào phần mới.
+            {tr('Số px nới thêm mỗi phía. AI vẽ tiếp cảnh vào phần mới.')}
           </p>
           <div className="grid grid-cols-2 gap-2">
             {(
               [
-                ['left', 'Trái'],
-                ['right', 'Phải'],
-                ['top', 'Trên'],
-                ['bottom', 'Dưới'],
+                ['left', tr('Trái')],
+                ['right', tr('Phải')],
+                ['top', tr('Trên')],
+                ['bottom', tr('Dưới')],
               ] as const
             ).map(([key, label]) => (
               <Field key={key} label={`${label} (px)`}>
@@ -206,7 +207,7 @@ export default function ToolParams(props: Props) {
                 setParam('bottom', 256)
               }}
             >
-              Dọc 256
+              {tr('Dọc 256')}
             </button>
             <button
               className={smallBtnCls}
@@ -217,7 +218,7 @@ export default function ToolParams(props: Props) {
                 setParam('bottom', 256)
               }}
             >
-              Đều 256
+              {tr('Đều 256')}
             </button>
           </div>
         </div>
@@ -232,14 +233,14 @@ export default function ToolParams(props: Props) {
               onChange={(e) => setParam('model', e.target.value)}
               className={inputCls}
             >
-              <option value="lanczos">Lanczos — nhanh nhất</option>
+              <option value="lanczos">{tr('Lanczos — nhanh nhất')}</option>
               <option value="anime-2x">ESRGAN Anime 2x</option>
               <option value="anime-3x">ESRGAN Anime 3x</option>
               <option value="anime-4x">ESRGAN Anime 4x</option>
-              <option value="x4plus">ESRGAN x4plus — ảnh thật</option>
+              <option value="x4plus">{tr('ESRGAN x4plus — ảnh thật')}</option>
             </select>
           </Field>
-          <Field label="Kích thước đích">
+          <Field label={tr('Kích thước đích')}>
             <select
               value={str('size', '2x')}
               onChange={(e) => setParam('size', e.target.value)}
@@ -253,21 +254,20 @@ export default function ToolParams(props: Props) {
               <option value="16mp">16MP</option>
             </select>
           </Field>
-          <Field label="Nâng nét sau upscale">
+          <Field label={tr('Nâng nét sau upscale')}>
             <select
               value={str('sharpen', 'none')}
               onChange={(e) => setParam('sharpen', e.target.value)}
               className={inputCls}
             >
-              <option value="none">Không</option>
-              <option value="light">Nhẹ</option>
-              <option value="medium">Vừa</option>
-              <option value="strong">Mạnh</option>
+              <option value="none">{tr('Không')}</option>
+              <option value="light">{tr('Nhẹ')}</option>
+              <option value="medium">{tr('Vừa')}</option>
+              <option value="strong">{tr('Mạnh')}</option>
             </select>
           </Field>
           <p className="text-[11px] leading-relaxed text-slate-500">
-            Anime hợp ảnh vẽ/tranh, x4plus hợp ảnh thật. Đích cần hơn hệ
-            số của model thì app chạy thêm lượt ESRGAN.
+            {tr('Anime hợp ảnh vẽ/tranh, x4plus hợp ảnh thật. Đích cần hơn hệ số của model thì app chạy thêm lượt ESRGAN.')}
           </p>
         </div>
       )
@@ -278,36 +278,36 @@ export default function ToolParams(props: Props) {
       return (
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-2">
-            <Field label="Chế độ">
+            <Field label={tr('Chế độ')}>
               <select
                 value={str('mode', 'auto')}
                 onChange={(e) => setParam('mode', e.target.value)}
                 className={inputCls}
               >
-                <option value="auto">Tự động</option>
-                <option value="denoise">Chỉ khử nhiễu</option>
-                <option value="upscale">Chỉ nâng nét</option>
-                <option value="both">Cả hai</option>
+                <option value="auto">{tr('Tự động')}</option>
+                <option value="denoise">{tr('Chỉ khử nhiễu')}</option>
+                <option value="upscale">{tr('Chỉ nâng nét')}</option>
+                <option value="both">{tr('Cả hai')}</option>
               </select>
             </Field>
-            <Field label="Model nâng nét">
+            <Field label={tr('Model nâng nét')}>
               <select
                 value={str('model', 'light')}
                 onChange={(e) => setParam('model', e.target.value)}
                 className={inputCls}
               >
-                <option value="light">Nhẹ — nhanh</option>
-                <option value="standard">Chuẩn — đẹp</option>
+                <option value="light">{tr('Nhẹ — nhanh')}</option>
+                <option value="standard">{tr('Chuẩn — đẹp')}</option>
               </select>
             </Field>
           </div>
-          <Field label="Hệ số nâng nét">
+          <Field label={tr('Hệ số nâng nét')}>
             <ChoiceRow
               options={[
                 { value: '2', label: '2x' },
                 { value: '3', label: '3x' },
                 { value: '4', label: '4x' },
-                { value: '3000', label: 'Cạnh dài 3000px' },
+                { value: '3000', label: tr('Cạnh dài 3000px') },
               ]}
               value={
                 typeof params.targetLongEdge === 'number'
@@ -325,14 +325,14 @@ export default function ToolParams(props: Props) {
             />
           </Field>
           <Toggle
-            label="Khử nhiễu tự động"
+            label={tr('Khử nhiễu tự động')}
             value={denoiseAuto}
             onChange={(v) => setParam('denoise', v ? 'auto' : 50)}
-            hint={denoiseAuto ? 'app tự đo mức nhiễu' : undefined}
+            hint={denoiseAuto ? tr('app tự đo mức nhiễu') : undefined}
           />
           {!denoiseAuto ? (
             <Slider
-              label="Mức khử nhiễu"
+              label={tr('Mức khử nhiễu')}
               value={num('denoise', 50)}
               min={0}
               max={100}
@@ -340,8 +340,7 @@ export default function ToolParams(props: Props) {
             />
           ) : null}
           <p className="text-[11px] leading-relaxed text-slate-500">
-            Tự động: ảnh đêm nhiễu hạt thì khử nhiễu, ảnh nhỏ/crop sâu thì
-            nâng 2–4x. Khử nhiễu chạy trước nâng nét.
+            {tr('Tự động: ảnh đêm nhiễu hạt thì khử nhiễu, ảnh nhỏ/crop sâu thì nâng 2–4x. Khử nhiễu chạy trước nâng nét.')}
           </p>
         </div>
       )
@@ -351,14 +350,14 @@ export default function ToolParams(props: Props) {
       return (
         <div className="space-y-3">
           <Slider
-            label="Mịn da giữ vân (xóa mụn, thâm, bọng mắt)"
+            label={tr('Mịn da giữ vân (xóa mụn, thâm, bọng mắt)')}
             value={num('skin', 40)}
             min={0}
             max={100}
             onChange={(v) => setParam('skin', v)}
           />
           <Slider
-            label="Trắng răng"
+            label={tr('Trắng răng')}
             value={num('teeth', 50)}
             min={0}
             max={100}
@@ -366,14 +365,14 @@ export default function ToolParams(props: Props) {
           />
           <div className="grid grid-cols-2 gap-3">
             <Slider
-              label="Sáng mắt"
+              label={tr('Sáng mắt')}
               value={num('eyes', 40)}
               min={0}
               max={100}
               onChange={(v) => setParam('eyes', v)}
             />
             <Slider
-              label="Giảm bóng dầu"
+              label={tr('Giảm bóng dầu')}
               value={num('oil', 60)}
               min={0}
               max={100}
@@ -395,8 +394,7 @@ export default function ToolParams(props: Props) {
             </button>
           ) : null}
           <p className="text-[11px] leading-relaxed text-slate-500">
-            Giữ nguyên lỗ chân lông và nhận diện. Ảnh không có mặt sẽ bỏ
-            qua.
+            {tr('Giữ nguyên lỗ chân lông và nhận diện. Ảnh không có mặt sẽ bỏ qua.')}
           </p>
         </div>
       )
@@ -404,19 +402,19 @@ export default function ToolParams(props: Props) {
     case 'remove-bg':
       return (
         <div className="space-y-3">
-          <Field label="Đầu ra">
+          <Field label={tr('Đầu ra')}>
             <select
               value={str('output', 'transparent')}
               onChange={(e) => setParam('output', e.target.value)}
               className={inputCls}
             >
-              <option value="transparent">PNG trong suốt</option>
-              <option value="color">Nền màu</option>
-              <option value="image">Nền ảnh khác</option>
+              <option value="transparent">{tr('PNG trong suốt')}</option>
+              <option value="color">{tr('Nền màu')}</option>
+              <option value="image">{tr('Nền ảnh khác')}</option>
             </select>
           </Field>
           {str('output', 'transparent') === 'color' ? (
-            <Field label="Màu nền">
+            <Field label={tr('Màu nền')}>
               <div className="flex items-center gap-2">
                 <input
                   type="color"
@@ -440,7 +438,7 @@ export default function ToolParams(props: Props) {
             />
           ) : null}
           <Slider
-            label="Làm mịn viền"
+            label={tr('Làm mịn viền')}
             value={num('feather', 3)}
             min={0}
             max={20}
@@ -459,11 +457,10 @@ export default function ToolParams(props: Props) {
             showToast={props.showToast}
           />
           <p className="text-[11px] leading-relaxed text-slate-500">
-            Không chọn ảnh nền thì nhập prompt ở ô PROMPT H3 bên dưới —
-            AI tạo nền từ prompt rồi ghép chủ thể lên.
+            {tr('Không chọn ảnh nền thì nhập prompt ở ô PROMPT H3 bên dưới — AI tạo nền từ prompt rồi ghép chủ thể lên.')}
           </p>
           <Slider
-            label="Làm mịn viền"
+            label={tr('Làm mịn viền')}
             value={num('feather', 3)}
             min={0}
             max={20}
@@ -471,10 +468,10 @@ export default function ToolParams(props: Props) {
             onChange={(v) => setParam('feather', v)}
           />
           <Toggle
-            label="Hòa sáng với nền mới bằng AI"
+            label={tr('Hòa sáng với nền mới bằng AI')}
             value={bool('blendEdges', true)}
             onChange={(v) => setParam('blendEdges', v)}
-            hint="đổ bóng + khớp màu nhiệt"
+            hint={tr('đổ bóng + khớp màu nhiệt')}
           />
         </div>
       )
@@ -483,17 +480,17 @@ export default function ToolParams(props: Props) {
       return (
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-2">
-            <Field label="Chế độ cân bằng">
+            <Field label={tr('Chế độ cân bằng')}>
               <select
                 value={str('mode', 'auto')}
                 onChange={(e) => setParam('mode', e.target.value)}
                 className={inputCls}
               >
-                <option value="auto">Tự động chuẩn</option>
-                <option value="reference">Theo ảnh mẫu</option>
+                <option value="auto">{tr('Tự động chuẩn')}</option>
+                <option value="reference">{tr('Theo ảnh mẫu')}</option>
               </select>
             </Field>
-            <Field label="Cường độ">
+            <Field label={tr('Cường độ')}>
               <select
                 value={String(num('strength', 80))}
                 onChange={(e) => setParam('strength', Number(e.target.value))}
@@ -507,18 +504,18 @@ export default function ToolParams(props: Props) {
           </div>
           {str('mode', 'auto') === 'reference' ? (
             <BgImagePicker
-              label="Ảnh mẫu (mọi ảnh khớp theo ảnh này)"
+              label={tr('Ảnh mẫu (mọi ảnh khớp theo ảnh này)')}
               value={str('referencePath')}
               onChange={(p) => setParam('referencePath', p)}
               showToast={props.showToast}
             />
           ) : null}
           <Slider
-            label="Nhiệt độ màu (Temp)"
+            label={tr('Nhiệt độ màu (Temp)')}
             value={num('temp', 0)}
             min={-100}
             max={100}
-            format={(v) => (v === 0 ? 'Tự động' : v > 0 ? `+${v}` : `${v}`)}
+            format={(v) => (v === 0 ? tr('Tự động') : v > 0 ? `+${v}` : `${v}`)}
             onChange={(v) => setParam('temp', v)}
           />
           <Slider
@@ -526,30 +523,29 @@ export default function ToolParams(props: Props) {
             value={num('tint', 0)}
             min={-100}
             max={100}
-            format={(v) => (v === 0 ? 'Tự động' : v > 0 ? `+${v}` : `${v}`)}
+            format={(v) => (v === 0 ? tr('Tự động') : v > 0 ? `+${v}` : `${v}`)}
             onChange={(v) => setParam('tint', v)}
           />
           <div className="grid grid-cols-2 gap-3">
             <Slider
-              label="Độ sáng"
+              label={tr('Độ sáng')}
               value={num('brightness', 0)}
               min={-100}
               max={100}
-              format={(v) => (v === 0 ? 'Tự động' : v > 0 ? `+${v}` : `${v}`)}
+              format={(v) => (v === 0 ? tr('Tự động') : v > 0 ? `+${v}` : `${v}`)}
               onChange={(v) => setParam('brightness', v)}
             />
             <Slider
-              label="Tương phản"
+              label={tr('Tương phản')}
               value={num('contrast', 0)}
               min={-100}
               max={100}
-              format={(v) => (v === 0 ? 'Tự động' : v > 0 ? `+${v}` : `${v}`)}
+              format={(v) => (v === 0 ? tr('Tự động') : v > 0 ? `+${v}` : `${v}`)}
               onChange={(v) => setParam('contrast', v)}
             />
           </div>
           <p className="text-[11px] leading-relaxed text-slate-500">
-            AI tự tính từng ảnh và đưa về mức chuẩn đồng đều; kéo thanh để
-            chỉnh tay thêm.
+            {tr('AI tự tính từng ảnh và đưa về mức chuẩn đồng đều; kéo thanh để chỉnh tay thêm.')}
           </p>
         </div>
       )
@@ -569,7 +565,7 @@ export default function ToolParams(props: Props) {
       return (
         <div className="space-y-3">
           <Slider
-            label="Độ sáng"
+            label={tr('Độ sáng')}
             value={num('brightness', 0)}
             min={-100}
             max={100}
@@ -577,7 +573,7 @@ export default function ToolParams(props: Props) {
             onChange={(v) => setParam('brightness', v)}
           />
           <Slider
-            label="Tương phản"
+            label={tr('Tương phản')}
             value={num('contrast', 0)}
             min={-100}
             max={100}
@@ -585,7 +581,7 @@ export default function ToolParams(props: Props) {
             onChange={(v) => setParam('contrast', v)}
           />
           <Slider
-            label="Độ bão hòa"
+            label={tr('Độ bão hòa')}
             value={num('saturation', 0)}
             min={-100}
             max={100}
@@ -613,19 +609,19 @@ export default function ToolParams(props: Props) {
           {mode === 'single' ? (
             <>
               <Toggle
-                label="Đổi sáng thật bằng AI"
+                label={tr('Đổi sáng thật bằng AI')}
                 value={ai}
                 onChange={(v) => setParam('aiRelight', v)}
-                hint="chạy trong hàng đợi"
+                hint={tr('chạy trong hàng đợi')}
               />
               {ai ? (
-                <Field label="Ánh sáng mới">
+                <Field label={tr('Ánh sáng mới')}>
                   <input
                     value={str('relightRequest')}
                     onChange={(e) =>
                       setParam('relightRequest', e.target.value)
                     }
-                    placeholder="vd: nắng hoàng hôn ấm từ bên trái"
+                    placeholder={tr('vd: nắng hoàng hôn ấm từ bên trái')}
                     className={inputCls}
                   />
                 </Field>
@@ -633,8 +629,7 @@ export default function ToolParams(props: Props) {
             </>
           ) : (
             <p className="text-[11px] leading-relaxed text-slate-500">
-              Hàng loạt chỉ chạy phần chỉnh sáng nhanh. Đổi sáng thật bằng
-              AI nằm ở Ảnh đơn.
+              {tr('Hàng loạt chỉ chạy phần chỉnh sáng nhanh. Đổi sáng thật bằng AI nằm ở Ảnh đơn.')}
             </p>
           )}
         </div>
@@ -649,13 +644,13 @@ export default function ToolParams(props: Props) {
     case 'style':
       return (
         <div className="space-y-3">
-          <Field label="Phong cách">
+          <Field label={tr('Phong cách')}>
             <ChoiceRow
               options={EDIT_STYLES.map((s) => ({
                 value: s.name,
                 label: s.name,
               }))}
-              value={str('styleName', 'Điện ảnh')}
+              value={str('styleName', tr('Điện ảnh'))}
               onChange={(v) => setParam('styleName', v)}
             />
           </Field>
@@ -668,13 +663,13 @@ export default function ToolParams(props: Props) {
       return (
         <div className="space-y-3">
           <Toggle
-            label="Tự động căn thẳng chân trời"
+            label={tr('Tự động căn thẳng chân trời')}
             value={auto}
             onChange={(v) => setParam('autoStraighten', v)}
           />
           {!auto ? (
             <Slider
-              label="Góc xoay tay"
+              label={tr('Góc xoay tay')}
               value={num('manualAngle', 0)}
               min={-30}
               max={30}
@@ -683,7 +678,7 @@ export default function ToolParams(props: Props) {
               onChange={(v) => setParam('manualAngle', v)}
             />
           ) : null}
-          <Field label="Tỷ lệ cắt">
+          <Field label={tr('Tỷ lệ cắt')}>
             <ChoiceRow
               options={CROP_RATIOS}
               value={str('ratio', '4:5')}
@@ -691,20 +686,20 @@ export default function ToolParams(props: Props) {
             />
           </Field>
           <div className="grid grid-cols-2 gap-2">
-            <Field label="Vị trí cắt">
+            <Field label={tr('Vị trí cắt')}>
               <select
                 value={str('position', 'center')}
                 onChange={(e) => setParam('position', e.target.value)}
                 className={inputCls}
               >
-                <option value="center">Giữa</option>
-                <option value="top">Trên</option>
-                <option value="bottom">Dưới</option>
-                <option value="left">Trái</option>
-                <option value="right">Phải</option>
+                <option value="center">{tr('Giữa')}</option>
+                <option value="top">{tr('Trên')}</option>
+                <option value="bottom">{tr('Dưới')}</option>
+                <option value="left">{tr('Trái')}</option>
+                <option value="right">{tr('Phải')}</option>
               </select>
             </Field>
-            <Field label="Góc xoay tối đa">
+            <Field label={tr('Góc xoay tối đa')}>
               <select
                 value={String(num('maxAngle', 15))}
                 onChange={(e) => setParam('maxAngle', Number(e.target.value))}
@@ -717,8 +712,7 @@ export default function ToolParams(props: Props) {
             </Field>
           </div>
           <p className="text-[11px] leading-relaxed text-slate-500">
-            Ảnh không rõ chân trời sẽ giữ nguyên góc và ghi chú trong kết
-            quả.
+            {tr('Ảnh không rõ chân trời sẽ giữ nguyên góc và ghi chú trong kết quả.')}
           </p>
         </div>
       )
@@ -728,12 +722,12 @@ export default function ToolParams(props: Props) {
       const regionMode = str('regionMode', 'box') as 'box' | 'mask' | 'auto'
       return (
         <div className="space-y-3">
-          <Field label="Vùng watermark">
+          <Field label={tr('Vùng watermark')}>
             <ChoiceRow
               options={[
-                { value: 'box', label: 'Khung chữ nhật' },
-                { value: 'mask', label: 'Vẽ mask' },
-                { value: 'auto', label: 'Tự động tìm', badge: 'API' },
+                { value: 'box', label: tr('Khung chữ nhật') },
+                { value: 'mask', label: tr('Vẽ mask') },
+                { value: 'auto', label: tr('Tự động tìm'), badge: 'API' },
               ]}
               value={regionMode}
               onChange={(v) => {
@@ -758,14 +752,14 @@ export default function ToolParams(props: Props) {
           ) : null}
           {mode === 'batch' ? (
             <Toggle
-              label="1 mask dùng chung cho cả batch"
+              label={tr('1 mask dùng chung cho cả batch')}
               value={bool('sharedMask', true)}
               onChange={(v) => setParam('sharedMask', v)}
-              hint="watermark cùng vị trí"
+              hint={tr('watermark cùng vị trí')}
             />
           ) : null}
           <Slider
-            label="Mức sửa"
+            label={tr('Mức sửa')}
             value={num('strength', 0.7)}
             min={0.1}
             max={1}
@@ -774,8 +768,7 @@ export default function ToolParams(props: Props) {
             onChange={(v) => setParam('strength', v)}
           />
           <p className="text-[11px] leading-relaxed text-slate-500">
-            AI lấp vùng watermark theo bối cảnh xung quanh; ngoài vùng
-            mask giữ nguyên 100%.
+            {tr('AI lấp vùng watermark theo bối cảnh xung quanh; ngoài vùng mask giữ nguyên 100%.')}
           </p>
         </div>
       )
@@ -784,12 +777,12 @@ export default function ToolParams(props: Props) {
     case 'logo':
       return (
         <div className="space-y-3">
-          <Field label="File logo (PNG nền trong suốt)">
+          <Field label={tr('File logo (PNG nền trong suốt)')}>
             <div className="flex gap-2">
               <input
                 value={str('logoPath')}
                 onChange={(e) => setParam('logoPath', e.target.value)}
-                placeholder="Chưa chọn logo"
+                placeholder={tr('Chưa chọn logo')}
                 className={inputCls}
               />
               <button
@@ -801,29 +794,29 @@ export default function ToolParams(props: Props) {
                       if (p) setParam('logoPath', p)
                     })
                     .catch((e) =>
-                      props.showToast(`Chọn logo thất bại: ${errText(e)}`)
+                      props.showToast(tf('Chọn logo thất bại: {0}', errText(e)))
                     )
                 }}
               >
-                <FolderOpen size={12} /> Chọn…
+                <FolderOpen size={12} /> {tr('Chọn…')}
               </button>
             </div>
           </Field>
-          <Field label="Vị trí">
+          <Field label={tr('Vị trí')}>
             <ChoiceRow
               options={[
-                { value: 'tl', label: 'Trên trái' },
-                { value: 'tr', label: 'Trên phải' },
-                { value: 'bl', label: 'Dưới trái' },
-                { value: 'br', label: 'Dưới phải' },
-                { value: 'center', label: 'Giữa' },
+                { value: 'tl', label: tr('Trên trái') },
+                { value: 'tr', label: tr('Trên phải') },
+                { value: 'bl', label: tr('Dưới trái') },
+                { value: 'br', label: tr('Dưới phải') },
+                { value: 'center', label: tr('Giữa') },
               ]}
               value={str('position', 'br')}
               onChange={(v) => setParam('position', v)}
             />
           </Field>
           <Slider
-            label="Kích thước (% chiều rộng ảnh)"
+            label={tr('Kích thước (% chiều rộng ảnh)')}
             value={num('scalePct', 15)}
             min={3}
             max={60}
@@ -832,7 +825,7 @@ export default function ToolParams(props: Props) {
           />
           <div className="grid grid-cols-2 gap-3">
             <Slider
-              label="Độ rõ"
+              label={tr('Độ rõ')}
               value={num('opacity', 90)}
               min={5}
               max={100}
@@ -840,7 +833,7 @@ export default function ToolParams(props: Props) {
               onChange={(v) => setParam('opacity', v)}
             />
             <Slider
-              label="Lề"
+              label={tr('Lề')}
               value={num('marginPx', 24)}
               min={0}
               max={200}
@@ -855,7 +848,7 @@ export default function ToolParams(props: Props) {
       const fmt = str('format', 'jpg')
       return (
         <div className="space-y-3">
-          <Field label="Định dạng ra">
+          <Field label={tr('Định dạng ra')}>
             <ChoiceRow
               options={[
                 { value: 'jpg', label: 'JPG' },
@@ -868,14 +861,14 @@ export default function ToolParams(props: Props) {
           </Field>
           {fmt !== 'png' ? (
             <Slider
-              label="Chất lượng"
+              label={tr('Chất lượng')}
               value={num('quality', 85)}
               min={30}
               max={100}
               onChange={(v) => setParam('quality', v)}
             />
           ) : null}
-          <Field label="Cạnh dài tối đa (px, trống = giữ nguyên)">
+          <Field label={tr('Cạnh dài tối đa (px, trống = giữ nguyên)')}>
             <input
               type="number"
               min={0}
@@ -916,20 +909,18 @@ export default function ToolParams(props: Props) {
       return (
         <div className="space-y-3">
           <BgImagePicker
-            label="Ảnh mặt nguồn (khuôn mặt muốn ghép vào)"
+            label={tr('Ảnh mặt nguồn (khuôn mặt muốn ghép vào)')}
             value={str('faceSourcePath')}
             onChange={(p) => setParam('faceSourcePath', p)}
             showToast={props.showToast}
           />
           <Toggle
-            label="Ghép mọi khuôn mặt trong ảnh (tắt = chỉ mặt lớn nhất)"
+            label={tr('Ghép mọi khuôn mặt trong ảnh (tắt = chỉ mặt lớn nhất)')}
             value={bool('swapAllFaces', false)}
             onChange={(v) => setParam('swapAllFaces', v)}
           />
           <p className="text-[11px] leading-relaxed text-slate-500">
-            Ảnh mặt nguồn nên rõ mặt, nhìn thẳng, đủ sáng. Lần đầu chạy app
-            tải model ghép mặt (~730 MB) rồi dùng offline. Muốn mặt nét hơn
-            sau khi ghép, chạy tiếp Hậu kỳ chân dung hoặc Upscale.
+            {tr('Ảnh mặt nguồn nên rõ mặt, nhìn thẳng, đủ sáng. Lần đầu chạy app tải model ghép mặt (~730 MB) rồi dùng offline. Muốn mặt nét hơn sau khi ghép, chạy tiếp Hậu kỳ chân dung hoặc Upscale.')}
           </p>
         </div>
       )
@@ -938,35 +929,35 @@ export default function ToolParams(props: Props) {
       return (
         <div className="space-y-3">
           <BgImagePicker
-            label="Ảnh trang phục (mẫu mặc sẵn hoặc ảnh sản phẩm)"
+            label={tr('Ảnh trang phục (mẫu mặc sẵn hoặc ảnh sản phẩm)')}
             value={str('outfitImagePath')}
             onChange={(p) => setParam('outfitImagePath', p)}
             showToast={props.showToast}
           />
           {str('outfitImagePath') ? (
             <Toggle
-              label="Tách trang phục sạch từ ảnh đính kèm trước khi mặc"
+              label={tr('Tách trang phục sạch từ ảnh đính kèm trước khi mặc')}
               value={bool('extractOutfit', true)}
               onChange={(v) => setParam('extractOutfit', v)}
             />
           ) : null}
-          <Field label="Mô tả trang phục (khi không có ảnh, hoặc bổ sung)">
+          <Field label={tr('Mô tả trang phục (khi không có ảnh, hoặc bổ sung)')}>
             <input
               value={str('outfitText')}
               onChange={(e) => setParam('outfitText', e.target.value)}
-              placeholder="vd: áo dài trắng thêu hoa sen, váy dạ hội đỏ xẻ tà…"
+              placeholder={tr('vd: áo dài trắng thêu hoa sen, váy dạ hội đỏ xẻ tà…')}
               className={inputCls}
             />
             <div className="mt-2 flex flex-wrap gap-1.5">
               {[
-                'áo dài trắng thêu hoa sen',
-                'váy dạ hội đỏ xẻ tà',
-                'vest đen lịch lãm',
-                'áo thun trắng và quần jean',
-                'váy hoa mùa hè',
-                'áo khoác phao ấm',
-                'đầm cưới trắng ren',
-                'đồ thể thao năng động',
+                tr('áo dài trắng thêu hoa sen'),
+                tr('váy dạ hội đỏ xẻ tà'),
+                tr('vest đen lịch lãm'),
+                tr('áo thun trắng và quần jean'),
+                tr('váy hoa mùa hè'),
+                tr('áo khoác phao ấm'),
+                tr('đầm cưới trắng ren'),
+                tr('đồ thể thao năng động'),
               ].map((ex) => (
                 <button
                   key={ex}
@@ -980,7 +971,7 @@ export default function ToolParams(props: Props) {
             </div>
           </Field>
           <Slider
-            label="Mức thay trang phục"
+            label={tr('Mức thay trang phục')}
             value={num('strength', 0.85)}
             min={0.3}
             max={1}
@@ -989,10 +980,7 @@ export default function ToolParams(props: Props) {
             onChange={(v) => setParam('strength', v)}
           />
           <p className="text-[11px] leading-relaxed text-slate-500">
-            Có ảnh trang phục thì người trong ảnh nguồn sẽ mặc đúng bộ
-            đó; chỉ gõ mô tả thì H3 tự tạo trang phục theo mô tả. Mô
-            tả tiếng Việt được Agent dịch sang tiếng Anh giàu chi
-            tiết. Giữ nguyên mặt, tư thế và bối cảnh.
+            {tr('Có ảnh trang phục thì người trong ảnh nguồn sẽ mặc đúng bộ đó; chỉ gõ mô tả thì H3 tự tạo trang phục theo mô tả. Mô tả tiếng Việt được Agent dịch sang tiếng Anh giàu chi tiết. Giữ nguyên mặt, tư thế và bối cảnh.')}
           </p>
         </div>
       )
@@ -1000,8 +988,7 @@ export default function ToolParams(props: Props) {
     case 'describe':
       return (
         <p className="text-[11px] leading-relaxed text-slate-500">
-          AI đọc ảnh và viết mô tả tiếng Việt kèm gợi ý sửa. Kết quả hiện
-          trên card, bấm Sao chép để lấy text làm prompt.
+          {tr('AI đọc ảnh và viết mô tả tiếng Việt kèm gợi ý sửa. Kết quả hiện trên card, bấm Sao chép để lấy text làm prompt.')}
         </p>
       )
 
@@ -1044,7 +1031,7 @@ function ExpressionParams({
   }
   return (
     <div className="space-y-3">
-      <Field label={`Biểu cảm mẫu — đã chọn ${total}`}>
+      <Field label={tf('Biểu cảm mẫu — đã chọn {0}', total)}>
         <div className="flex flex-wrap gap-1.5">
           {EXPRESSION_LABELS.map((label, i) => {
             const on = selected.includes(i)
@@ -1066,7 +1053,7 @@ function ExpressionParams({
           })}
         </div>
       </Field>
-      <Field label="Thêm biểu cảm khác">
+      <Field label={tr('Thêm biểu cảm khác')}>
         <div className="flex gap-2">
           <input
             value={draft}
@@ -1074,11 +1061,11 @@ function ExpressionParams({
             onKeyDown={(e) => {
               if (e.key === 'Enter') addCustom()
             }}
-            placeholder="vd: khóc rơm rớm nước mắt, lè lưỡi tinh nghịch"
+            placeholder={tr('vd: khóc rơm rớm nước mắt, lè lưỡi tinh nghịch')}
             className={inputCls}
           />
           <button type="button" onClick={addCustom} className={smallBtnCls}>
-            Thêm
+            {tr('Thêm')}
           </button>
         </div>
         {customs.length > 0 ? (
@@ -1091,7 +1078,7 @@ function ExpressionParams({
                 {c}
                 <button
                   type="button"
-                  aria-label="Bỏ biểu cảm này"
+                  aria-label={tr('Bỏ biểu cảm này')}
                   onClick={() =>
                     setParam(
                       'customExpressions',
@@ -1108,7 +1095,7 @@ function ExpressionParams({
         ) : null}
       </Field>
       <Slider
-        label="Mức biểu cảm"
+        label={tr('Mức biểu cảm')}
         value={num('strength', 0.5)}
         min={0.1}
         max={1}
@@ -1118,8 +1105,8 @@ function ExpressionParams({
       />
       <p className="text-[11px] leading-relaxed text-slate-500">
         {total === 0
-          ? 'Chưa chọn biểu cảm nào — bấm vào biểu cảm mẫu để chọn.'
-          : `Sẽ tạo ${total} ảnh, mỗi ảnh một biểu cảm — giữ nguyên người, tư thế, trang phục và bối cảnh, chỉ đổi nét mặt.`}{' '}
+          ? tr('Chưa chọn biểu cảm nào — bấm vào biểu cảm mẫu để chọn.')
+          : tf('Sẽ tạo {0} ảnh, mỗi ảnh một biểu cảm — giữ nguyên người, tư thế, trang phục và bối cảnh, chỉ đổi nét mặt.', total)}{' '}
         Biểu cảm tự thêm gõ tiếng Việt cũng được — app tự dịch sang mô
         tả tiếng Anh cho H3.
       </p>
@@ -1183,7 +1170,7 @@ function CollageParams({
           <button
             key={l.id}
             type="button"
-            title={l.name}
+            title={tr(l.name)}
             onClick={() => pickLayout(l)}
             className={`rounded-md border p-1 transition ${
               layoutId === l.id
@@ -1193,7 +1180,7 @@ function CollageParams({
           >
             <LayoutThumb layout={l} ratio={ratio} />
             <span className="mt-0.5 block truncate text-center text-[8px] leading-tight text-slate-400">
-              {l.name}
+              {tr(l.name)}
             </span>
           </button>
         ))}
@@ -1202,7 +1189,7 @@ function CollageParams({
   )
   return (
     <div className="space-y-3">
-      <Field label="Số ảnh ghép">
+      <Field label={tr('Số ảnh ghép')}>
         <ChoiceRow
           options={[2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({
             value: String(n),
@@ -1218,16 +1205,16 @@ function CollageParams({
         />
         <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
           {sourceCount < count
-            ? `Đang có ${sourceCount} ảnh nguồn — cần thêm ${count - sourceCount} ảnh nữa.`
+            ? tf('Đang có {0} ảnh nguồn — cần thêm {1} ảnh nữa.', sourceCount, count - sourceCount)
             : sourceCount > count
-              ? `Đang có ${sourceCount} ảnh nguồn — sẽ dùng ${count} ảnh đầu.`
+              ? tf('Đang có {0} ảnh nguồn — sẽ dùng {1} ảnh đầu.', sourceCount, count)
               : mode === 'single'
-                ? 'Thêm ảnh ở phần Ảnh nguồn, số trong ô là thứ tự ảnh.'
-                : 'Số trong ô là thứ tự ảnh.'}
+                ? tr('Thêm ảnh ở phần Ảnh nguồn, số trong ô là thứ tự ảnh.')
+                : tr('Số trong ô là thứ tự ảnh.')}
         </p>
       </Field>
-      {group('Mẫu khung dọc', portrait, '3 / 4')}
-      {group('Mẫu khung ngang', landscape, '4 / 3')}
+      {group(tr('Mẫu khung dọc'), portrait, '3 / 4')}
+      {group(tr('Mẫu khung ngang'), landscape, '4 / 3')}
       <button
         type="button"
         onClick={() => setParam('layoutId', AUTO_LAYOUT_ID)}
@@ -1237,16 +1224,16 @@ function CollageParams({
             : 'bg-slate-800 text-slate-400 hover:bg-slate-700 hover:text-slate-200'
         }`}
       >
-        Lưới tự động
+        {tr('Lưới tự động')}
       </button>
-      <Field label="Tỉ lệ khung hình">
+      <Field label={tr('Tỉ lệ khung hình')}>
         <ChoiceRow
           options={aspects}
           value={aspect}
           onChange={(v) => setParam('aspect', v)}
         />
       </Field>
-      <Field label="Kích thước ra (cạnh dài)">
+      <Field label={tr('Kích thước ra (cạnh dài)')}>
         <ChoiceRow
           options={[
             { value: '1024', label: '1024' },
@@ -1260,14 +1247,14 @@ function CollageParams({
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Slider
-          label="Khoảng cách"
+          label={tr('Khoảng cách')}
           value={num('gap', 8)}
           min={0}
           max={64}
           format={(v) => `${v}px`}
           onChange={(v) => setParam('gap', v)}
         />
-        <Field label="Màu nền">
+        <Field label={tr('Màu nền')}>
           <div className="flex items-center gap-2">
             <input
               type="color"
@@ -1312,7 +1299,7 @@ function LayoutThumb({ layout, ratio }: { layout: CollageLayout; ratio: string }
 
 /** Chọn ảnh nền/mẫu: ô đường dẫn + nút chọn + thumbnail. */
 function BgImagePicker({
-  label = 'Ảnh nền',
+  label = tr('Ảnh nền'),
   value,
   onChange,
   showToast,
@@ -1355,7 +1342,7 @@ function BgImagePicker({
             <input
               value={value}
               onChange={(e) => onChange(e.target.value)}
-              placeholder="Chưa chọn ảnh"
+              placeholder={tr('Chưa chọn ảnh')}
               className={inputCls}
             />
             <button
@@ -1367,11 +1354,11 @@ function BgImagePicker({
                     if (p) onChange(p)
                   })
                   .catch((e) =>
-                    showToast(`Chọn ảnh thất bại: ${errText(e)}`)
+                    showToast(tf('Chọn ảnh thất bại: {0}', errText(e)))
                   )
               }}
             >
-              <FolderOpen size={12} /> Chọn…
+              <FolderOpen size={12} /> {tr('Chọn…')}
             </button>
           </div>
           {value ? (
@@ -1381,7 +1368,7 @@ function BgImagePicker({
                 className="shrink-0 text-red-400 hover:text-red-300"
                 onClick={() => onChange('')}
               >
-                Xóa ảnh nền
+                {tr('Xóa ảnh nền')}
               </button>
             </p>
           ) : null}
@@ -1487,7 +1474,7 @@ function LutParams({
 
   return (
     <div className="space-y-3">
-      <Field label="Preset màu (xem trước trên ảnh đầu danh sách)">
+      <Field label={tr('Preset màu (xem trước trên ảnh đầu danh sách)')}>
         <div className="grid grid-cols-3 gap-2">
           <button
             className={tileCls(!presetId && !cubePath)}
@@ -1506,7 +1493,7 @@ function LutParams({
               <div className="h-11 w-full bg-slate-800" />
             )}
             <span className="block px-1.5 py-1 text-[10px] text-slate-300">
-              Gốc
+              {tr('Gốc')}
             </span>
           </button>
           {presets.map((p) => (
@@ -1526,7 +1513,7 @@ function LutParams({
                 />
               ) : (
                 <div className="flex h-11 w-full items-center justify-center bg-slate-800 text-[10px] text-slate-500">
-                  {previewPath ? '…' : 'Chưa có ảnh'}
+                  {previewPath ? '…' : tr('Chưa có ảnh')}
                 </div>
               )}
               <span
@@ -1566,7 +1553,7 @@ function LutParams({
         <input
           value={cubePath}
           onChange={(e) => setParam('cubePath', e.target.value)}
-          placeholder="File .cube của bạn (để trống = dùng preset)"
+          placeholder={tr('File .cube của bạn (để trống = dùng preset)')}
           className={inputCls}
         />
         <button
@@ -1581,15 +1568,15 @@ function LutParams({
                 }
               })
               .catch((e) =>
-                showToast(`Chọn file .cube thất bại: ${errText(e)}`)
+                showToast(tf('Chọn file .cube thất bại: {0}', errText(e)))
               )
           }}
         >
-          <FolderOpen size={12} /> Chọn .cube…
+          <FolderOpen size={12} /> {tr('Chọn .cube…')}
         </button>
       </div>
       <Slider
-        label="Cường độ"
+        label={tr('Cường độ')}
         value={strength}
         min={0}
         max={100}
@@ -1597,7 +1584,7 @@ function LutParams({
         onChange={(v) => setParam('strength', v)}
       />
       <p className="text-[11px] leading-relaxed text-slate-500">
-        Bấm chạy là áp preset lên toàn bộ danh sách.
+        {tr('Bấm chạy là áp preset lên toàn bộ danh sách.')}
       </p>
     </div>
   )

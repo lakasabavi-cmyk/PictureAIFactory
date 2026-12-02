@@ -13,6 +13,7 @@
 //   GET  /view?filename=&subfolder=&type=  image/video bytes
 
 import { log } from './logger'
+import { tr, tf } from './i18n'
 
 export type ComfyDevice = {
   name: string
@@ -330,7 +331,7 @@ export async function uploadImage(
   })
   if (!res.ok) {
     const text = await res.text().catch(() => '')
-    throw new Error(`Upload ảnh thất bại: HTTP ${res.status} ${text.slice(0, 200)}`)
+    throw new Error(tf('Upload ảnh thất bại: HTTP {0} {1}', res.status, text.slice(0, 200)))
   }
   return (await res.json()) as { name: string; subfolder: string; type: string }
 }
@@ -855,7 +856,7 @@ export async function submitPrompt(
   } catch (e) {
     throw toShortPromptError(e)
   }
-  if (!res.prompt_id) throw new Error('ComfyUI không trả prompt_id')
+  if (!res.prompt_id) throw new Error(tr('ComfyUI không trả prompt_id'))
   // Server trả node_errors NGAY CẢ KHI 200 (server.py: response có
   // {"prompt_id", "number", "node_errors"}): output nào lỗi validation
   // thì bị loại khỏi outputs_to_execute nhưng prompt vẫn chạy với các
@@ -910,7 +911,7 @@ function toShortPromptError(err: unknown): Error {
     }
     const e = parsed.error
     if (!e) {
-      log('error', 'Submit lỗi', raw.slice(0, 4000))
+      log('error', tr('Submit lỗi'), raw.slice(0, 4000))
       return err instanceof Error ? err : new Error(raw)
     }
     const nodeErrors = parsed.node_errors ?? e.extra_info?.node_errors
@@ -922,28 +923,28 @@ function toShortPromptError(err: unknown): Error {
           const xi = sub.extra_info
           if (xi?.input_name) parts.push(`input ${xi.input_name}`)
           if (xi && 'received_value' in xi)
-            parts.push(`nhận: ${JSON.stringify(xi.received_value)}`)
+            parts.push(tf('nhận: {0}', JSON.stringify(xi.received_value)))
           lines.push('  ' + parts.filter(Boolean).join(' — '))
         }
       }
       if (lines.length > 0) {
         console.error(
-          `ComfyUI từ chối prompt (${e.type ?? 'validation'}):\n${lines.join('\n')}`
+          tf('ComfyUI từ chối prompt ({0}): {1}', e.type ?? 'validation', lines.join('\n'))
         )
-        log('error', 'Submit lỗi — ComfyUI từ chối prompt', parsed)
-        return new Error(`ComfyUI từ chối prompt: ${lines[0].trim()}`)
+        log('error', tr('Submit lỗi — ComfyUI từ chối prompt'), parsed)
+        return new Error(tf('ComfyUI từ chối prompt: {0}', lines[0].trim()))
       }
     }
     if (e.details || e.message) {
       console.error(
-        `ComfyUI từ chối prompt (${e.type ?? ''}): ${e.message ?? ''} ${e.details ?? ''}`.trim()
+        tf('ComfyUI từ chối prompt ({0}): {1} {2}', e.type ?? '', e.message ?? '', e.details ?? '').trim()
       )
-      log('error', 'Submit lỗi — ComfyUI từ chối prompt', parsed)
-      return new Error(`ComfyUI từ chối prompt: ${e.message ?? e.details}`)
+      log('error', tr('Submit lỗi — ComfyUI từ chối prompt'), parsed)
+      return new Error(tf('ComfyUI từ chối prompt: {0}', e.message ?? e.details))
     }
   } catch {
     // Không parse được JSON lỗi — giữ nguyên lỗi gốc, vẫn ghi file log.
-    log('error', 'Submit lỗi', raw.slice(0, 4000))
+    log('error', tr('Submit lỗi'), raw.slice(0, 4000))
   }
   return err instanceof Error ? err : new Error(raw)
 }

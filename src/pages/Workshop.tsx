@@ -1,4 +1,4 @@
-import { tr } from '../lib/i18n'
+import { tf, tr } from '../lib/i18n'
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import Pagination, { PAGE_SIZE } from '../components/Pagination'
 import {
@@ -147,9 +147,9 @@ function batchSummary(batchJobs: JobRecord[]): string {
   })
   if (done.length === batchJobs.length && done.length > 0) {
     const wall = Math.max(...done.map((j) => j.doneAt!)) - firstSent
-    return `Batch ${size} ảnh • render ${fmtDuration(renderMs)} • tổng ${fmtDuration(wall)} • gửi ${sent}`
+    return tf('Batch {0} ảnh • render {1} • tổng {2} • gửi {3}', size, fmtDuration(renderMs), fmtDuration(wall), sent)
   }
-  return `Batch ${size} ảnh • xong ${done.length}/${size} • render ${fmtDuration(renderMs)} • gửi ${sent}`
+  return tf('Batch {0} ảnh • xong {1}/{2} • render {3} • gửi {4}', size, done.length, size, fmtDuration(renderMs), sent)
 }
 
 function jobLabel(job: JobRecord): string {
@@ -553,7 +553,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
 
   const submitSingle = async () => {
     if (!status?.online) {
-      showToast('ComfyUI chưa chạy — kiểm tra lại ở Cài đặt')
+      showToast(tr('ComfyUI chưa chạy — kiểm tra lại ở Cài đặt'))
       return
     }
     // Batch prompt đã nạp (tính năng 5): nhấn Tạo ảnh là đưa cả batch vào
@@ -573,7 +573,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
     }
     const base = buildBasePrompt()
     if (!base) {
-      showToast('Nhập prompt hoặc ý tưởng trước đã')
+      showToast(tr('Nhập prompt hoặc ý tưởng trước đã'))
       return
     }
     setSubmitting(true)
@@ -583,13 +583,13 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
         seed: parseSeed(),
         quantity: 1,
       })
-      showToast(fullbodyNeeds16 ? FULLBODY_16MP_NOTICE : 'Đã đưa vào hàng đợi')
+      showToast(fullbodyNeeds16 ? FULLBODY_16MP_NOTICE : tr('Đã đưa vào hàng đợi'))
       // Seed dùng 1 lần rồi xóa: ô seed giữ số cũ thì lần submit sau
       // gửi lại cùng seed + cùng prompt + cùng tên file → ComfyUI lấy
       // cả graph từ cache, xong trong vài chục ms, không có ảnh mới.
       setSeedText('')
     } catch (e) {
-      showToast(`Tạo ảnh thất bại: ${errText(e)}`)
+      showToast(tf('Tạo ảnh thất bại: {0}', errText(e)))
     } finally {
       setSubmitting(false)
     }
@@ -600,7 +600,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
     batchMode: 'theme' | 'lines'
   ) => {
     if (!status?.online) {
-      showToast('ComfyUI chưa chạy — kiểm tra lại ở Cài đặt')
+      showToast(tr('ComfyUI chưa chạy — kiểm tra lại ở Cài đặt'))
       return
     }
     if (prompts.length === 0) return
@@ -644,8 +644,8 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
       setActiveBatch({ ids })
       showToast(
         batchMode === 'theme'
-          ? `Đã đưa batch ${prompts.length} ảnh vào hàng đợi`
-          : `Đã đưa ${prompts.length} prompt vào hàng đợi`
+          ? tf('Đã đưa batch {0} ảnh vào hàng đợi', prompts.length)
+          : tf('Đã đưa {0} prompt vào hàng đợi', prompts.length)
       )
       // Như submit đơn: seed dùng 1 lần rồi xóa để lần sau random mới,
       // tránh gửi lại cùng seed → ComfyUI lấy cả graph từ cache.
@@ -656,14 +656,14 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
       else {
         window.electronAPI.allowSleep().catch(() => undefined)
       }
-      showToast(`Batch thất bại: ${errText(e)}`)
+      showToast(tf('Batch thất bại: {0}', errText(e)))
     }
   }
 
   const submitBatchPrompts = () => {
     const lines = parseNumberedPrompts(batchPromptText)
     if (lines.length === 0) {
-      showToast('Chưa có prompt nào — đánh số 1. 2. 3... trước mỗi prompt')
+      showToast(tr('Chưa có prompt nào — đánh số 1. 2. 3... trước mỗi prompt'))
       return
     }
     // Chỉ NẠP prompt vào form, không đưa vào hàng đợi: người dùng quay ra
@@ -671,12 +671,12 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
     // ảnh — submitSingle mới đưa cả batch vào hàng đợi.
     setBatchLines(lines)
     setBatchPromptOpen(false)
-    showToast(`Đã nạp ${lines.length} prompt — kiểm tra thông số rồi nhấn Tạo ảnh`)
+    showToast(tf('Đã nạp {0} prompt — kiểm tra thông số rồi nhấn Tạo ảnh', lines.length))
   }
 
   const regenerate = async (job: JobRecord) => {
     if (!status?.online) {
-      showToast('ComfyUI chưa chạy — kiểm tra lại ở Cài đặt')
+      showToast(tr('ComfyUI chưa chạy — kiểm tra lại ở Cài đặt'))
       return
     }
     setViewerJobId(null)
@@ -708,9 +708,9 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
         pictures: regenPictures,
         regenerateOf: job.id,
       })
-      showToast('Đang tạo lại với seed mới…')
+      showToast(tr('Đang tạo lại với seed mới…'))
     } catch (e) {
-      showToast(`Tạo lại thất bại: ${errText(e)}`)
+      showToast(tf('Tạo lại thất bại: {0}', errText(e)))
     }
   }
 
@@ -752,10 +752,10 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
       // removeJob trả jobs mới nhất; updateJobOutputs đã xong trước đó.
       setAllJobs(after.length >= fresh.length ? after : fresh)
       closeCompare()
-      showToast('Đã lưu ảnh mới (ghi đè)')
+      showToast(tr('Đã lưu ảnh mới (ghi đè)'))
       if (oldFile) void trashOutputFile(oldFile)
     } catch (e) {
-      showToast(`Lưu thất bại: ${errText(e)}`)
+      showToast(tf('Lưu thất bại: {0}', errText(e)))
     } finally {
       setCompareBusy(false)
     }
@@ -769,10 +769,10 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
       const after = await window.electronAPI.removeJob(compareNew.id)
       setAllJobs(after)
       closeCompare()
-      showToast('Đã giữ ảnh cũ')
+      showToast(tr('Đã giữ ảnh cũ'))
       if (newFile) void trashOutputFile(newFile)
     } catch (e) {
-      showToast(`Hủy thất bại: ${errText(e)}`)
+      showToast(tf('Hủy thất bại: {0}', errText(e)))
     } finally {
       setCompareBusy(false)
     }
@@ -789,7 +789,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
       if (newFile) void trashOutputFile(newFile)
       await regenerate(base)
     } catch (e) {
-      showToast(`Tạo lại thất bại: ${errText(e)}`)
+      showToast(tf('Tạo lại thất bại: {0}', errText(e)))
     } finally {
       setCompareBusy(false)
     }
@@ -801,7 +801,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
     .sort((a, b) => (b.doneAt ?? b.createdAt) - (a.doneAt ?? a.createdAt))
   const stylesInJobs = [...new Set(doneJobs.map((j) => j.style || DEFAULT_STYLE))]
   const chips = [
-    'Tất cả',
+    tr('Tất cả'),
     ...presets.map((p) => p.name),
     ...stylesInJobs.filter((s) => !presets.some((p) => p.name === s)),
   ]
@@ -895,18 +895,18 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
         filename: f.filename,
         subfolder: f.subfolder,
       })
-      if (!r.ok) showToast(r.error ?? 'Không mở được thư mục')
+      if (!r.ok) showToast(r.error ?? tr('Không mở được thư mục'))
     } catch (e) {
-      showToast(`Không mở được thư mục: ${errText(e)}`)
+      showToast(tf('Không mở được thư mục: {0}', errText(e)))
     }
   }
 
   const copyText = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text)
-      showToast('Đã copy prompt')
+      showToast(tr('Đã copy prompt'))
     } catch {
-      showToast('Copy thất bại')
+      showToast(tr('Copy thất bại'))
     }
   }
 
@@ -944,7 +944,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
         return next.slice(0, 10)
       })
     } catch (e) {
-      showToast(`Chọn ảnh thất bại: ${errText(e)}`)
+      showToast(tf('Chọn ảnh thất bại: {0}', errText(e)))
     }
   }
 
@@ -975,12 +975,12 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
   // thêm. Đổi Style/Chủ đề rồi bấm lại thì soạn lại theo Style/Chủ đề mới.
   const onStarClick = async () => {
     if (agent === 'off') {
-      showToast('Chọn agent ở header để dùng AI soạn prompt')
+      showToast(tr('Chọn agent ở header để dùng AI soạn prompt'))
       return
     }
     const rough = stripAgentForm(prompt)
     if (!rough) {
-      showToast('Nhập ý tưởng vào ô Prompt trước đã')
+      showToast(tr('Nhập ý tưởng vào ô Prompt trước đã'))
       return
     }
     setStarLoading(true)
@@ -993,13 +993,13 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
         count: 1,
       })
       if (!r.ok || !r.text) {
-        showToast(`Soạn prompt thất bại: ${r.error ?? 'không rõ nguyên nhân'}`)
+        showToast(tf('Soạn prompt thất bại: {0}', r.error ?? tr('không rõ nguyên nhân')))
         return
       }
       setPrompt(r.text.trim())
-      showToast('Đã soạn prompt — xem lại rồi nhấn Tạo ảnh')
+      showToast(tr('Đã soạn prompt — xem lại rồi nhấn Tạo ảnh'))
     } catch (e) {
-      showToast(`Soạn prompt thất bại: ${errText(e)}`)
+      showToast(tf('Soạn prompt thất bại: {0}', errText(e)))
     } finally {
       setStarLoading(false)
     }
@@ -1015,12 +1015,12 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
   // Gemini viết luôn hậu tố chi tiết vào cuối mỗi prompt.
   const onBatchStarClick = async () => {
     if (agent === 'off') {
-      showToast('Chọn agent ở header để dùng AI soạn prompt')
+      showToast(tr('Chọn agent ở header để dùng AI soạn prompt'))
       return
     }
     const idea = batchIdea.trim()
     if (!idea) {
-      showToast('Nhập ý tưởng vào ô Ý tưởng trước đã')
+      showToast(tr('Nhập ý tưởng vào ô Ý tưởng trước đã'))
       return
     }
     setBatchStarLoading(true)
@@ -1033,13 +1033,13 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
         count: 10,
       })
       if (!r.ok || !r.text) {
-        showToast(`Soạn batch thất bại: ${r.error ?? 'không rõ nguyên nhân'}`)
+        showToast(tf('Soạn batch thất bại: {0}', r.error ?? tr('không rõ nguyên nhân')))
         return
       }
       setBatchPromptText(r.text.trim())
-      showToast('Đã soạn batch 10 prompt — xem lại rồi nhấn Nạp prompt')
+      showToast(tr('Đã soạn batch 10 prompt — xem lại rồi nhấn Nạp prompt'))
     } catch (e) {
-      showToast(`Soạn batch thất bại: ${errText(e)}`)
+      showToast(tf('Soạn batch thất bại: {0}', errText(e)))
     } finally {
       setBatchStarLoading(false)
     }
@@ -1075,7 +1075,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                 .then(setAllJobs)
                 .catch(() => undefined)
             }}
-            title="Xóa các task đã xong/lỗi/hủy"
+            title={tr('Xóa các task đã xong/lỗi/hủy')}
             className="rounded px-2 py-1 text-xs text-slate-400 hover:bg-slate-800 hover:text-slate-200"
           >
             {tr('Dọn xong')}
@@ -1096,7 +1096,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                   onClick={() =>
                     setSelectedJobId(selected ? null : job.id)
                   }
-                  title="Bấm để lọc gallery theo task này"
+                  title={tr('Bấm để lọc gallery theo task này')}
                   className={`cursor-pointer border-b border-slate-800/60 px-3 py-2 ${
                     selected ? 'bg-slate-800' : 'hover:bg-slate-800/50'
                   }`}
@@ -1108,7 +1108,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                     <span
                       className={`shrink-0 text-[11px] font-medium ${meta.cls}`}
                     >
-                      {meta.label}
+                      {tr(meta.label)}
                     </span>
                   </div>
                   <div className="mt-0.5 flex items-center justify-between gap-2">
@@ -1125,10 +1125,10 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                             .then(setAllJobs)
                             .catch(() => undefined)
                         }}
-                        title="Hủy task đang chạy"
+                        title={tr('Hủy task đang chạy')}
                         className="flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-red-400 hover:bg-slate-800"
                       >
-                        <Ban size={12} /> Hủy
+                        <Ban size={12} /> {tr('Hủy')}
                       </button>
                     ) : (
                       <button
@@ -1139,7 +1139,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                             .then(setAllJobs)
                             .catch(() => undefined)
                         }}
-                        title="Xóa task"
+                        title={tr('Xóa task')}
                         className="shrink-0 rounded px-1.5 py-0.5 text-slate-500 hover:bg-slate-800 hover:text-slate-200"
                       >
                         <X size={13} />
@@ -1153,7 +1153,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
         </div>
         {activeBatch ? (
           <div className="border-t border-slate-800 px-3 py-2 text-xs text-amber-400">
-            Batch đang chạy — máy sẽ không ngủ tới khi xong.
+            {tr('Batch đang chạy — máy sẽ không ngủ tới khi xong.')}
           </div>
         ) : null}
       </section>
@@ -1191,7 +1191,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
           >
             {topics.map((t) => (
               <option key={t.name} value={t.name}>
-                {t.name}
+                {tr(t.name)}
               </option>
             ))}
           </select>
@@ -1218,7 +1218,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                   : 'border-slate-700 text-slate-400 hover:bg-slate-800'
               }`}
             >
-              {realismEnabled ? 'Bật' : 'Tắt'}
+              {realismEnabled ? tr('Bật') : tr('Tắt')}
             </button>
             <input
               id="realism-strength"
@@ -1246,7 +1246,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
             </span>
           </div>
           <p className="mt-1 text-[11px] text-slate-500">
-            Da mặt thật hơn
+            {tr('Da mặt thật hơn')}
           </p>
         </div>
 
@@ -1260,7 +1260,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
             onChange={(e) => setAspect(e.target.value)}
             className={inputCls}
           >
-            <option value="">(Theo workflow)</option>
+            <option value="">{tr('(Theo workflow)')}</option>
             {aspectOptions.map((o) => (
               <option key={o} value={o}>
                 {o}
@@ -1301,7 +1301,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
             {detected?.sizeFullMp != null &&
             detected?.sizeDraftMp != null &&
             detected.sizeFullMp < detected.sizeDraftMp
-              ? ' Lưu ý: với workflow này Full nhỏ hơn Draft.'
+              ? tr('Lưu ý: với workflow này Full nhỏ hơn Draft.')
               : ''}
           </p>
           {fullbodyNeeds16 ? (
@@ -1313,7 +1313,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                 onClick={() => setSizeMp(16)}
                 className="shrink-0 rounded-lg border border-amber-500 px-2.5 py-1.5 text-xs font-semibold text-amber-100 hover:bg-amber-800/50"
               >
-                Đặt 16MP
+                {tr('Đặt 16MP')}
               </button>
             </div>
           ) : null}
@@ -1321,14 +1321,14 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
 
         <div className="mb-3">
           <label className={labelCls} htmlFor="prompt">
-            Prompt (Sử dụng tiếng Anh khi tắt AI)
+            {tr('Prompt (Sử dụng tiếng Anh khi tắt AI)')}
           </label>
           <textarea
             id="prompt"
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             rows={3}
-            placeholder="Nhập prompt đầy đủ (hoặc dán prompt từ ảnh đã tạo)..."
+            placeholder={tr('Nhập prompt đầy đủ (hoặc dán prompt từ ảnh đã tạo)...')}
             className={`${inputCls} resize-y`}
           />
           <div className="mt-1 flex justify-end">
@@ -1337,12 +1337,12 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
               disabled={agent === 'off' || starLoading}
               title={
                 agent === 'off'
-                  ? 'Chọn agent ở header để bật'
-                  : 'Nhờ agent soạn prompt đầy đủ từ ý tưởng trong ô rồi điền vào ô này'
+                  ? tr('Chọn agent ở header để bật')
+                  : tr('Nhờ agent soạn prompt đầy đủ từ ý tưởng trong ô rồi điền vào ô này')
               }
               className="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-amber-300 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              {starLoading ? 'Đang soạn…' : 'Sử dụng AI soạn prompt ✨'}
+              {starLoading ? tr('Đang soạn…') : tr('Sử dụng AI soạn prompt ✨')}
             </button>
           </div>
         </div>
@@ -1385,7 +1385,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                   onClick={clearAllReferences}
                   className="shrink-0 text-[11px] text-red-400 hover:text-red-300"
                 >
-                  Xóa tất cả
+                  {tr('Xóa tất cả')}
                 </button>
               ) : null}
             </div>
@@ -1394,8 +1394,8 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                 const slot = i + 1
                 const label =
                   slot === 1
-                    ? 'Picture 1 — ảnh để edit (nhận diện)'
-                    : `Picture ${slot} — ảnh tham chiếu thêm`
+                    ? tr('Picture 1 — ảnh để edit (nhận diện)')
+                    : tf('Picture {0} — ảnh tham chiếu thêm', slot)
                 return (
                   <div
                     key={slot}
@@ -1411,7 +1411,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                       <button
                         id={`ref-slot-${slot}`}
                         onClick={() => void pickReference(slot)}
-                        title="Bấm để thay ảnh khác"
+                        title={tr('Bấm để thay ảnh khác')}
                         className="block w-full overflow-hidden rounded-md"
                       >
                         <img
@@ -1422,7 +1422,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                       </button>
                       <button
                         onClick={() => clearReference(slot)}
-                        title="Xóa ảnh khỏi slot (các ảnh sau dồn lên)"
+                        title={tr('Xóa ảnh khỏi slot (các ảnh sau dồn lên)')}
                         className="absolute right-1 top-1 rounded-full bg-black/70 p-0.5 text-slate-200 hover:text-white"
                       >
                         <X size={12} />
@@ -1441,29 +1441,29 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                 <div className="rounded-lg border border-slate-800 p-1.5">
                   <p
                     className="mb-1 truncate text-[10px] font-medium text-slate-400"
-                    title="Picture 1 — ảnh để edit (nhận diện)"
+                    title={tr('Picture 1 — ảnh để edit (nhận diện)')}
                   >
-                    Picture 1 — ảnh để edit (nhận diện)
+                    {tr('Picture 1 — ảnh để edit (nhận diện)')}
                   </p>
                   <button
                     id="ref-slot-1"
                     onClick={() => void pickReference(1)}
-                    title="Bấm để thêm ảnh vào slot này"
+                    title={tr('Bấm để thêm ảnh vào slot này')}
                     className="flex h-20 w-full flex-col items-center justify-center gap-1 rounded-md border border-dashed border-slate-600 text-xs text-slate-300 hover:bg-slate-800"
                   >
                     <Plus size={14} />
-                    Thêm ảnh
+                    {tr('Thêm ảnh')}
                   </button>
                 </div>
               ) : refImages.length < 10 ? (
                 <button
                   id="ref-add-more"
                   onClick={() => void pickReference(refImages.length + 1)}
-                  title="Thêm ảnh tham chiếu khác"
+                  title={tr('Thêm ảnh tham chiếu khác')}
                   className="flex min-h-[104px] w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-slate-600 text-xs text-slate-300 hover:bg-slate-800"
                 >
                   <Plus size={16} />
-                  Thêm ảnh tham chiếu
+                  {tr('Thêm ảnh tham chiếu')}
                 </button>
               ) : null}
             </div>
@@ -1472,10 +1472,10 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
 
         <button
           disabled
-          title="Sắp có (v0.2) — phác thảo bố cục rồi đưa vào ControlNet"
+          title={tr('Sắp có (v0.2) — phác thảo bố cục rồi đưa vào ControlNet')}
           className="mb-3 w-full cursor-not-allowed rounded-lg border border-slate-800 px-3 py-2 text-sm text-slate-600"
         >
-          ✎ Vẽ phác thảo bố cục (sắp có)
+          {tr('✎ Vẽ phác thảo bố cục (sắp có)')}
         </button>
 
         <div className="mb-3">
@@ -1513,7 +1513,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
               onClick={() => setBatchLines([])}
               className="shrink-0 rounded px-2 py-1 text-xs text-slate-300 hover:bg-slate-800"
             >
-              Hủy
+              {tr('Hủy')}
             </button>
           </div>
         ) : null}
@@ -1524,10 +1524,10 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
           className={btnPrimary}
         >
           {submitting
-            ? 'Đang đưa vào hàng đợi…'
+            ? tr('Đang đưa vào hàng đợi…')
             : batchLines.length > 0
-              ? `Tạo ${batchLines.length} ảnh (batch)`
-              : 'Tạo ảnh'}
+              ? tf('Tạo {0} ảnh (batch)', batchLines.length)
+              : tr('Tạo ảnh')}
         </button>
       </section>
 
@@ -1544,7 +1544,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                   : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
               }`}
             >
-              {c}
+              {tr(c)}
             </button>
           ))}
           <button
@@ -1558,7 +1558,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
               onClick={() => setSelectedJobId(null)}
               className="rounded-lg border border-slate-700 px-2 py-1 text-xs text-amber-300 hover:bg-slate-800"
             >
-              Bỏ lọc theo task ✕
+              {tr('Bỏ lọc theo task ✕')}
             </button>
           ) : null}
         </div>
@@ -1567,7 +1567,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
             <p className="py-8 text-center text-sm text-slate-500">
               {doneJobs.length === 0
                 ? tr('Chưa có ảnh nào. Tạo ảnh xong sẽ hiện ở đây.')
-                : 'Không có ảnh nào khớp bộ lọc.'}
+                : tr('Không có ảnh nào khớp bộ lọc.')}
             </p>
           ) : (
             <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
@@ -1602,15 +1602,14 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                           title={file.url}
                         >
                           <span className="text-xs font-semibold text-red-300">
-                            Không tải được ảnh
+                            {tr('Không tải được ảnh')}
                           </span>
                           <span className="break-all text-[11px] text-red-200/80">
                             {file.subfolder ? `${file.subfolder}/` : ''}
                             {file.filename}
                           </span>
                           <span className="text-[11px] text-slate-400">
-                            Kiểm tra file có trong thư mục output không, rồi
-                            xem log (Cài đặt → Nhật ký) dòng "Job xong".
+                            {tr('Kiểm tra file có trong thư mục output không, rồi xem log (Cài đặt → Nhật ký) dòng "Job xong".')}
                           </span>
                           <button
                             className="mt-1 rounded-md border border-red-400/50 px-2 py-0.5 text-[11px] text-red-200 hover:bg-red-900/50"
@@ -1622,7 +1621,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                               })
                             }}
                           >
-                            Thử tải lại
+                            {tr('Thử tải lại')}
                           </button>
                         </div>
                       ) : (
@@ -1651,7 +1650,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                           {job.realismStrength
                             ? ` • Realism ${job.realismStrength.toFixed(2)}`
                             : ''}
-                          {job.autoReference ? ' • Ref tự động' : ''}
+                          {job.autoReference ? tr('• Ref tự động') : ''}
                           {job.batchSize && job.batchSize > 1
                             ? ` • #${job.batchIndex ?? '?'}/${job.batchSize}`
                             : ''}
@@ -1672,7 +1671,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                           }
                           className="flex items-center gap-1 rounded-md border border-slate-700 px-2 py-1 text-[11px] hover:bg-slate-800"
                         >
-                          <Eye size={12} /> Hiện prompt
+                          <Eye size={12} /> {tr('Hiện prompt')}
                         </button>
                         <button
                           onClick={() => void copyText(job.prompt)}
@@ -1684,16 +1683,16 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                           onClick={() => void regenerate(job)}
                           className="flex items-center gap-1 rounded-md border border-indigo-600 px-2 py-1 text-[11px] text-indigo-300 hover:bg-indigo-600/20"
                         >
-                          <RefreshCw size={12} /> Tạo lại
+                          <RefreshCw size={12} /> {tr('Tạo lại')}
                         </button>
                       </div>
                       <div className="mt-1.5 flex gap-1.5">
                         <button
                           onClick={() => void reveal(file)}
-                          title="Mở thư mục chứa ảnh"
+                          title={tr('Mở thư mục chứa ảnh')}
                           className="flex items-center gap-1 rounded-md border border-slate-700 px-2 py-1 text-[11px] hover:bg-slate-800"
                         >
-                          <FolderOpen size={12} /> Thư mục
+                          <FolderOpen size={12} /> {tr('Thư mục')}
                         </button>
                         <button
                           onClick={() => {
@@ -1702,10 +1701,10 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                               .then(setAllJobs)
                               .catch(() => undefined)
                           }}
-                          title="Xóa task này (chỉ xóa trong app, file gốc vẫn nằm ở thư mục output)"
+                          title={tr('Xóa task này (chỉ xóa trong app, file gốc vẫn nằm ở thư mục output)')}
                           className="flex items-center gap-1 rounded-md border border-red-900 px-2 py-1 text-[11px] text-red-400 hover:bg-red-950"
                         >
-                          <Trash2 size={12} /> Xóa
+                          <Trash2 size={12} /> {tr('Xóa')}
                         </button>
                       </div>
                     </div>
@@ -1726,21 +1725,20 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
           <div className="w-full max-w-lg rounded-xl border border-slate-700 bg-slate-900 p-4">
             <h3 className="mb-1 text-base font-semibold">
-              Tạo hàng loạt (Batch)
+              {tr('Tạo hàng loạt (Batch)')}
             </h3>
             <p className="mb-2 text-xs leading-relaxed text-slate-400">
-              Đánh số thứ tự 1. 2. 3... trước mỗi prompt khác nhau để phân
-              biệt.
+              {tr('Đánh số thứ tự 1. 2. 3... trước mỗi prompt khác nhau để phân biệt.')}
             </p>
             <div className="mb-2">
               <label className={labelCls} htmlFor="batchIdea">
-                Ý tưởng (cho AI soạn batch)
+                {tr('Ý tưởng (cho AI soạn batch)')}
               </label>
               <input
                 id="batchIdea"
                 value={batchIdea}
                 onChange={(e) => setBatchIdea(e.target.value)}
-                placeholder="Nhập ý tưởng — vd: cô gái mặc áo dài trắng (tiếng Việt cũng được)"
+                placeholder={tr('Nhập ý tưởng — vd: cô gái mặc áo dài trắng (tiếng Việt cũng được)')}
                 className={inputCls}
               />
             </div>
@@ -1748,14 +1746,14 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
               value={batchPromptText}
               onChange={(e) => setBatchPromptText(e.target.value)}
               rows={10}
-              placeholder={'1. cô gái đi dạo trên phố cổ Hà Nội lúc bình minh,\n   áo dài trắng, nắng sớm xuyên qua tán cây\n2. cô gái ngồi ở bến xe bus, trời đang mưa\n...'}
+              placeholder={tr('1. cô gái đi dạo trên phố cổ Hà Nội lúc bình minh, áo dài trắng, nắng sớm xuyên qua tán cây 2. cô gái ngồi ở bến xe bus, trời đang mưa ...')}
               className={`${inputCls} resize-y font-mono`}
             />
             <div className="mt-1 flex items-center justify-between gap-2">
               <p className="text-xs text-slate-400">
                 {batchPromptLines.length} prompt sẽ nạp
                 {batchPromptLines.length > 0
-                  ? ` • khoảng ${Math.round(batchPromptLines.length * 2)} phút trở lên (mỗi ảnh ~2 phút)`
+                  ? tf('• khoảng {0} phút trở lên (mỗi ảnh ~2 phút)', Math.round(batchPromptLines.length * 2))
                   : ''}
               </p>
               <button
@@ -1763,12 +1761,12 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                 disabled={agent === 'off' || batchStarLoading}
                 title={
                   agent === 'off'
-                    ? 'Chọn agent ở header để bật'
-                    : 'Nhờ agent dịch ý tưởng sang tiếng Anh rồi soạn batch 10 prompt theo Style và Chủ đề'
+                    ? tr('Chọn agent ở header để bật')
+                    : tr('Nhờ agent dịch ý tưởng sang tiếng Anh rồi soạn batch 10 prompt theo Style và Chủ đề')
                 }
                 className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs text-amber-300 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                {batchStarLoading ? 'Đang soạn…' : 'Sử dụng AI soạn prompt ✨'}
+                {batchStarLoading ? tr('Đang soạn…') : tr('Sử dụng AI soạn prompt ✨')}
               </button>
             </div>
             <div className="mt-3 flex justify-end gap-2">
@@ -1776,14 +1774,14 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                 onClick={() => setBatchPromptOpen(false)}
                 className="rounded-lg border border-slate-700 px-4 py-2 text-sm hover:bg-slate-800"
               >
-                Hủy
+                {tr('Hủy')}
               </button>
               <button
                 onClick={submitBatchPrompts}
                 disabled={batchPromptLines.length === 0}
                 className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
               >
-                Nạp prompt
+                {tr('Nạp prompt')}
               </button>
             </div>
           </div>
@@ -1913,7 +1911,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                 Kính lúp {lensOn ? '✓' : ''}
               </button>
               <span
-                title="Lăn chuột / chụm 2 ngón để đổi mức phóng đại (1x–5x)"
+                title={tr('Lăn chuột / chụm 2 ngón để đổi mức phóng đại (1x–5x)')}
                 className="rounded-md border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300"
               >
                 {zoom.toFixed(1)}x
@@ -1922,21 +1920,21 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                 onClick={() => void regenerate(viewerJob)}
                 className="rounded-md border border-indigo-600 px-2.5 py-1.5 text-xs text-indigo-300 hover:bg-indigo-600/20"
               >
-                Tạo lại
+                {tr('Tạo lại')}
               </button>
               <button
                 onClick={() =>
-                  showToast('Chuyển ảnh sang video H3 — sang v0.2')
+                  showToast(tr('Chuyển ảnh sang video H3 — sắp có'))
                 }
                 className="rounded-md border border-emerald-700 bg-emerald-900/40 px-2.5 py-1.5 text-xs text-emerald-300 hover:bg-emerald-900/70"
               >
-                Đã gửi H3!
+                {tr('Đã gửi H3!')}
               </button>
               <button
                 onClick={() => void reveal(viewerFile)}
                 className="rounded-md border border-slate-700 px-2.5 py-1.5 text-xs hover:bg-slate-800"
               >
-                Thư mục
+                {tr('Thư mục')}
               </button>
               <button
                 onClick={() => {
@@ -1948,7 +1946,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                 }}
                 className="rounded-md border border-red-900 px-2.5 py-1.5 text-xs text-red-400 hover:bg-red-950"
               >
-                Xóa
+                {tr('Xóa')}
               </button>
               <select
                 value={viewerJob.style || DEFAULT_STYLE}
@@ -1961,7 +1959,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                     .then(setAllJobs)
                     .catch(() => undefined)
                 }}
-                title="Đổi style (tag + preset prompt của ảnh)"
+                title={tr('Đổi style (tag + preset prompt của ảnh)')}
                 className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs"
               >
                 {presets.map((p) => (
@@ -1974,7 +1972,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                 onClick={() => setViewerJobId(null)}
                 className="rounded-md bg-slate-700 px-3 py-1.5 text-xs font-semibold hover:bg-slate-600"
               >
-                Đóng
+                {tr('Đóng')}
               </button>
             </div>
           </div>
@@ -1986,15 +1984,15 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
           <div className="w-full max-w-4xl rounded-xl border border-slate-700 bg-slate-900 p-4">
             <h3 className="mb-1 text-base font-semibold">
-              So sánh ảnh tạo lại
+              {tr('So sánh ảnh tạo lại')}
             </h3>
             <p className="mb-3 text-xs text-slate-400">
-              Ảnh mới chạy với seed khác — chọn 1 trong 3:
+              {tr('Ảnh mới chạy với seed khác — chọn 1 trong 3:')}
             </p>
             <div className="grid grid-cols-2 gap-3">
               {[
-                { label: 'Ảnh cũ', job: compareBase },
-                { label: 'Ảnh mới', job: compareNew },
+                { label: tr('Ảnh cũ'), job: compareBase },
+                { label: tr('Ảnh mới'), job: compareNew },
               ].map(({ label, job }) => (
                 <figure key={label}>
                   <img
@@ -2017,26 +2015,25 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                 disabled={compareBusy}
                 className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
               >
-                Lưu ảnh mới (ghi đè)
+                {tr('Lưu ảnh mới (ghi đè)')}
               </button>
               <button
                 onClick={() => void compareDiscard()}
                 disabled={compareBusy}
                 className="rounded-lg border border-slate-700 px-4 py-2 text-sm hover:bg-slate-800 disabled:opacity-50"
               >
-                Hủy (giữ ảnh cũ)
+                {tr('Hủy (giữ ảnh cũ)')}
               </button>
               <button
                 onClick={() => void compareAgain()}
                 disabled={compareBusy}
                 className="rounded-lg border border-indigo-600 px-4 py-2 text-sm font-semibold text-indigo-300 hover:bg-indigo-600/20 disabled:opacity-50"
               >
-                Tạo lại (thay seed)
+                {tr('Tạo lại (thay seed)')}
               </button>
             </div>
             <p className="mt-2 text-center text-[11px] text-slate-500">
-              File ảnh bị loại sẽ đưa vào Recycle Bin (cần đặt thư mục output
-              trong Cài đặt).
+              {tr('File ảnh bị loại sẽ đưa vào Recycle Bin (cần đặt thư mục output trong Cài đặt).')}
             </p>
           </div>
         </div>

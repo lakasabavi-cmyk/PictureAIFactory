@@ -10,6 +10,7 @@ import {
 import type { EditResultRecord } from '../../types/ipc'
 import { editToolName } from '../../lib/editTools'
 import { baseName, editDataUrl, fmtDuration, fmtTokens } from './api'
+import { tr } from '../../lib/i18n'
 
 function Thumb({
   path,
@@ -48,7 +49,7 @@ function Thumb({
         <img src={src} alt="" className="aspect-[4/3] w-full object-cover" />
       ) : (
         <div className="flex aspect-[4/3] w-full items-center justify-center bg-slate-900 text-[11px] text-slate-500">
-          {failed ? 'Không đọc được ảnh' : 'Đang tải…'}
+          {failed ? tr('Không đọc được ảnh') : tr('Đang tải…')}
         </div>
       )}
       <span className="absolute bottom-1.5 left-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-white">
@@ -89,12 +90,12 @@ export default function ResultCard({
   const isLocal = result.id.startsWith('local-')
   const statusBadge =
     result.status === 'failed'
-      ? { text: 'Lỗi', cls: 'bg-red-600' }
+      ? { text: tr('Lỗi'), cls: 'bg-red-600' }
       : result.status === 'skipped'
-        ? { text: 'Bỏ qua', cls: 'bg-amber-600' }
+        ? { text: tr('Bỏ qua'), cls: 'bg-amber-600' }
         : result.accepted
-          ? { text: 'Đã lưu', cls: 'bg-emerald-600' }
-          : { text: 'Xong', cls: 'bg-emerald-600' }
+          ? { text: tr('Đã lưu'), cls: 'bg-emerald-600' }
+          : { text: tr('Xong'), cls: 'bg-emerald-600' }
 
   return (
     <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
@@ -104,7 +105,7 @@ export default function ResultCard({
         >
           {statusBadge.text}
         </span>
-        <Thumb path={result.sourcePath} label="TRƯỚC" />
+        <Thumb path={result.sourcePath} label={tr('TRƯỚC')} />
         {result.status === 'done' && result.resultPath ? (
           <>
             <div className="absolute left-1/2 top-1/2 z-10 flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-indigo-600 text-white shadow">
@@ -114,17 +115,17 @@ export default function ResultCard({
               path={result.resultPath}
               label="SAU"
               badge={
-                result.toolId === 'remove-bg' ? 'PNG trong suốt' : undefined
+                result.toolId === 'remove-bg' ? tr('PNG trong suốt') : undefined
               }
             />
           </>
         ) : (
           <div className="flex aspect-[4/3] min-w-0 flex-1 items-center justify-center bg-slate-900 px-3 text-center text-[11px] leading-relaxed text-slate-400">
             {result.status === 'failed'
-              ? result.note || 'Sửa thất bại'
+              ? result.note || tr('Sửa thất bại')
               : isDescribe
-                ? 'Mô tả ở dưới'
-                : result.note || 'Đã bỏ qua'}
+                ? tr('Mô tả ở dưới')
+                : result.note || tr('Đã bỏ qua')}
           </div>
         )}
       </div>
@@ -179,20 +180,20 @@ export default function ResultCard({
                 className="rounded-md border border-slate-700 px-2 py-1 text-[11px] hover:bg-slate-800"
                 onClick={() => onCompare(result)}
               >
-                So sánh
+                {tr('So sánh')}
               </button>
               <button
                 className="rounded-md border border-slate-700 px-2 py-1 text-[11px] hover:bg-slate-800"
                 onClick={() => onEditNext(result)}
               >
-                Sửa tiếp
+                {tr('Sửa tiếp')}
               </button>
               <button
                 className="flex items-center gap-1 rounded-md border border-slate-700 px-2 py-1 text-[11px] hover:bg-slate-800 disabled:opacity-40"
                 disabled={busy}
                 onClick={() => onRerun(result)}
               >
-                <RefreshCw size={11} /> Tạo lại
+                <RefreshCw size={11} /> {tr('Tạo lại')}
               </button>
               {!result.accepted && !isLocal ? (
                 <button
@@ -200,7 +201,7 @@ export default function ResultCard({
                   disabled={busy}
                   onClick={() => onAccept(result)}
                 >
-                  <Check size={11} /> Chấp nhận
+                  <Check size={11} /> {tr('Chấp nhận')}
                 </button>
               ) : null}
               {result.accepted && result.savedPath ? (
@@ -208,7 +209,7 @@ export default function ResultCard({
                   className="flex items-center gap-1 rounded-md border border-slate-700 px-2 py-1 text-[11px] hover:bg-slate-800"
                   onClick={() => onOpenSaved(result)}
                 >
-                  <FolderOpen size={11} /> Mở ảnh
+                  <FolderOpen size={11} /> {tr('Mở ảnh')}
                 </button>
               ) : null}
             </>
@@ -218,7 +219,7 @@ export default function ResultCard({
               className="flex items-center gap-1 rounded-md border border-slate-700 px-2 py-1 text-[11px] hover:bg-slate-800"
               onClick={() => onCopyNote(result)}
             >
-              <Copy size={11} /> Sao chép mô tả
+              <Copy size={11} /> {tr('Sao chép mô tả')}
             </button>
           ) : null}
           {result.status === 'failed' ? (
@@ -227,16 +228,16 @@ export default function ResultCard({
               disabled={busy}
               onClick={() => onRerun(result)}
             >
-              <RefreshCw size={11} /> Chạy lại
+              <RefreshCw size={11} /> {tr('Chạy lại')}
             </button>
           ) : null}
           <button
             className="ml-auto flex items-center gap-1 rounded-md border border-red-900 px-2 py-1 text-[11px] text-red-400 hover:bg-red-950 disabled:opacity-40"
             disabled={busy}
             onClick={() => onDelete(result)}
-            title="Xóa kết quả này"
+            title={tr('Xóa kết quả này')}
           >
-            <Trash2 size={11} /> Xóa
+            <Trash2 size={11} /> {tr('Xóa')}
           </button>
         </div>
       </div>

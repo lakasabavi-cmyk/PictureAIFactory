@@ -6,6 +6,7 @@ import path from 'node:path'
 import { loadSettings, updateSettings, DEFAULT_AGENT_MODEL, FALLBACK_AGENT_MODEL } from '../settings'
 import { log } from '../logger'
 import type { AgentConfig } from '../../../src/types/ipc'
+import { tr, tf } from '../i18n'
 
 type GeminiPart =
   | { text: string }
@@ -23,14 +24,14 @@ function selectedAgent(): AgentConfig {
   const agent = settings.agents.find((a) => a.id === settings.agent)
   if (settings.agent === 'off' || !agent) {
     throw new Error(
-      'Chưa bật agent — chọn agent Gemini ở thanh trên cùng (công cụ này dùng API, tốn token)'
+      tr('Chưa bật agent — chọn agent Gemini ở thanh trên cùng (công cụ này dùng API, tốn token)')
     )
   }
   if (!agent.apiKey.trim()) {
-    throw new Error(`Agent "${agent.name}" chưa nhập API Key (Cài đặt → API)`)
+    throw new Error(tf('Agent "{0}" chưa nhập API Key (Cài đặt → API)', agent.name))
   }
   if (!agent.apiUrl.trim()) {
-    throw new Error(`Agent "${agent.name}" chưa nhập URL API (Cài đặt → API)`)
+    throw new Error(tf('Agent "{0}" chưa nhập URL API (Cài đặt → API)', agent.name))
   }
   return agent
 }
@@ -87,7 +88,7 @@ async function callModel(
         .join('')
         .trim() ?? ''
     const tokensUsed = data.usageMetadata?.totalTokenCount ?? 0
-    if (!text) return { ok: false, error: 'Gemini trả về nội dung trống', tokensUsed }
+    if (!text) return { ok: false, error: tr('Gemini trả về nội dung trống'), tokensUsed }
     return { ok: true, text, tokensUsed }
   } catch (e) {
     const timedOut =
@@ -96,7 +97,7 @@ async function callModel(
     return {
       ok: false,
       error: timedOut
-        ? 'Gemini phản hồi quá chậm (timeout)'
+        ? tr('Gemini phản hồi quá chậm (timeout)')
         : e instanceof Error
           ? e.message
           : String(e),
@@ -116,14 +117,14 @@ export async function geminiCall(parts: GeminiPart[]): Promise<GeminiCallResult>
     (result.status === 404 || result.status === 503 || result.timedOut) &&
     model !== FALLBACK_AGENT_MODEL
   ) {
-    log('warn', `[edit-api] model ${model} lỗi, thử lại bằng ${FALLBACK_AGENT_MODEL}`)
+    log('warn', tf('[edit-api] model {0} lỗi, thử lại bằng {1}', model, FALLBACK_AGENT_MODEL))
     result = await callModel(agent, FALLBACK_AGENT_MODEL, parts)
   }
   if (result.tokensUsed > 0) {
     const s = loadSettings()
     updateSettings({ apiTokensUsed: (s.apiTokensUsed ?? 0) + result.tokensUsed })
   }
-  if (!result.ok) throw new Error(result.error ?? 'Gemini lỗi không rõ')
+  if (!result.ok) throw new Error(result.error ?? tr('Gemini lỗi không rõ'))
   return result
 }
 
@@ -134,7 +135,7 @@ export async function describeImage(
   const result = await geminiCall([
     imagePart(filePath),
     {
-      text: 'Mô tả ảnh này bằng tiếng Việt, ngắn gọn nhưng đủ chi tiết: chủ thể, bối cảnh, ánh sáng, màu sắc, bố cục. Cuối cùng thêm 1-2 gợi ý sửa ảnh nếu thấy điểm chưa đẹp. Chỉ trả nội dung mô tả, không mở đầu xã giao.',
+      text: tr('Mô tả ảnh này bằng tiếng Việt, ngắn gọn nhưng đủ chi tiết: chủ thể, bối cảnh, ánh sáng, màu sắc, bố cục. Cuối cùng thêm 1-2 gợi ý sửa ảnh nếu thấy điểm chưa đẹp. Chỉ trả nội dung mô tả, không mở đầu xã giao.'),
     },
   ])
   return { text: result.text ?? '', tokensUsed: result.tokensUsed }

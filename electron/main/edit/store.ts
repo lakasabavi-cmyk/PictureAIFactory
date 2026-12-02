@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID, createHash } from 'node:crypto'
 import { convertImage, probeImageSize } from './ffmpeg'
+import { tr } from '../i18n'
 import type {
   EditOperation,
   EditOutputOptions,
@@ -310,12 +311,12 @@ function targetDirFor(rec: InternalEditRecord): string {
  */
 export async function acceptResult(id: string): Promise<EditResultRecord> {
   const rec = getResult(id)
-  if (!rec) throw new Error('Không tìm thấy kết quả sửa ảnh')
+  if (!rec) throw new Error(tr('Không tìm thấy kết quả sửa ảnh'))
   if (rec.status !== 'done' || !rec.resultPath) {
-    throw new Error('Kết quả này chưa sẵn sàng để lưu')
+    throw new Error(tr('Kết quả này chưa sẵn sàng để lưu'))
   }
   if (!fs.existsSync(rec.resultPath)) {
-    throw new Error('File kết quả tạm không còn — chạy lại công cụ này')
+    throw new Error(tr('File kết quả tạm không còn — chạy lại công cụ này'))
   }
   const out = rec.output
   const stem = path.basename(
@@ -333,7 +334,7 @@ export async function acceptResult(id: string): Promise<EditResultRecord> {
     const updated = updateResult(id, {
       accepted: true,
       savedPath: firstDest,
-      note: [rec.note, 'File đích đã có — bỏ qua ghi đè'].filter(Boolean).join(' • '),
+      note: [rec.note, tr('File đích đã có — bỏ qua ghi đè')].filter(Boolean).join(' • '),
     })
     return publicRecord(updated ?? rec)
   }

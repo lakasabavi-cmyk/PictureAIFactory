@@ -1,4 +1,4 @@
-# LAFDEV AI IMAGES TOOL — v1.0.0 Beta
+# LAFDEV AI IMAGES TOOL — v1.0.1 Beta
 
 Local app use ComfyUI, MiniMax H3, Qwen-Image, Gemini API, BiRefNet, YuNet, Real-ESRGAN, FFmpeg, ONNX Runtime, Electron + React + Vite + Tailwind + TypeScript.
 
@@ -51,6 +51,11 @@ npm run dist     # build + đóng gói Windows installer (electron-builder)
 - **Không đẩy `package-lock.json`.** Bump version chỉ sửa `package.json`.
 - Đẩy lẻ tẻ khi cần edit là bình thường, nhưng gom đủ thay đổi rồi đẩy **1 lần mỗi lượt** để số lần accept là ít nhất có thể (đã kiểm tra: không có chế độ accept 1 lần cho 1 repo — mỗi lệnh push qua connector GitHub đều xin approval mới).
 - Chỉ đẩy sau khi build + kiểm chứng pass, và báo cáo trước khi đẩy.
+
+## v1.0.1 Beta (02/12/2026)
+
+- **Ngôn ngữ dứt điểm**: toàn bộ 907 chuỗi hiển thị (giao diện + thông báo/lỗi/ghi chú từ hệ thống + nhật ký) dịch theo Cài đặt → General → Language. Nguồn sự thật duy nhất là `NGON-NGU-SONG-NGU.md` — sửa cột English trong file đó rồi chạy `python3 verify/md-to-i18n.py` để sinh lại từ điển. `npm run check:i18n` kiểm tra chuỗi mới chưa có bản dịch.
+- Tab sửa ảnh đổi tên hiển thị thành **Xưởng sửa ảnh**.
 
 ## v1.0.0 Beta (02/12/2026)
 

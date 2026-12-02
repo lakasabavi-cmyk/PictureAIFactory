@@ -1,4 +1,4 @@
-import { tr } from '../lib/i18n'
+import { tf, tr } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import {
   Eye,
@@ -181,10 +181,10 @@ export default function Settings({ agent, active }: Props) {
   const openLog = async () => {
     try {
       const r = await window.electronAPI.openLog()
-      if (!r.ok) setLogMsg(`Mở file log thất bại: ${r.error ?? ''}`)
+      if (!r.ok) setLogMsg(tf('Mở file log thất bại: {0}', r.error ?? ''))
     } catch (e) {
       setLogMsg(
-        `Mở file log thất bại: ${e instanceof Error ? e.message : String(e)}`
+        tf('Mở file log thất bại: {0}', e instanceof Error ? e.message : String(e))
       )
     }
   }
@@ -192,18 +192,18 @@ export default function Settings({ agent, active }: Props) {
     try {
       await window.electronAPI.clearLog()
       setLogText('')
-      setLogMsg('Đã xóa log')
+      setLogMsg(tr('Đã xóa log'))
       window.setTimeout(() => setLogMsg(null), 3000)
     } catch (e) {
       setLogMsg(
-        `Xóa log thất bại: ${e instanceof Error ? e.message : String(e)}`
+        tf('Xóa log thất bại: {0}', e instanceof Error ? e.message : String(e))
       )
     }
   }
 
   if (!settings) {
     return (
-      <div className="p-6 text-sm text-slate-400">Đang tải cài đặt…</div>
+      <div className="p-6 text-sm text-slate-400">{tr('Đang tải cài đặt…')}</div>
     )
   }
 
@@ -227,11 +227,11 @@ export default function Settings({ agent, active }: Props) {
     try {
       const next = await window.electronAPI.updateSettings(toSave)
       setSettings(next)
-      setSavedMsg('Đã lưu cài đặt')
+      setSavedMsg(tr('Đã lưu cài đặt'))
       window.setTimeout(() => setSavedMsg(null), 3000)
     } catch (e) {
       setSavedMsg(
-        `Lưu thất bại: ${e instanceof Error ? e.message : String(e)}`
+        tf('Lưu thất bại: {0}', e instanceof Error ? e.message : String(e))
       )
     }
   }
@@ -258,17 +258,17 @@ export default function Settings({ agent, active }: Props) {
     for (let i = 0; i < draft.length; i++) {
       const p = draft[i]
       if (!p.name.trim()) {
-        setStylesError(`Style #${i + 1}: chưa nhập tên`)
+        setStylesError(tf('Style #{0}: chưa nhập tên', i + 1))
         return
       }
       if (!isValidFolderSlug(p.folder)) {
         setStylesError(
-          `Style "${p.name}": thư mục phải là slug [a-z0-9-], không dấu/khoảng trắng (vd realistic)`
+          tf('Style "{0}": thư mục phải là slug [a-z0-9-], không dấu/khoảng trắng (vd realistic)', p.name)
         )
         return
       }
       if (seen.has(p.folder)) {
-        setStylesError(`Thư mục "${p.folder}" bị trùng — mỗi style 1 thư mục riêng`)
+        setStylesError(tf('Thư mục "{0}" bị trùng — mỗi style 1 thư mục riêng', p.folder))
         return
       }
       seen.add(p.folder)
@@ -282,7 +282,7 @@ export default function Settings({ agent, active }: Props) {
     }))
     await save({ ...settings, styles: cleaned })
     setStylesDraft(cleaned)
-    setStylesSavedMsg('Đã lưu danh sách style')
+    setStylesSavedMsg(tr('Đã lưu danh sách style'))
     window.setTimeout(() => setStylesSavedMsg(null), 3000)
   }
 
@@ -303,11 +303,11 @@ export default function Settings({ agent, active }: Props) {
     for (let i = 0; i < draft.length; i++) {
       const t = draft[i]
       if (!t.name.trim()) {
-        setTopicsError(`Chủ đề #${i + 1}: chưa nhập tên`)
+        setTopicsError(tf('Chủ đề #{0}: chưa nhập tên', i + 1))
         return
       }
       if (seen.has(t.name.trim())) {
-        setTopicsError(`Chủ đề "${t.name.trim()}" bị trùng tên`)
+        setTopicsError(tf('Chủ đề "{0}" bị trùng tên', t.name.trim()))
         return
       }
       seen.add(t.name.trim())
@@ -319,7 +319,7 @@ export default function Settings({ agent, active }: Props) {
     }))
     await save({ ...settings, topics: cleaned })
     setTopicsDraft(cleaned)
-    setTopicsSavedMsg('Đã lưu danh sách chủ đề')
+    setTopicsSavedMsg(tr('Đã lưu danh sách chủ đề'))
     window.setTimeout(() => setTopicsSavedMsg(null), 3000)
   }
 
@@ -338,11 +338,11 @@ export default function Settings({ agent, active }: Props) {
   const saveAgent = async () => {
     const name = agentForm.name.trim()
     if (!name) {
-      setAgentFormError('Chưa nhập tên agent')
+      setAgentFormError(tr('Chưa nhập tên agent'))
       return
     }
     if (!agentForm.apiKey.trim()) {
-      setAgentFormError('Chưa nhập API Key')
+      setAgentFormError(tr('Chưa nhập API Key'))
       return
     }
     const list = agentsDraft ?? []
@@ -353,7 +353,7 @@ export default function Settings({ agent, active }: Props) {
           a.id !== agentForm.id
       )
     ) {
-      setAgentFormError(`Agent "${name}" đã có — mỗi agent 1 tên riêng`)
+      setAgentFormError(tf('Agent "{0}" đã có — mỗi agent 1 tên riêng', name))
       return
     }
     const entry: AgentConfig = {
@@ -372,7 +372,7 @@ export default function Settings({ agent, active }: Props) {
     await save({ ...settings, agents: next })
     setAgentsDraft(next)
     setAgentFormMsg(
-      agentForm.id ? 'Đã lưu agent' : 'Đã thêm agent — chọn ở menu agent trên header'
+      agentForm.id ? tr('Đã lưu agent') : tr('Đã thêm agent — chọn ở menu agent trên header')
     )
     window.setTimeout(() => setAgentFormMsg(null), 4000)
     resetAgentForm()
@@ -413,14 +413,14 @@ export default function Settings({ agent, active }: Props) {
         id: a.id,
         ok: r.ok,
         text: r.ok
-          ? `API đúng — tìm thấy ${r.models ?? 0} model`
-          : `API lỗi: ${r.error ?? 'không rõ nguyên nhân'}`,
+          ? tf('API đúng — tìm thấy {0} model', r.models ?? 0)
+          : tf('API lỗi: {0}', r.error ?? tr('không rõ nguyên nhân')),
       })
     } catch (e) {
       setTestResult({
         id: a.id,
         ok: false,
-        text: `Kiểm tra thất bại: ${e instanceof Error ? e.message : String(e)}`,
+        text: tf('Kiểm tra thất bại: {0}', e instanceof Error ? e.message : String(e)),
       })
     } finally {
       setTestingAgentId(null)
@@ -476,7 +476,7 @@ export default function Settings({ agent, active }: Props) {
     <div className="flex h-full">
       {/* Menu trái */}
       <nav className="w-48 shrink-0 border-r border-slate-800 p-3">
-        <h1 className="mb-3 px-2 text-base font-bold">Cài đặt</h1>
+        <h1 className="mb-3 px-2 text-base font-bold">{tr('Cài đặt')}</h1>
         {menuItems.map((m) => {
           const Icon = m.icon
           const isActive = section === m.id
@@ -508,17 +508,15 @@ export default function Settings({ agent, active }: Props) {
               <div className="mb-4 rounded-xl border border-slate-800 bg-slate-900 p-4">
                 <h3 className="mb-1 text-sm font-semibold">Status</h3>
                 <p className="mb-3 text-xs leading-relaxed text-slate-400">
-                  Số token API đã dùng / còn lại. App chưa gọi API nên chưa
-                  có số liệu — số liệu sẽ hiện sau khi agent dùng API key ở
-                  dưới.
+                  {tr('Số token API đã dùng / còn lại. App chưa gọi API nên chưa có số liệu — số liệu sẽ hiện sau khi agent dùng API key ở dưới.')}
                 </p>
                 <dl className="space-y-1 text-sm">
                   <div className="flex justify-between gap-2">
-                    <dt className="text-slate-400">Token đã dùng</dt>
+                    <dt className="text-slate-400">{tr('Token đã dùng')}</dt>
                     <dd>{settings.apiTokensUsed.toLocaleString()}</dd>
                   </div>
                   <div className="flex justify-between gap-2">
-                    <dt className="text-slate-400">Token còn lại</dt>
+                    <dt className="text-slate-400">{tr('Token còn lại')}</dt>
                     <dd>
                       {apiTokensRemaining != null
                         ? apiTokensRemaining.toLocaleString()
@@ -528,7 +526,7 @@ export default function Settings({ agent, active }: Props) {
                 </dl>
                 <div className="mt-3">
                   <label className={labelCls} htmlFor="apiTokensLimit">
-                    Giới hạn token (0 = không đặt giới hạn)
+                    {tr('Giới hạn token (0 = không đặt giới hạn)')}
                   </label>
                   <input
                     id="apiTokensLimit"
@@ -549,19 +547,14 @@ export default function Settings({ agent, active }: Props) {
               <div className="mb-4 rounded-xl border border-slate-800 bg-slate-900 p-4">
                 <h3 className="mb-1 text-sm font-semibold">API Key</h3>
                 <p className="mb-3 text-xs leading-relaxed text-slate-400">
-                  Agent đang chọn:{' '}
-                  <strong>{selectedAgentName}</strong> (đổi ở menu agent
-                  trên header — menu chỉ liệt kê agent đã nhập key). Nhập
-                  tên, URL và API key của agent để agent soạn prompt bằng AI
-                  thật thay cho mẫu cố định. Key chỉ lưu trên máy này (file
-                  settings.json).
+                  {tr('Agent đang chọn:')}{' '}
+                  <strong>{selectedAgentName}</strong> {tr('(đổi ở menu agent trên header — menu chỉ liệt kê agent đã nhập key). Nhập tên, URL và API key của agent để agent soạn prompt bằng AI thật thay cho mẫu cố định. Key chỉ lưu trên máy này (file settings.json).')}
                 </p>
 
                 {/* Danh sách agent đã nhập key */}
                 {(agentsDraft ?? []).length === 0 ? (
                   <p className="mb-3 text-xs text-slate-500">
-                    Chưa có agent nào — nhập tên, URL và API key ở dưới để
-                    thêm.
+                    {tr('Chưa có agent nào — nhập tên, URL và API key ở dưới để thêm.')}
                   </p>
                 ) : (
                   (agentsDraft ?? []).map((a) => (
@@ -574,7 +567,7 @@ export default function Settings({ agent, active }: Props) {
                           {a.name}
                           {agent === a.id ? (
                             <span className="ml-2 text-xs text-emerald-400">
-                              đang chọn
+                              {tr('đang chọn')}
                             </span>
                           ) : null}
                         </span>
@@ -583,7 +576,7 @@ export default function Settings({ agent, active }: Props) {
                         </span>
                       </div>
                       <p className="mt-1 break-all text-[11px] text-slate-500">
-                        {a.apiUrl || '(chưa nhập URL)'}
+                        {a.apiUrl || tr('(chưa nhập URL)')}
                       </p>
                       <div className="mt-2 flex flex-wrap items-center gap-2">
                         <button
@@ -592,20 +585,20 @@ export default function Settings({ agent, active }: Props) {
                           className="rounded-lg border border-slate-700 px-3 py-1 text-xs hover:bg-slate-800 disabled:opacity-50"
                         >
                           {testingAgentId === a.id
-                            ? 'Đang kiểm tra…'
-                            : 'Kiểm tra API'}
+                            ? tr('Đang kiểm tra…')
+                            : tr('Kiểm tra API')}
                         </button>
                         <button
                           onClick={() => startEditAgent(a)}
                           className="rounded-lg border border-slate-700 px-3 py-1 text-xs hover:bg-slate-800"
                         >
-                          Sửa
+                          {tr('Sửa')}
                         </button>
                         <button
                           onClick={() => void deleteAgent(a.id)}
                           className="rounded-lg border border-slate-700 px-3 py-1 text-xs text-red-300 hover:bg-slate-800"
                         >
-                          Xóa
+                          {tr('Xóa')}
                         </button>
                       </div>
                       {testResult?.id === a.id ? (
@@ -626,7 +619,7 @@ export default function Settings({ agent, active }: Props) {
                 {/* Form nhập Agent name + URL API + API Key */}
                 <div className="mt-3 rounded-lg border border-slate-800 bg-slate-950 p-3">
                   <p className="mb-2 text-xs font-semibold text-slate-300">
-                    {agentForm.id ? 'Sửa agent' : 'Thêm agent mới'}
+                    {agentForm.id ? tr('Sửa agent') : tr('Thêm agent mới')}
                   </p>
                   <div className="mb-2">
                     <label className={labelCls} htmlFor="agentName">
@@ -638,7 +631,7 @@ export default function Settings({ agent, active }: Props) {
                       onChange={(e) =>
                         setAgentForm((f) => ({ ...f, name: e.target.value }))
                       }
-                      placeholder="Vd: Gemini"
+                      placeholder={tr('Vd: Gemini')}
                       className={inputCls}
                     />
                   </div>
@@ -685,12 +678,12 @@ export default function Settings({ agent, active }: Props) {
                             apiKey: e.target.value,
                           }))
                         }
-                        placeholder="Dán API key vào đây"
+                        placeholder={tr('Dán API key vào đây')}
                         className={inputCls}
                       />
                       <button
                         onClick={() => setShowAgentKey((v) => !v)}
-                        title={showAgentKey ? 'Ẩn API key' : 'Hiện API key'}
+                        title={showAgentKey ? tr('Ẩn API key') : tr('Hiện API key')}
                         className="shrink-0 rounded-lg border border-slate-700 px-3 hover:bg-slate-800"
                       >
                         {showAgentKey ? (
@@ -706,14 +699,14 @@ export default function Settings({ agent, active }: Props) {
                       onClick={() => void saveAgent()}
                       className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-500"
                     >
-                      {agentForm.id ? 'Lưu agent' : '+ Thêm agent'}
+                      {agentForm.id ? tr('Lưu agent') : tr('+ Thêm agent')}
                     </button>
                     {agentForm.id ? (
                       <button
                         onClick={resetAgentForm}
                         className="rounded-lg border border-slate-700 px-3 py-1.5 text-sm hover:bg-slate-800"
                       >
-                        Hủy
+                        {tr('Hủy')}
                       </button>
                     ) : null}
                     {agentFormMsg ? (
@@ -736,7 +729,7 @@ export default function Settings({ agent, active }: Props) {
                     }
                     className="rounded-lg border border-slate-700 px-3 py-1.5 text-sm hover:bg-slate-800"
                   >
-                    Lấy API key
+                    {tr('Lấy API key')}
                   </button>
                   <button
                     onClick={() =>
@@ -750,7 +743,7 @@ export default function Settings({ agent, active }: Props) {
                   </button>
                 </div>
                 <p className="mt-3 text-xs leading-relaxed text-slate-400">
-                  Nút "Kiểm tra API" gọi thử {`{URL}/models?key=...`} (Gemini)
+                  Nút tr('Kiểm tra API') gọi thử {`{URL}/models?key=...`} (Gemini)
                   để biết key/URL đã đúng chưa — đúng thì báo số model tìm
                   thấy, sai thì báo lỗi của Google. Nút AI soạn prompt (✨) gọi
                   Gemini thật bằng key và model của agent đang chọn (mặc định
@@ -782,8 +775,7 @@ export default function Settings({ agent, active }: Props) {
                   className={inputCls}
                 />
                 <p className="mt-1 text-[11px] text-slate-500">
-                  App nối ComfyUI đang chạy trên máy này. ComfyUI chưa chạy
-                  thì nút Tạo ảnh sẽ báo rõ.
+                  {tr('App nối ComfyUI đang chạy trên máy này. ComfyUI chưa chạy thì nút Tạo ảnh sẽ báo rõ.')}
                 </p>
               </div>
 
@@ -796,7 +788,7 @@ export default function Settings({ agent, active }: Props) {
                     id="workflowPath"
                     value={settings.workflowPath}
                     onChange={(e) => set('workflowPath', e.target.value)}
-                    placeholder="Trống = dùng workflow v8 đi kèm app"
+                    placeholder={tr('Trống = dùng workflow v8 đi kèm app')}
                     className={inputCls}
                   />
                   <button
@@ -810,25 +802,24 @@ export default function Settings({ agent, active }: Props) {
                     }}
                     className="shrink-0 rounded-lg border border-slate-700 px-3 text-sm hover:bg-slate-800"
                   >
-                    Chọn file…
+                    {tr('Chọn file…')}
                   </button>
                 </div>
                 <p className="mt-1 text-[11px] text-slate-500">
-                  Mặc định: workflows/minimax_h3_image_8gb_vram_original.json
-                  đi kèm app (39 node, single-pass, không facepass).
+                  {tr('Mặc định: workflows/minimax_h3_image_8gb_vram_original.json đi kèm app (39 node, single-pass, không facepass).')}
                 </p>
               </div>
 
               <div className="mb-4">
                 <label className={labelCls} htmlFor="outputDir">
-                  Thư mục output của ComfyUI
+                  {tr('Thư mục output của ComfyUI')}
                 </label>
                 <div className="flex gap-2">
                   <input
                     id="outputDir"
                     value={settings.outputDir}
                     onChange={(e) => set('outputDir', e.target.value)}
-                    placeholder="Vd: C:\ComfyUI\output — để mở thư mục / đưa file loại vào Recycle Bin"
+                    placeholder={tr('Vd: C:\\ComfyUI\\output — để mở thư mục / đưa file loại vào Recycle Bin')}
                     className={inputCls}
                   />
                   <button
@@ -842,7 +833,7 @@ export default function Settings({ agent, active }: Props) {
                     }}
                     className="shrink-0 rounded-lg border border-slate-700 px-3 text-sm hover:bg-slate-800"
                   >
-                    Chọn thư mục…
+                    {tr('Chọn thư mục…')}
                   </button>
                 </div>
               </div>
@@ -858,29 +849,26 @@ export default function Settings({ agent, active }: Props) {
                   className="h-4 w-4 accent-indigo-600"
                 />
                 <label htmlFor="freeAfterEach" className="text-sm">
-                  Giải phóng VRAM sau mỗi ảnh
+                  {tr('Giải phóng VRAM sau mỗi ảnh')}
                 </label>
               </div>
               <p className="-mt-2 mb-4 text-[11px] text-slate-500">
-                Mặc định app chỉ giải phóng VRAM trước và sau mỗi batch. Chỉ
-                bật mục này khi VRAM căng — vì mỗi lần giải phóng là lần sau
-                model phải load lại từ đầu (chậm hơn).
+                {tr('Mặc định app chỉ giải phóng VRAM trước và sau mỗi batch. Chỉ bật mục này khi VRAM căng — vì mỗi lần giải phóng là lần sau model phải load lại từ đầu (chậm hơn).')}
               </p>
 
               <div className="mb-4 rounded-xl border border-slate-800 bg-slate-900 p-4">
                 <h3 className="mb-1 text-sm font-semibold">
-                  Kiểm tra workflow
+                  {tr('Kiểm tra workflow')}
                 </h3>
                 <p className="mb-2 text-xs text-slate-400">
-                  Đọc file workflow + hỏi ComfyUI để biết app tìm thấy các
-                  node Prompt / Seed / Picture 1 / Tỉ lệ chưa.
+                  {tr('Đọc file workflow + hỏi ComfyUI để biết app tìm thấy các node Prompt / Seed / Picture 1 / Tỉ lệ chưa.')}
                 </p>
                 <button
                   onClick={() => void detect()}
                   disabled={detecting}
                   className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
                 >
-                  {detecting ? 'Đang kiểm tra…' : 'Kiểm tra node'}
+                  {detecting ? tr('Đang kiểm tra…') : tr('Kiểm tra node')}
                 </button>
                 {detectError ? (
                   <p className="mt-2 text-xs text-red-400">{detectError}</p>
@@ -892,7 +880,7 @@ export default function Settings({ agent, active }: Props) {
                       <dd>{detected.workflowTitle}</dd>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <dt className="text-slate-400">Số node</dt>
+                      <dt className="text-slate-400">{tr('Số node')}</dt>
                       <dd>{detected.nodeCount}</dd>
                     </div>
                     <div className="flex justify-between gap-2">
@@ -900,7 +888,7 @@ export default function Settings({ agent, active }: Props) {
                       <dd>
                         {detected.promptNodeId != null
                           ? `id ${detected.promptNodeId}`
-                          : 'không tìm thấy'}
+                          : tr('không tìm thấy')}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-2">
@@ -908,7 +896,7 @@ export default function Settings({ agent, active }: Props) {
                       <dd>
                         {detected.seedNodeId != null
                           ? `id ${detected.seedNodeId}`
-                          : 'không tìm thấy'}
+                          : tr('không tìm thấy')}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-2">
@@ -916,7 +904,7 @@ export default function Settings({ agent, active }: Props) {
                       <dd>
                         {detected.picture1NodeId != null
                           ? `id ${detected.picture1NodeId}`
-                          : 'không tìm thấy'}
+                          : tr('không tìm thấy')}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-2">
@@ -927,25 +915,25 @@ export default function Settings({ agent, active }: Props) {
                           ? detected.pictureSlots
                               .map((s) => `#${s.slot}: id ${s.nodeId}`)
                               .join(', ')
-                          : 'không tìm thấy'}
+                          : tr('không tìm thấy')}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <dt className="text-slate-400">Node Tỉ lệ</dt>
+                      <dt className="text-slate-400">{tr('Node Tỉ lệ')}</dt>
                       <dd>
                         {detected.aspectNodeId != null
                           ? `id ${detected.aspectNodeId}`
-                          : 'không tìm thấy'}
+                          : tr('không tìm thấy')}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-2">
                       <dt className="text-slate-400">
-                        Node Kích thước (16 MP)
+                        {tr('Node Kích thước (16 MP)')}
                       </dt>
                       <dd>
                         {detected.sizeNodeId != null
                           ? `id ${detected.sizeNodeId}`
-                          : 'không tìm thấy'}
+                          : tr('không tìm thấy')}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-2">
@@ -955,12 +943,12 @@ export default function Settings({ agent, active }: Props) {
                       <dd>
                         {detected.saveImageNodeId != null
                           ? `id ${detected.saveImageNodeId}`
-                          : 'không tìm thấy'}
+                          : tr('không tìm thấy')}
                       </dd>
                     </div>
                     {detected.aspectOptions ? (
                       <div className="flex justify-between gap-2">
-                        <dt className="text-slate-400">Tỉ lệ có sẵn</dt>
+                        <dt className="text-slate-400">{tr('Tỉ lệ có sẵn')}</dt>
                         <dd className="text-right text-xs">
                           {detected.aspectOptions.join(', ')}
                         </dd>
@@ -975,7 +963,7 @@ export default function Settings({ agent, active }: Props) {
               </h3>
               <div className="mb-4">
                 <label className={labelCls} htmlFor="language">
-                  Ngôn ngữ giao diện
+                  {tr('Ngôn ngữ giao diện')}
                 </label>
                 <select
                   id="language"
@@ -985,13 +973,13 @@ export default function Settings({ agent, active }: Props) {
                   }
                   className={inputCls}
                 >
-                  <option value="vi">Tiếng Việt</option>
-                  <option value="en">Tiếng Anh</option>
+                  <option value="vi">{tr('Tiếng Việt')}</option>
+                  <option value="en">{tr('Tiếng Anh')}</option>
                 </select>
                 <p className="mt-1 text-[11px] text-slate-500">
                   {settings.language === 'en'
                     ? 'Interface language applies immediately after saving. Some detailed messages may still show in Vietnamese.'
-                    : 'Ngôn ngữ áp dụng ngay sau khi lưu. Một số thông báo chi tiết vẫn có thể hiển thị tiếng Việt.'}
+                    : tr('Ngôn ngữ áp dụng ngay sau khi lưu. Một số thông báo chi tiết vẫn có thể hiển thị tiếng Việt.')}
                 </p>
               </div>
 
@@ -1000,7 +988,7 @@ export default function Settings({ agent, active }: Props) {
               </h3>
               <div className="mb-4">
                 <label className={labelCls} htmlFor="appearance">
-                  Màu giao diện
+                  {tr('Màu giao diện')}
                 </label>
                 <select
                   id="appearance"
@@ -1010,12 +998,11 @@ export default function Settings({ agent, active }: Props) {
                   }
                   className={inputCls}
                 >
-                  <option value="dark">Tối</option>
-                  <option value="light">Sáng</option>
+                  <option value="dark">{tr('Tối')}</option>
+                  <option value="light">{tr('Sáng')}</option>
                 </select>
                 <p className="mt-1 text-[11px] text-slate-500">
-                  Giao diện sáng sẽ áp dụng ở bản sau — hiện app dùng giao
-                  diện tối.
+                  {tr('Giao diện sáng sẽ áp dụng ở bản sau — hiện app dùng giao diện tối.')}
                 </p>
               </div>
             </div>
@@ -1029,7 +1016,7 @@ export default function Settings({ agent, active }: Props) {
               <div className="mb-4 grid grid-cols-2 gap-3">
                 <div>
                   <label className={labelCls} htmlFor="aspectRatio">
-                    Tỉ lệ mặc định
+                    {tr('Tỉ lệ mặc định')}
                   </label>
                   <select
                     id="aspectRatio"
@@ -1053,7 +1040,7 @@ export default function Settings({ agent, active }: Props) {
                 </div>
                 <div>
                   <label className={labelCls} htmlFor="defaultQuantity">
-                    Số lượng mặc định (batch)
+                    {tr('Số lượng mặc định (batch)')}
                   </label>
                   <input
                     id="defaultQuantity"
@@ -1072,7 +1059,7 @@ export default function Settings({ agent, active }: Props) {
                 </div>
                 <div>
                   <label className={labelCls} htmlFor="defaultSize">
-                    Kích thước mặc định
+                    {tr('Kích thước mặc định')}
                   </label>
                   <select
                     id="defaultSize"
@@ -1109,8 +1096,7 @@ export default function Settings({ agent, active }: Props) {
               <div className="mb-4 rounded-xl border border-slate-800 bg-slate-900 p-4">
                 <h3 className="mb-1 text-sm font-semibold">Realism</h3>
                 <p className="text-xs leading-relaxed text-slate-400">
-                  LoRA da mặt thật. Bật thì mỗi ảnh tự gắn LoRA + trigger
-                  "Facial Realism: ". Chỉnh nhanh ở form Xưởng tạo ảnh.
+                  {tr('LoRA da mặt thật. Bật thì mỗi ảnh tự gắn LoRA + trigger "Facial Realism: ". Chỉnh nhanh ở form Xưởng tạo ảnh.')}
                 </p>
                 <div className="mt-3 flex items-center gap-3">
                   <button
@@ -1124,7 +1110,7 @@ export default function Settings({ agent, active }: Props) {
                         : 'border-slate-700 text-slate-400 hover:bg-slate-800'
                     }`}
                   >
-                    {settings.realismEnabled ? 'Bật' : 'Tắt'}
+                    {settings.realismEnabled ? tr('Bật') : tr('Tắt')}
                   </button>
                   <input
                     id="realism-strength"
@@ -1154,7 +1140,7 @@ export default function Settings({ agent, active }: Props) {
                       onChange={(e) => set('realismLora', e.target.value)}
                       className={inputCls}
                     >
-                      <option value="">(Tự chọn file Realism)</option>
+                      <option value="">{tr('(Tự chọn file Realism)')}</option>
                       {loraOptions.map((o) => (
                         <option key={o} value={o}>
                           {o}
@@ -1166,27 +1152,22 @@ export default function Settings({ agent, active }: Props) {
                     onClick={() => void refreshLoras()}
                     className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-200 hover:bg-slate-800"
                   >
-                    Làm mới
+                    {tr('Làm mới')}
                   </button>
                 </div>
                 {loraOptions.length === 0 ? (
                   <p className="mt-1 text-[11px] text-slate-500">
-                    Chưa thấy file LoRA — kiểm tra ComfyUI đang chạy và thư
-                    mục models/loras.
+                    {tr('Chưa thấy file LoRA — kiểm tra ComfyUI đang chạy và thư mục models/loras.')}
                   </p>
                 ) : null}
               </div>
 
               <div className="mb-4 rounded-xl border border-slate-800 bg-slate-900 p-4">
                 <h3 className="mb-1 text-sm font-semibold">
-                  Kho ảnh close-up
+                  {tr('Kho ảnh close-up')}
                 </h3>
                 <p className="text-xs leading-relaxed text-slate-400">
-                  Prompt full body của người mà không chọn ảnh tham chiếu
-                  thì app tự chuẩn bị 1 ảnh close-up làm Picture 1 — ảnh
-                  toàn thân có tham chiếu chân dung thì da sạch. Nguồn
-                  close-up chọn ở dưới: tạo mới từ prompt hoặc bốc từ
-                  kho. Prompt động vật không bị gắn.
+                  {tr('Prompt full body của người mà không chọn ảnh tham chiếu thì app tự chuẩn bị 1 ảnh close-up làm Picture 1 — ảnh toàn thân có tham chiếu chân dung thì da sạch. Nguồn close-up chọn ở dưới: tạo mới từ prompt hoặc bốc từ kho. Prompt động vật không bị gắn.')}
                 </p>
                 <div className="mt-3 flex items-center gap-2">
                   <input
@@ -1199,12 +1180,12 @@ export default function Settings({ agent, active }: Props) {
                     className="h-4 w-4 accent-emerald-500"
                   />
                   <label htmlFor="autoCloseupRef" className="text-sm">
-                    Tự gắn ảnh close-up khi prompt full body
+                    {tr('Tự gắn ảnh close-up khi prompt full body')}
                   </label>
                 </div>
                                 <div className="mt-3">
                   <label className={labelCls} htmlFor="closeupPoolDir">
-                    Thư mục kho
+                    {tr('Thư mục kho')}
                   </label>
                   <div className="flex gap-2">
                     <input
@@ -1216,7 +1197,7 @@ export default function Settings({ agent, active }: Props) {
                       placeholder={
                         poolInfo
                           ? poolInfo.dir
-                          : 'Để trống = thư mục mặc định'
+                          : tr('Để trống = thư mục mặc định')
                       }
                       className={inputCls}
                     />
@@ -1231,7 +1212,7 @@ export default function Settings({ agent, active }: Props) {
                       }}
                       className="shrink-0 rounded-lg border border-slate-700 px-3 text-sm hover:bg-slate-800"
                     >
-                      Chọn thư mục…
+                      {tr('Chọn thư mục…')}
                     </button>
                     <button
                       onClick={() => {
@@ -1244,19 +1225,19 @@ export default function Settings({ agent, active }: Props) {
                       }}
                       className="shrink-0 rounded-lg border border-slate-700 px-3 text-sm hover:bg-slate-800"
                     >
-                      Mở thư mục
+                      {tr('Mở thư mục')}
                     </button>
                   </div>
                   <p className="mt-1 text-[11px] text-slate-500">
                     {poolInfo
-                      ? `Kho hiện có ${poolInfo.files.length} ảnh`
-                      : 'Chưa đọc được kho'}
+                      ? tf('Kho hiện có {0} ảnh', poolInfo.files.length)
+                      : tr('Chưa đọc được kho')}
                     {' — '}
                     <button
                       onClick={() => void refreshPool()}
                       className="text-slate-300 underline hover:text-slate-100"
                     >
-                      Làm mới
+                      {tr('Làm mới')}
                     </button>
                   </p>
                 </div>
@@ -1264,16 +1245,10 @@ export default function Settings({ agent, active }: Props) {
 
               <div className="mb-4 rounded-xl border border-slate-800 bg-slate-900 p-4">
                 <h3 className="mb-1 text-sm font-semibold">
-                  Style — preset prompt + thư mục lưu ảnh
+                  {tr('Style — preset prompt + thư mục lưu ảnh')}
                 </h3>
                 <p className="text-xs leading-relaxed text-slate-400">
-                  Mỗi style có tên hiển thị, thư mục (slug), hậu tố prompt và
-                  mô tả bằng tiếng Việt (agent đọc mô tả để viết prompt đúng
-                  chất style). Ảnh submit mới lưu vào
-                  h3_image/&lt;thư-mục&gt;/&lt;thư-mục&gt;_&lt;chủ-đề&gt;_00001_.png
-                  (thư mục style tạo khi submit lần đầu, đã có thì lưu vào
-                  đấy). Ảnh đã tạo trước đó vẫn nằm thư mục cũ, không dời
-                  theo; đổi style trong viewer chỉ đổi tag, không dời file.
+                  {tr('Mỗi style có tên hiển thị, thư mục (slug), hậu tố prompt và mô tả bằng tiếng Việt (agent đọc mô tả để viết prompt đúng chất style). Ảnh submit mới lưu vào h3_image/&lt;thư-mục&gt;/&lt;thư-mục&gt;_&lt;chủ-đề&gt;_00001_.png (thư mục style tạo khi submit lần đầu, đã có thì lưu vào đấy). Ảnh đã tạo trước đó vẫn nằm thư mục cũ, không dời theo; đổi style trong viewer chỉ đổi tag, không dời file.')}
                 </p>
                 {stylesDraft?.map((p, i) => (
                   <div
@@ -1291,7 +1266,7 @@ export default function Settings({ agent, active }: Props) {
                             p.folder === '' ? slugifyFolder(v) : p.folder,
                         })
                       }}
-                      placeholder="Tên style (vd Realistic)"
+                      placeholder={tr('Tên style (vd Realistic)')}
                       className={inputCls}
                     />
                     <input
@@ -1299,7 +1274,7 @@ export default function Settings({ agent, active }: Props) {
                       onChange={(e) =>
                         updateDraft(i, { folder: e.target.value })
                       }
-                      placeholder="thư mục (vd realistic)"
+                      placeholder={tr('thư mục (vd realistic)')}
                       className={inputCls}
                     />
                     <input
@@ -1307,7 +1282,7 @@ export default function Settings({ agent, active }: Props) {
                       onChange={(e) =>
                         updateDraft(i, { suffix: e.target.value })
                       }
-                      placeholder="Hậu tố prompt (để trống = không gắn gì)"
+                      placeholder={tr('Hậu tố prompt (để trống = không gắn gì)')}
                       className={`${inputCls} col-span-2`}
                     />
                     <textarea
@@ -1316,7 +1291,7 @@ export default function Settings({ agent, active }: Props) {
                         updateDraft(i, { description: e.target.value })
                       }
                       rows={2}
-                      placeholder="Mô tả style bằng tiếng Việt — agent đọc để viết prompt đúng chất style"
+                      placeholder={tr('Mô tả style bằng tiếng Việt — agent đọc để viết prompt đúng chất style')}
                       className={`${inputCls} col-span-2 resize-y`}
                     />
                     <p className="col-span-2 text-[11px] text-slate-500">
@@ -1331,13 +1306,13 @@ export default function Settings({ agent, active }: Props) {
                     onClick={addStyle}
                     className="rounded-lg border border-slate-700 px-3 py-1.5 text-sm hover:bg-slate-800"
                   >
-                    + Thêm style
+                    {tr('+ Thêm style')}
                   </button>
                   <button
                     onClick={() => void saveStyles()}
                     className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-500"
                   >
-                    Lưu danh sách style
+                    {tr('Lưu danh sách style')}
                   </button>
                   {stylesSavedMsg ? (
                     <span className="text-sm text-emerald-400">
@@ -1352,14 +1327,10 @@ export default function Settings({ agent, active }: Props) {
 
               <div className="mb-4 rounded-xl border border-slate-800 bg-slate-900 p-4">
                 <h3 className="mb-1 text-sm font-semibold">
-                  Chủ đề — thể loại ảnh cho agent
+                  {tr('Chủ đề — thể loại ảnh cho agent')}
                 </h3>
                 <p className="text-xs leading-relaxed text-slate-400">
-                  Mỗi chủ đề có tên và mô tả bằng tiếng Việt (agent đọc mô tả
-                  chủ đề cùng với mô tả style để viết prompt đúng loại ảnh).
-                  Chủ đề không đổi thư mục lưu ảnh và không gắn hậu tố
-                  prompt. Khác với ô &ldquo;Chủ đề chung&rdquo; của batch
-                  (text tự do).
+                  {tr('Mỗi chủ đề có tên và mô tả bằng tiếng Việt (agent đọc mô tả chủ đề cùng với mô tả style để viết prompt đúng loại ảnh). Chủ đề không đổi thư mục lưu ảnh và không gắn hậu tố prompt. Khác với ô &ldquo;Chủ đề chung&rdquo; của batch (text tự do).')}
                 </p>
                 {topicsDraft?.map((t, i) => (
                   <div
@@ -1371,7 +1342,7 @@ export default function Settings({ agent, active }: Props) {
                       onChange={(e) =>
                         updateTopicDraft(i, { name: e.target.value })
                       }
-                      placeholder="Tên chủ đề (vd Chân dung)"
+                      placeholder={tr('Tên chủ đề (vd Chân dung)')}
                       className={inputCls}
                     />
                     <textarea
@@ -1380,7 +1351,7 @@ export default function Settings({ agent, active }: Props) {
                         updateTopicDraft(i, { description: e.target.value })
                       }
                       rows={2}
-                      placeholder="Mô tả chủ đề bằng tiếng Việt — agent đọc để viết prompt đúng loại ảnh"
+                      placeholder={tr('Mô tả chủ đề bằng tiếng Việt — agent đọc để viết prompt đúng loại ảnh')}
                       className={`${inputCls} resize-y`}
                     />
                   </div>
@@ -1390,13 +1361,13 @@ export default function Settings({ agent, active }: Props) {
                     onClick={addTopic}
                     className="rounded-lg border border-slate-700 px-3 py-1.5 text-sm hover:bg-slate-800"
                   >
-                    + Thêm chủ đề
+                    {tr('+ Thêm chủ đề')}
                   </button>
                   <button
                     onClick={() => void saveTopics()}
                     className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-500"
                   >
-                    Lưu danh sách chủ đề
+                    {tr('Lưu danh sách chủ đề')}
                   </button>
                   {topicsSavedMsg ? (
                     <span className="text-sm text-emerald-400">
@@ -1415,11 +1386,11 @@ export default function Settings({ agent, active }: Props) {
           {/* --- Mục Sửa ảnh (tab Xưởng Edit, v2) --- */}
           {section === 'edit' && (
             <div className="mx-auto max-w-2xl">
-              <h2 className="mb-4 text-lg font-bold">Sửa ảnh</h2>
+              <h2 className="mb-4 text-lg font-bold">{tr('Sửa ảnh')}</h2>
 
               <div className="mb-4 rounded-xl border border-slate-800 bg-slate-900 p-4">
                 <h3 className="mb-1 text-sm font-semibold">
-                  Nâng nét ảnh (ESRGAN)
+                  {tr('Nâng nét ảnh (ESRGAN)')}
                 </h3>
                 <p className="mb-3 text-xs leading-relaxed text-slate-400">
                   Đường dẫn file chạy Real-ESRGAN dùng cho công cụ Khử nhiễu
@@ -1429,7 +1400,7 @@ export default function Settings({ agent, active }: Props) {
                   </code>
                   .
                 </p>
-                <label className={labelCls}>Đường dẫn ESRGAN</label>
+                <label className={labelCls}>{tr('Đường dẫn ESRGAN')}</label>
                 <div className="flex gap-2">
                   <input
                     value={settings.esrganPath ?? ''}
@@ -1450,7 +1421,7 @@ export default function Settings({ agent, active }: Props) {
                       if (picked) set('esrganPath', picked)
                     }}
                   >
-                    Chọn file…
+                    {tr('Chọn file…')}
                   </button>
                 </div>
                 <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm text-slate-200">
@@ -1460,21 +1431,19 @@ export default function Settings({ agent, active }: Props) {
                     onChange={(e) => set('lightModel', e.target.checked)}
                     className="accent-indigo-500"
                   />
-                  Ưu tiên model nhẹ (chạy nhanh hơn trên máy 8GB)
+                  {tr('Ưu tiên model nhẹ (chạy nhanh hơn trên máy 8GB)')}
                 </label>
               </div>
 
               <div className="mb-4 rounded-xl border border-slate-800 bg-slate-900 p-4">
                 <h3 className="mb-1 text-sm font-semibold">
-                  Công cụ dùng API
+                  {tr('Công cụ dùng API')}
                 </h3>
                 <p className="mb-3 text-xs leading-relaxed text-slate-400">
-                  Trước khi chạy công cụ gắn dấu API, app ước tính số token
-                  sẽ tốn. Nếu ước tính vượt ngưỡng dưới đây, app sẽ hỏi lại
-                  trước khi chạy. Đặt 0 để không hỏi.
+                  {tr('Trước khi chạy công cụ gắn dấu API, app ước tính số token sẽ tốn. Nếu ước tính vượt ngưỡng dưới đây, app sẽ hỏi lại trước khi chạy. Đặt 0 để không hỏi.')}
                 </p>
                 <label className={labelCls}>
-                  Ngưỡng hỏi API (token, 0 = không hỏi)
+                  {tr('Ngưỡng hỏi API (token, 0 = không hỏi)')}
                 </label>
                 <input
                   type="number"
@@ -1495,41 +1464,39 @@ export default function Settings({ agent, active }: Props) {
 
           {section === 'log' && (
             <div className="mx-auto max-w-2xl">
-              <h2 className="mb-4 text-lg font-bold">Nhật ký (log)</h2>
+              <h2 className="mb-4 text-lg font-bold">{tr('Nhật ký (log)')}</h2>
               <div className="mb-4 rounded-xl border border-slate-800 bg-slate-900 p-4">
                 <p className="mb-2 text-xs leading-relaxed text-slate-400">
-                  App ghi lại quá trình chạy (khởi động, submit, job xong/lỗi,
-                  giải phóng VRAM, lỗi ComfyUI đầy đủ) vào file log — để xem
-                  lại khi lỗi toast ẩn quá nhanh.
+                  {tr('App ghi lại quá trình chạy (khởi động, submit, job xong/lỗi, giải phóng VRAM, lỗi ComfyUI đầy đủ) vào file log — để xem lại khi lỗi toast ẩn quá nhanh.')}
                 </p>
                 <p className="mb-2 break-all text-xs text-slate-400">
-                  {logPath || 'Đang tải…'}
+                  {logPath || tr('Đang tải…')}
                 </p>
                 <div className="mb-2 flex flex-wrap items-center gap-2">
                   <button
                     onClick={() => void openLog()}
                     className="rounded-lg border border-slate-700 px-3 py-1.5 text-sm hover:bg-slate-800"
                   >
-                    Mở file log
+                    {tr('Mở file log')}
                   </button>
                   <button
                     onClick={() => void refreshLog()}
                     className="rounded-lg border border-slate-700 px-3 py-1.5 text-sm hover:bg-slate-800"
                   >
-                    Làm mới
+                    {tr('Làm mới')}
                   </button>
                   <button
                     onClick={() => void clearLogView()}
                     className="rounded-lg border border-slate-700 px-3 py-1.5 text-sm hover:bg-slate-800"
                   >
-                    Xóa log
+                    {tr('Xóa log')}
                   </button>
                   {logMsg ? (
                     <span className="text-sm text-emerald-400">{logMsg}</span>
                   ) : null}
                 </div>
                 <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-slate-950 p-3 font-mono text-[11px] leading-relaxed text-slate-300">
-                  {logText || 'Chưa có log.'}
+                  {logText || tr('Chưa có log.')}
                 </pre>
               </div>
             </div>
@@ -1548,11 +1515,11 @@ export default function Settings({ agent, active }: Props) {
                 </p>
                 <dl className="mt-3 space-y-1 text-sm">
                   <div className="flex justify-between gap-2">
-                    <dt className="text-slate-400">Phiên bản</dt>
+                    <dt className="text-slate-400">{tr('Phiên bản')}</dt>
                     <dd>{appVersion || '—'}</dd>
                   </div>
                   <div className="flex justify-between gap-2">
-                    <dt className="text-slate-400">Workflow mặc định</dt>
+                    <dt className="text-slate-400">{tr('Workflow mặc định')}</dt>
                     <dd className="text-right text-xs">
                       minimax_h3_image_8gb_vram_original.json
                     </dd>
@@ -1590,7 +1557,7 @@ export default function Settings({ agent, active }: Props) {
             onClick={() => void save()}
             className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
           >
-            Lưu cài đặt
+            {tr('Lưu cài đặt')}
           </button>
           {savedMsg ? (
             <span className="ml-3 text-sm text-emerald-400">{savedMsg}</span>

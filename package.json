@@ -75,8 +75,9 @@
     "predev": "npm install --no-audit --no-fund && node scripts/generate-assets.mjs && node scripts/generate-luts.mjs",
     "preview": "vite preview",
     "type-check": "tsc --noEmit",
-    "vite": "vite"
+    "vite": "vite",
+    "check:i18n": "python3 verify/check-i18n.py"
   },
   "type": "module",
-  "version": "1.0.0-beta"
+  "version": "1.0.1-beta"
 }
