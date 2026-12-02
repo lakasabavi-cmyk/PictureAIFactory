@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { FolderOpen, Loader2, ScanFace, Sparkles } from 'lucide-react'
 import type { EditToolId } from '../../types/ipc'
 import { CROP_RATIOS, EDIT_STYLES, EXPRESSION_LABELS } from '../../lib/editTools'
+import {
+  COLLAGE_ASPECTS,
+  collageLayoutsFor,
+  type CollageLayout,
+} from '../../lib/collageLayouts'
 import { editApi, editDataUrl, errText, baseName } from './api'
 import {
   ChoiceRow,
@@ -22,6 +27,8 @@ type Props = {
   mode: 'single' | 'batch'
   /** Ảnh để xem trước (ảnh đơn đang chọn / ảnh đầu danh sách batch). */
   previewPath: string | null
+  /** Số ảnh nguồn của lượt chạy (Ghép ảnh chọn bố cục theo số này). */
+  sourceCount: number
   /** Watermark: đổi cách xác định vùng (đồng bộ công cụ canvas). */
   onRegionModeChange: (mode: 'box' | 'mask' | 'auto') => void
   onAutoDetectWatermark: () => void
@@ -935,56 +942,12 @@ export default function ToolParams(props: Props) {
 
     case 'collage':
       return (
-        <div className="space-y-3">
-          <Field label="Kiểu ghép">
-            <ChoiceRow
-              options={[
-                { value: 'grid', label: 'Lưới' },
-                { value: 'row', label: 'Hàng ngang' },
-                { value: 'column', label: 'Cột dọc' },
-              ]}
-              value={str('layout', 'grid')}
-              onChange={(v) => setParam('layout', v)}
-            />
-          </Field>
-          {str('layout', 'grid') === 'grid' ? (
-            <Slider
-              label="Số cột"
-              value={num('columns', 3)}
-              min={1}
-              max={6}
-              onChange={(v) => setParam('columns', v)}
-            />
-          ) : null}
-          <div className="grid grid-cols-2 gap-3">
-            <Slider
-              label="Khoảng cách"
-              value={num('gap', 8)}
-              min={0}
-              max={64}
-              format={(v) => `${v}px`}
-              onChange={(v) => setParam('gap', v)}
-            />
-            <Field label="Màu nền">
-              <div className="flex items-center gap-2">
-                <input
-                  type="color"
-                  value={str('bgColor', '#111827')}
-                  onChange={(e) => setParam('bgColor', e.target.value)}
-                  className="h-9 w-12 cursor-pointer rounded border border-slate-700 bg-slate-900"
-                />
-                <span className="text-xs text-slate-400">
-                  {str('bgColor', '#111827')}
-                </span>
-              </div>
-            </Field>
-          </div>
-          <p className="text-[11px] leading-relaxed text-slate-500">
-            {mode === 'single'
-              ? 'Thêm ít nhất 2 ảnh ở phần Ảnh nguồn để ghép.'
-              : 'Ghép tất cả ảnh đã chọn thành 1 ảnh kết quả.'}
-          </p>
-        </div>
+        <CollageParams
+          params={params}
+          setParam={setParam}
+          sourceCount={props.sourceCount}
+          mode={mode}
+        />
       )
 
     case 'describe':
@@ -998,6 +961,138 @@ export default function ToolParams(props: Props) {
     default:
       return null
   }
+}
+
+/** Ghép ảnh: chọn tỉ lệ khung + bố cục có sẵn theo số ảnh. */
+function CollageParams({
+  params,
+  setParam,
+  sourceCount,
+  mode,
+}: {
+  params: Record<string, unknown>
+  setParam: (key: string, value: unknown) => void
+  sourceCount: number
+  mode: 'single' | 'batch'
+}) {
+  const num = (k: string, fb: number) => numParam(params, k, fb)
+  const str = (k: string, fb = '') => strParam(params, k, fb)
+  const aspect = str('aspect', '1:1')
+  const layouts = collageLayoutsFor(Math.max(2, sourceCount))
+  const layoutId = str('layoutId', layouts[0].id)
+  const effective = layouts.find((l) => l.id === layoutId) ?? layouts[0]
+  // Số ảnh đổi làm bố cục đã chọn hết khớp -> tự chuyển bố cục đầu tiên.
+  useEffect(() => {
+    if (effective.id !== layoutId) setParam('layoutId', effective.id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effective.id, layoutId])
+  const thumbRatio =
+    aspect === 'first'
+      ? '1 / 1'
+      : aspect.replace(':', ' / ')
+  return (
+    <div className="space-y-3">
+      <Field label="Tỉ lệ khung hình">
+        <ChoiceRow
+          options={COLLAGE_ASPECTS}
+          value={aspect}
+          onChange={(v) => setParam('aspect', v)}
+        />
+      </Field>
+      <Field
+        label={
+          sourceCount >= 2
+            ? `Bố cục cho ${sourceCount} ảnh`
+            : 'Bố cục (cần ít nhất 2 ảnh)'
+        }
+      >
+        <div className="grid grid-cols-3 gap-2">
+          {layouts.map((l) => (
+            <button
+              key={l.id}
+              type="button"
+              onClick={() => setParam('layoutId', l.id)}
+              className={`rounded-lg border p-1.5 text-left transition ${
+                effective.id === l.id
+                  ? 'border-indigo-500 bg-indigo-500/10'
+                  : 'border-slate-800 bg-slate-900 hover:border-slate-600'
+              }`}
+            >
+              <LayoutThumb layout={l} ratio={thumbRatio} />
+              <span className="mt-1 block truncate text-[10px] font-medium text-slate-300">
+                {l.name}
+              </span>
+            </button>
+          ))}
+        </div>
+      </Field>
+      <Field label="Kích thước ra (cạnh dài)">
+        <ChoiceRow
+          options={[
+            { value: '1024', label: '1024' },
+            { value: '2048', label: '2048' },
+            { value: '3072', label: '3072' },
+            { value: '4096', label: '4096' },
+          ]}
+          value={String(num('outputLongEdge', 2048))}
+          onChange={(v) => setParam('outputLongEdge', Number(v))}
+        />
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Slider
+          label="Khoảng cách"
+          value={num('gap', 8)}
+          min={0}
+          max={64}
+          format={(v) => `${v}px`}
+          onChange={(v) => setParam('gap', v)}
+        />
+        <Field label="Màu nền">
+          <div className="flex items-center gap-2">
+            <input
+              type="color"
+              value={str('bgColor', '#111827')}
+              onChange={(e) => setParam('bgColor', e.target.value)}
+              className="h-9 w-12 cursor-pointer rounded border border-slate-700 bg-slate-900"
+            />
+            <span className="text-xs text-slate-400">
+              {str('bgColor', '#111827')}
+            </span>
+          </div>
+        </Field>
+      </div>
+      <p className="text-[11px] leading-relaxed text-slate-500">
+        {mode === 'single'
+          ? 'Thêm ít nhất 2 ảnh ở phần Ảnh nguồn để ghép. Số trong ô là thứ tự ảnh.'
+          : 'Ghép tất cả ảnh đã chọn thành 1 ảnh kết quả. Số trong ô là thứ tự ảnh.'}
+      </p>
+    </div>
+  )
+}
+
+/** Hình thu nhỏ bố cục: các ô đánh số theo thứ tự ảnh. */
+function LayoutThumb({ layout, ratio }: { layout: CollageLayout; ratio: string }) {
+  return (
+    <div
+      className="relative w-full overflow-hidden rounded bg-slate-950"
+      style={{ aspectRatio: ratio }}
+    >
+      {layout.rects.map((r, i) => (
+        <div
+          key={i}
+          className="absolute flex items-center justify-center rounded-[2px] bg-indigo-400/70 text-[9px] font-bold text-white"
+          style={{
+            left: `calc(${r[0] * 100}% + 1px)`,
+            top: `calc(${r[1] * 100}% + 1px)`,
+            width: `calc(${r[2] * 100}% - 2px)`,
+            height: `calc(${r[3] * 100}% - 2px)`,
+          }}
+        >
+          {i + 1}
+        </div>
+      ))}
+    </div>
+  )
 }
 
 /** Chọn ảnh nền/mẫu: ô đường dẫn + nút chọn + thumbnail. */

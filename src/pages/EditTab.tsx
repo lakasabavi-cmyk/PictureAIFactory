@@ -1888,6 +1888,7 @@ export default function EditTab({ agent, status }: Props) {
             setParam={setParam}
             mode={mode}
             previewPath={previewPath}
+            sourceCount={runSources.length}
             onRegionModeChange={onRegionModeChange}
             onAutoDetectWatermark={() => void autoDetectWatermark()}
             autoDetectBusy={autoDetectBusy}

@@ -175,3 +175,20 @@ File này là điểm vào cho tab mới. Đọc nó trước khi làm tiếp.
   cảm vẫn tự gắn biểu cảm cụ thể vào cuối prompt từng job).
 - Kiểm chứng: drive-edit 29/29 (Biểu cảm count=2: 2 kết quả, 2
   prompt khác nhau, ghi chú tên biểu cảm, pixel = nguyên bản H3).
+
+## v0.3.9 (02/12/2026) — Ghép ảnh chọn bố cục theo số ảnh + tỉ lệ khung
+
+- Ghép ảnh bỏ kiểu ghép/lưới-hàng-cột + số cột. Nay: chọn **tỉ lệ
+  khung hình** (1:1, 4:5, 3:4, 9:16, 16:9, 3:2, 2:3, 4:3, Ảnh đầu)
+  rồi chọn **bố cục có sẵn theo đúng số ảnh** (2–9 ảnh: hai ngang/dọc,
+  lớn trái/phải/trên, lưới 2×2, 3×2, 3×3, trên-dưới…; kèm Lưới tự
+  động cho số ảnh bất kỳ). Bố cục hiện dạng hình thu nhỏ đánh số ô
+  theo thứ tự ảnh, khung thu nhỏ theo tỉ lệ đã chọn. Thêm kích
+  thước ra theo cạnh dài 1024/2048/3072/4096.
+- Định nghĩa bố cục dùng chung UI + pipeline:
+  `src/lib/collageLayouts.ts` (ô [x,y,w,h] tỉ lệ khung). Pipeline
+  ghép bằng overlay lên nền màu, mỗi ảnh crop-fill đúng ô của nó.
+  Không có layoutId (lịch sử cũ) thì chạy kiểu ghép cũ.
+- Kiểm chứng: drive-edit 34/34 (lưới 2×2 khung 16:9 ra 1024×576,
+  4 ô đúng màu thứ tự; bố cục Một lớn hai phải đúng vị trí pixel;
+  panel có chọn tỉ lệ + bố cục).

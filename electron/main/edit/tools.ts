@@ -12,6 +12,11 @@ import {
   runFfmpeg,
 } from './ffmpeg'
 import {
+  collageCanvasSize,
+  collageLayoutName,
+  collageRectsFor,
+} from '../../../src/lib/collageLayouts'
+import {
   autoBalanceFilter,
   computeStats,
   denoiseFilter,
@@ -319,7 +324,9 @@ export async function toolCompress(ctx: ToolContext): Promise<ToolOutcome> {
   }
 }
 
-/** Ghép ảnh (grid/row/column) — sources là các ảnh ghép thành 1 kết quả. */
+/** Ghép ảnh theo bố cục chọn sẵn (ô theo tỉ lệ khung) + tỉ lệ khung
+ *  hình + cạnh dài đầu ra. Không có layoutId thì chạy kiểu cũ
+ *  (grid/row/column) cho tương thích lịch sử. */
 export async function toolCollage(
   sources: string[],
   params: Record<string, unknown>,
@@ -327,13 +334,70 @@ export async function toolCollage(
   runId?: string
 ): Promise<ToolOutcome> {
   if (sources.length < 2) throw new Error('Ghép ảnh cần ít nhất 2 ảnh')
-  const layout = str(params.layout, 'grid')
   const gap = Math.max(0, Math.round(num(params.gap, 8)))
   const bg = str(params.bgColor, '#111827').replace('#', '0x')
   const out = path.join(
     tmpDir,
     `collage_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}.png`
   )
+  const layoutId = str(params.layoutId)
+  if (!layoutId) {
+    return toolCollageLegacy(sources, params, out, gap, bg, runId)
+  }
+  const sizes = await Promise.all(sources.map((s) => probeImageSize(s)))
+  const { w: W, h: H } = collageCanvasSize(
+    str(params.aspect, '1:1'),
+    num(params.outputLongEdge, 2048),
+    sizes[0].width,
+    sizes[0].height
+  )
+  const rects = collageRectsFor(layoutId, sources.length)
+  const inputs: string[] = []
+  for (const s of sources) inputs.push('-i', s)
+  const fc: string[] = [`color=c=${bg}:s=${W}x${H}[bg]`]
+  const half = Math.floor(gap / 2)
+  rects.forEach((rect, i) => {
+    const x = Math.round(rect[0] * W) + half
+    const y = Math.round(rect[1] * H) + half
+    const w = Math.max(2, Math.round(rect[2] * W) - gap)
+    const h = Math.max(2, Math.round(rect[3] * H) - gap)
+    fc.push(
+      `[${i}:v]scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w}:${h}[c${i}]`
+    )
+    fc.push(
+      i === 0
+        ? `[bg][c0]overlay=${x}:${y}[t0]`
+        : `[t${i - 1}][c${i}]overlay=${x}:${y}[t${i}]`
+    )
+  })
+  fc.push(`[t${rects.length - 1}]null[out]`)
+  await runFfmpeg(
+    [
+      '-y', '-v', 'error',
+      ...inputs,
+      '-filter_complex', fc.join(';'),
+      '-map', '[out]',
+      '-frames:v', '1',
+      out,
+    ],
+    { runId }
+  )
+  return {
+    outputPath: out,
+    note: `Đã ghép ${sources.length} ảnh • ${collageLayoutName(layoutId, sources.length)} • ${W}×${H}`,
+  }
+}
+
+/** Ghép kiểu cũ (lưới/hàng/cột, ô vuông 640) — chỉ khi không có layoutId. */
+async function toolCollageLegacy(
+  sources: string[],
+  params: Record<string, unknown>,
+  out: string,
+  gap: number,
+  bg: string,
+  runId?: string
+): Promise<ToolOutcome> {
+  const layout = str(params.layout, 'grid')
   const sizes = await Promise.all(sources.map((s) => probeImageSize(s)))
   const inputs: string[] = []
   for (const s of sources) inputs.push('-i', s)
@@ -364,13 +428,10 @@ export async function toolCollage(
         `[${i}:v]scale=${cellW}:${cellH}:force_original_aspect_ratio=increase,crop=${cellW}:${cellH},pad=${cellW + gap}:${cellH + gap}:${gap / 2}:${gap / 2}:color=${bg}[c${i}]`
       )
     })
-    // xstack cần đủ ô của lưới — ô thiếu lấp bằng màu nền.
     const total = cols * rows
     const labels: string[] = sources.map((_, i) => `[c${i}]`)
     for (let i = sources.length; i < total; i++) {
-      fc.push(
-        `color=c=${bg}:s=${cellW + gap}x${cellH + gap}[c${i}]`
-      )
+      fc.push(`color=c=${bg}:s=${cellW + gap}x${cellH + gap}[c${i}]`)
       labels.push(`[c${i}]`)
     }
     fc.push(`${labels.join('')}xstack=inputs=${total}:grid=${cols}x${rows}[out]`)

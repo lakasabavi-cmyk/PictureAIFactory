@@ -306,6 +306,73 @@ async function main() {
     const plog3 = fs.readFileSync(path.join(VERIFY, 'prompt-log.jsonl'), 'utf8')
     check('Biểu cảm: 2 prompt khác nhau (cười nhẹ + cười tươi)', plog3.includes('gentle warm smile') && plog3.includes('bright joyful laugh'))
 
+
+    // 5a3. Ghép ảnh theo bố cục: 4 ảnh màu đặc, lưới 2x2, khung 16:9
+    const { execFileSync: exf } = require('node:child_process')
+    const solid = (name, color) => {
+      const f = path.join(VERIFY, name)
+      exf('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', `color=c=${color}:s=320x240`, '-frames:v', '1', f])
+      return f
+    }
+    const cRed = solid('c-red.png', 'red')
+    const cGreen = solid('c-green.png', 'green')
+    const cBlue = solid('c-blue.png', 'blue')
+    const cWhite = solid('c-white.png', 'white')
+    const probeWH = (f) => {
+      const o = exf('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', f]).toString().trim()
+      const [w, h] = o.split(',').map(Number)
+      return { w, h }
+    }
+    const pixelAt = (f, x, y) => {
+      const raw = exf('ffmpeg', ['-v', 'error', '-i', f, '-vf', `crop=1:1:${x}:${y}`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1024 * 1024 })
+      return [raw[0], raw[1], raw[2]]
+    }
+    const near = (px, rgb) => rgb.every((v, i) => Math.abs(px[i] - v) <= 12)
+    await evalJs(`window.api.edit.runImmediate(${JSON.stringify({
+      toolId: 'collage', mode: 'single', sources: [cRed, cGreen, cBlue, cWhite],
+      params: { layoutId: '4-luoi', aspect: '16:9', outputLongEdge: 1024, gap: 0, bgColor: '#000000' },
+      output,
+    })})`)
+    await waitFor(async () => {
+      const rs = await evalJs('window.api.edit.results()')
+      const c = (rs || []).find((x) => x.toolId === 'collage' && (x.status === 'done' || x.status === 'failed'))
+      return c ? true : null
+    }, 60000, 'ghép 2x2 xong')
+    const col1 = (await evalJs('window.api.edit.results()')).find((x) => x.toolId === 'collage')
+    check('Ghép ảnh: lưới 2x2 xong', col1 && col1.status === 'done', JSON.stringify(col1 && col1.status))
+    const wh1 = probeWH(col1.resultPath)
+    check('Ghép ảnh: khung 16:9 ra 1024x576', wh1.w === 1024 && wh1.h === 576, JSON.stringify(wh1))
+    check('Ghép ảnh: 4 ô đúng thứ tự màu',
+      near(pixelAt(col1.resultPath, 256, 144), [255, 0, 0]) &&
+      near(pixelAt(col1.resultPath, 768, 144), [0, 128, 0]) &&
+      near(pixelAt(col1.resultPath, 256, 432), [0, 0, 255]) &&
+      near(pixelAt(col1.resultPath, 768, 432), [255, 255, 255]))
+    // Bố cục 1 lớn + 2 phải, khung vuông
+    await evalJs(`window.api.edit.runImmediate(${JSON.stringify({
+      toolId: 'collage', mode: 'single', sources: [cRed, cGreen, cBlue],
+      params: { layoutId: '3-lon-trai', aspect: '1:1', outputLongEdge: 600, gap: 0, bgColor: '#000000' },
+      output,
+    })})`)
+    await waitFor(async () => {
+      const rs = await evalJs('window.api.edit.results()')
+      const cs = (rs || []).filter((x) => x.toolId === 'collage' && (x.status === 'done' || x.status === 'failed'))
+      return cs.length >= 2 ? true : null
+    }, 60000, 'ghép 1 lớn + 2 phải xong')
+    const col2 = (await evalJs('window.api.edit.results()')).filter((x) => x.toolId === 'collage')[0]
+    check('Ghép ảnh: bố cục 1 lớn + 2 phải đúng vị trí',
+      col2.status === 'done' &&
+      near(pixelAt(col2.resultPath, 150, 300), [255, 0, 0]) &&
+      near(pixelAt(col2.resultPath, 480, 150), [0, 128, 0]) &&
+      near(pixelAt(col2.resultPath, 480, 450), [0, 0, 255]),
+      JSON.stringify(col2 && col2.note))
+
+    // Chụp panel Ghép ảnh để soi bộ chọn bố cục
+    await clickText('Ghép ảnh')
+    await new Promise((r) => setTimeout(r, 600))
+    await screenshot('17-collage-layouts.png')
+    const colText = await bodyText()
+    check('Ghép ảnh: panel có chọn tỉ lệ + bố cục', colText.includes('Tỉ lệ khung hình') && colText.includes('Bố cục'))
+
     // 5b. Run hàng đợi xong thì dòng "Đang sửa" phải biến mất (v0.3.5:
     // trước đây finishJob không phát finished nên run treo mãi)
     await waitFor(async () => {
