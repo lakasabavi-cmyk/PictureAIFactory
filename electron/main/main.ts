@@ -48,6 +48,7 @@ import {
   freeMemory,
   clearQueue,
   uploadImage,
+  makeBlankPng,
   graphToApi,
   detectOverrides,
   loraOptionsFromObjectInfo,
@@ -629,6 +630,7 @@ ipcMain.handle('jobs:refresh', async (): Promise<JobRecord[]> => {
           job.status = 'done'
           job.outputs = files
           job.doneAt = Date.now()
+          if (!job.startedAt) job.startedAt = job.createdAt
           changed = true
           log('info', 'Job xong', {
             promptId: job.promptId,
@@ -661,6 +663,7 @@ ipcMain.handle('jobs:refresh', async (): Promise<JobRecord[]> => {
       } else if (runningIds.has(job.promptId)) {
         if (job.status !== 'running') {
           job.status = 'running'
+          if (!job.startedAt) job.startedAt = Date.now()
           changed = true
         }
       } else if (!pendingIds.has(job.promptId)) {
@@ -725,6 +728,7 @@ registerEditIpc({
   makeUniqueFilename,
   appPath: app.getAppPath(),
 })
+
 
 ipcMain.handle(
   'comfy:submit',
@@ -825,8 +829,9 @@ ipcMain.handle(
     // người thì gắn (kể cả prompt có nhắc động vật đi kèm, vd dắt chó);
     // có tín hiệu động vật mà không có tín hiệu người thì không gắn;
     // chủ đề rõ ràng không phải người (Phong cảnh, Sản phẩm...) mà
-    // prompt không nhắc người cũng không gắn. Kho trống thì giữ nguyên
-    // hành vi cũ (Picture 1 dùng ảnh mặc định workflow).
+    // prompt không nhắc người cũng không gắn. Kho trống thì không gắn
+    // gì — và node Picture 1 bị loại khỏi payload (v0.3.5) để ảnh mặc
+    // định trong workflow không lái bối cảnh.
     let autoReference = false
     // Nhận diện "full body của người" dùng chung với form (src/lib/fullbody).
     const humanFullBody = isHumanFullBody(req.prompt ?? '', req.topic)
@@ -836,33 +841,57 @@ ipcMain.handle(
       humanFullBody
     ) {
       const slot1Ref = detected.pictures?.find((p) => p.slot === 1)
-      const pool = listCloseupPool(settings)
-      if (slot1Ref && pool.length > 0) {
-        const pick = pool[Math.floor(Math.random() * pool.length)]
-        try {
-          const data = fs.readFileSync(
-            path.join(closeupPoolPath(settings), pick)
-          )
-          const up = await uploadImage(
-            comfyUrl,
-            makeUniqueFilename(pick),
-            data
-          )
-          selectedPictures.push({ ...slot1Ref, filename: up.name })
-          autoReference = true
-          log('info', 'Tự gắn ảnh close-up từ kho', {
-            poolFile: pick,
-            uploaded: up.name,
-          })
-        } catch (e) {
-          log('warn', 'Không gắn được ảnh close-up từ kho', {
-            poolFile: pick,
-            error: e instanceof Error ? e.message : String(e),
+      {
+        const pool = listCloseupPool(settings)
+        if (slot1Ref && pool.length > 0) {
+          const pick = pool[Math.floor(Math.random() * pool.length)]
+          try {
+            const data = fs.readFileSync(
+              path.join(closeupPoolPath(settings), pick)
+            )
+            const up = await uploadImage(
+              comfyUrl,
+              makeUniqueFilename(pick),
+              data
+            )
+            selectedPictures.push({ ...slot1Ref, filename: up.name })
+            autoReference = true
+            log('info', 'Tự gắn ảnh close-up từ kho', {
+              poolFile: pick,
+              uploaded: up.name,
+            })
+          } catch (e) {
+            log('warn', 'Không gắn được ảnh close-up từ kho', {
+              poolFile: pick,
+              error: e instanceof Error ? e.message : String(e),
+            })
+          }
+        } else if (slot1Ref) {
+          log('warn', 'Prompt full body nhưng kho close-up trống', {
+            dir: closeupPoolPath(settings),
           })
         }
-      } else if (slot1Ref) {
-        log('warn', 'Prompt full body nhưng kho close-up trống', {
-          dir: closeupPoolPath(settings),
+      }
+    }
+
+    // Ảnh tham chiếu trống (v0.3.5): slot 1 không có ảnh nào được
+    // chọn/gắn thì đưa 1 ảnh trống trung tính vào Picture 1. Ảnh mặc
+    // định workflow (IMG_0680.jpg) là ảnh thật của người dùng — nó
+    // giúp mặt sạch (conditioning có ảnh tham chiếu) nhưng lái bối
+    // cảnh khi prompt cảnh yếu (Hung phát hiện 02/12/2026: prompt
+    // "pit lane" ra nhà của anh). Ảnh trống giữ hiệu quả sửa mặt mà
+    // không mang theo cảnh nào. Upload lỗi thì lùi về loại node.
+    const slot1Node = detected.pictures?.find((p) => p.slot === 1)
+    let slot1Excluded = false
+    if (slot1Node && !selectedPictures.some((p) => p.slot === 1)) {
+      try {
+        const up = await uploadImage(comfyUrl, 'blank-reference.png', makeBlankPng())
+        selectedPictures.push({ ...slot1Node, filename: up.name })
+        log('info', 'Picture 1: dùng ảnh tham chiếu trống', { uploaded: up.name })
+      } catch (e) {
+        slot1Excluded = true
+        log('warn', 'Không upload được ảnh trống, loại node Picture 1', {
+          error: e instanceof Error ? e.message : String(e),
         })
       }
     }
@@ -870,6 +899,8 @@ ipcMain.handle(
     // Chuyển lần 2: chỉ đưa slot Picture đã chọn trở lại payload.
     const conversion = graphToApi(graph, objectInfo, {
       includeNodeIds: new Set(selectedPictures.map((p) => p.nodeId)),
+      excludeNodeIds:
+        slot1Node && slot1Excluded ? new Set([slot1Node.nodeId]) : undefined,
     })
 
     const clientId = randomUUID()
@@ -1096,6 +1127,9 @@ ipcMain.handle(
         })),
         status: 'queued',
         createdAt: Date.now(),
+        ...(req.batchId
+          ? { batchId: req.batchId, batchIndex: req.batchIndex, batchSize: req.batchSize }
+          : {}),
         outputs: [],
         ...(req.regenerateOf ? { regenerateOf: req.regenerateOf } : {}),
       })

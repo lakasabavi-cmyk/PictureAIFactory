@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import {
   Ban,
   Copy,
@@ -111,10 +111,43 @@ function errText(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
 }
 
+function fmtDuration(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000))
+  if (s < 60) return `${s}s`
+  const m = Math.floor(s / 60)
+  const r = s % 60
+  if (m < 60) return `${m}m${String(r).padStart(2, '0')}s`
+  return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}m`
+}
+
+/** Thời gian render của job (không tính chờ hàng đợi): xong thì
+ *  doneAt-startedAt, đang chạy thì đếm sống từ startedAt. */
 function jobDuration(job: JobRecord): string {
-  if (!job.doneAt) return ''
-  const s = (job.doneAt - job.createdAt) / 1000
-  return `${s.toFixed(1)}s`
+  const start = job.startedAt ?? job.createdAt
+  if (job.doneAt) return fmtDuration(job.doneAt - start)
+  if (job.status === 'running') return `${fmtDuration(Date.now() - start)}…`
+  return ''
+}
+
+/** Dòng tổng thời gian của 1 batch: xong bao nhiêu, render cộng dồn,
+ *  và tổng thời gian từ lúc gửi tới lúc job cuối xong. */
+function batchSummary(batchJobs: JobRecord[]): string {
+  const size = batchJobs[0]?.batchSize ?? batchJobs.length
+  const done = batchJobs.filter((j) => j.doneAt)
+  const renderMs = done.reduce(
+    (sum, j) => sum + (j.doneAt! - (j.startedAt ?? j.createdAt)),
+    0
+  )
+  const firstSent = Math.min(...batchJobs.map((j) => j.createdAt))
+  const sent = new Date(firstSent).toLocaleTimeString('vi-VN', {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+  if (done.length === batchJobs.length && done.length > 0) {
+    const wall = Math.max(...done.map((j) => j.doneAt!)) - firstSent
+    return `Batch ${size} ảnh • render ${fmtDuration(renderMs)} • tổng ${fmtDuration(wall)} • gửi ${sent}`
+  }
+  return `Batch ${size} ảnh • xong ${done.length}/${size} • render ${fmtDuration(renderMs)} • gửi ${sent}`
 }
 
 function jobLabel(job: JobRecord): string {
@@ -581,6 +614,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
       // không chặn được thì vẫn chạy batch
     }
     const baseSeed = parseSeed()
+    const batchId = crypto.randomUUID()
     const ids: string[] = []
     try {
       for (let i = 0; i < prompts.length; i++) {
@@ -589,6 +623,9 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
           seed: baseSeed == null ? null : baseSeed + i,
           aspect,
           quantity: 1,
+          batchId,
+          batchIndex: i + 1,
+          batchSize: prompts.length,
           style,
           topic,
           size: sizeMp,
@@ -1521,13 +1558,24 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
             </p>
           ) : (
             <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
-              {visibleJobs.map((job) => {
+              {visibleJobs.map((job, idx) => {
                 const file = job.outputs[0]
                 const showPrompt =
                   showAllPrompts || openPromptId === job.id
+                // Dòng tổng thời gian batch (v0.3.5): hiện 1 lần ở đầu
+                // mỗi nhóm job cùng batchId trong gallery.
+                const showBatchHeader =
+                  !!job.batchId &&
+                  (job.batchSize ?? 1) > 1 &&
+                  (idx === 0 || visibleJobs[idx - 1].batchId !== job.batchId)
                 return (
+                  <Fragment key={job.id}>
+                    {showBatchHeader ? (
+                      <div className="col-span-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-[11px] font-medium text-slate-300">
+                        {batchSummary(jobs.filter((j) => j.batchId === job.batchId))}
+                      </div>
+                    ) : null}
                   <article
-                    key={job.id}
                     className="overflow-hidden rounded-xl border border-slate-800 bg-slate-950"
                   >
                     <div className="relative">
@@ -1587,6 +1635,9 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                             ? ` • Realism ${job.realismStrength.toFixed(2)}`
                             : ''}
                           {job.autoReference ? ' • Ref tự động' : ''}
+                          {job.batchSize && job.batchSize > 1
+                            ? ` • #${job.batchIndex ?? '?'}/${job.batchSize}`
+                            : ''}
                         </span>
                         <span>{jobDuration(job)}</span>
                       </div>
@@ -1642,6 +1693,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
                       </div>
                     </div>
                   </article>
+                  </Fragment>
                 )
               })}
             </div>

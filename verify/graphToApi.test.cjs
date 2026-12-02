@@ -1,4 +1,4 @@
-const { graphToApi, detectOverrides, loraOptionsFromObjectInfo } = require('./comfy-test.cjs')
+const { graphToApi, detectOverrides, loraOptionsFromObjectInfo, makeBlankPng } = require('./comfy-test.cjs')
 const fs = require('fs')
 const path = require('path')
 const graph = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'workflows', 'minimax_h3_image_8gb_vram_original.json'), 'utf8'))
@@ -133,5 +133,23 @@ assert(JSON.stringify(loraOptionsFromObjectInfo(OI_LORA)) === JSON.stringify(['m
 const OI_LORA2 = { LoraLoaderModelOnly: { input: { required: { lora_name: [['a.safetensors'], {}] } } } }
 assert(JSON.stringify(loraOptionsFromObjectInfo(OI_LORA2)) === JSON.stringify(['a.safetensors']), 'Realism: đọc options dạng mảng cũ')
 assert(JSON.stringify(loraOptionsFromObjectInfo({})) === JSON.stringify([]), 'Realism: không có spec -> mảng rỗng')
+
+// v0.3.5 (02/12/2026): excludeNodeIds loại node đang bật theo yêu cầu —
+// Picture 1 (node 41, ảnh mặc định IMG_0680.jpg) bị loại khi người dùng
+// không chọn ảnh tham chiếu, để ảnh mặc định không lái bối cảnh.
+const c6 = graphToApi(graph, OI, { excludeNodeIds: new Set([41]) })
+assert(!Object.keys(c6.api).includes('41'), 'v0.3.5: exclude 41 -> Picture 1 vắng khỏi payload')
+assert(!('images.image_1' in c6.api['30'].inputs), 'v0.3.5: node 30 bỏ images.image_1 khi Picture 1 bị loại')
+assert(c6.excludedNodeIds.includes(41), 'v0.3.5: excludedNodeIds chứa 41')
+// include thắng exclude (slot đã chọn ảnh thì giữ)
+const c7 = graphToApi(graph, OI, { includeNodeIds: new Set([41]), excludeNodeIds: new Set([41]) })
+assert(Object.keys(c7.api).includes('41'), 'v0.3.5: include thắng exclude — slot đã chọn vẫn giữ')
+assert(JSON.stringify(c7.api['30'].inputs['images.image_1']) === '["41",0]', 'v0.3.5: node 30 giữ image_1 khi slot 1 được chọn')
+
+// v0.3.5: ảnh tham chiếu trống — PNG hợp lệ, đơn sắc, không mang cảnh
+const blank = makeBlankPng()
+assert(blank[0] === 0x89 && blank[1] === 0x50 && blank[2] === 0x4e && blank[3] === 0x47, 'makeBlankPng: đúng chữ ký PNG')
+assert(blank.readUInt32BE(16) === 512 && blank.readUInt32BE(20) === 512, 'makeBlankPng: IHDR 512x512')
+assert(blank.length > 100 && blank.length < 20000, 'makeBlankPng: dung lượng hợp lý cho ảnh đơn sắc: ' + blank.length)
 
 console.log('DONE')

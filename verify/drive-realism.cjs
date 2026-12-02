@@ -150,7 +150,7 @@ async function main() {
     await cdpSend('Page.enable')
     await waitFor(async () => {
       const t = await evalJs('document.body.innerText')
-      return t && t.includes('Xưởng Ảnh H3') ? true : null
+      return t && t.includes('Xưởng tạo ảnh') ? true : null
     }, 30000, 'header')
 
     // 1. Realism mặc định Bật 0.60

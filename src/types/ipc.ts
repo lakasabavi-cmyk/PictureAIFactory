@@ -93,6 +93,8 @@ export type AppSettings = {
    *  vào Picture 1 (ảnh toàn thân có tham chiếu chân dung thì da sạch —
    *  chốt 02/12/2026). */
   autoCloseupRef: boolean
+  /** Nguồn close-up tự động: tạo mới từ prompt (pipeline close-up-trước)
+   *  hoặc bốc từ kho có sẵn. */
   /** Thư mục kho ảnh close-up; '' = mặc định (outputDir/closeup-pool,
    *  chưa có outputDir thì thư mục dữ liệu app/closeup-pool). */
   closeupPoolDir: string
@@ -197,6 +199,14 @@ export type JobRecord = {
   createdAt: number
   /** Lúc job xong (để tính thời gian chạy thật trên card). */
   doneAt?: number
+  /** Lúc job bắt đầu chạy thật (poll thấy running lần đầu) — thời gian
+   *  render = doneAt - startedAt, không tính thời gian chờ hàng đợi. */
+  startedAt?: number
+  /** Batch của job (v0.3.5): cùng 1 lần nhấn Tạo ảnh = cùng batchId;
+   *  card hiện vị trí #i/n, gallery hiện dòng tổng thời gian batch. */
+  batchId?: string
+  batchIndex?: number
+  batchSize?: number
   outputs: OutputFileInfo[]
   error?: string
   /**
@@ -211,6 +221,9 @@ export type SubmitRequest = {
   seed: number | null // null = random
   aspect: string // '' = keep workflow default
   quantity: number
+  batchId?: string
+  batchIndex?: number
+  batchSize?: number
   style: string
   /** Realism LoRA cho lượt submit này; vắng = lấy từ Cài đặt. */
   realism?: { enabled: boolean; strength: number }

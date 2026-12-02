@@ -219,6 +219,26 @@ export async function getObjectInfo(comfyUrl: string): Promise<ObjectInfo> {
   return data
 }
 
+/**
+ * Free VRAM/RAM on the ComfyUI server — the same endpoint the ComfyUI
+ * toolbar "Free model and node cache" button calls.
+ */
+export async function freeMemory(comfyUrl: string): Promise<void> {
+  await fetchJson(`${base(comfyUrl)}/free`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ unload_models: true, free_memory: true }),
+  })
+}
+
+export async function clearQueue(comfyUrl: string): Promise<void> {
+  await fetchJson(`${base(comfyUrl)}/queue`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ clear: true }),
+  })
+}
+
 export function viewUrl(
   comfyUrl: string,
   file: HistoryOutputFile
@@ -238,24 +258,55 @@ export async function interrupt(comfyUrl: string): Promise<void> {
   await fetchJson(`${base(comfyUrl)}/interrupt`, { method: 'POST' })
 }
 
-/**
- * Free VRAM/RAM on the ComfyUI server — the same endpoint the ComfyUI
- * toolbar "Free model and node cache" button calls.
- */
-export async function freeMemory(comfyUrl: string): Promise<void> {
-  await fetchJson(`${base(comfyUrl)}/free`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ unload_models: true, free_memory: true }),
-  })
-}
 
-export async function clearQueue(comfyUrl: string): Promise<void> {
-  await fetchJson(`${base(comfyUrl)}/queue`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ clear: true }),
-  })
+/**
+ * Ảnh tham chiếu trống (v0.3.5): PNG đơn sắc xám trung tính sinh bằng
+ * code. Kinh nghiệm cộng đồng H3 (Hung đọc được, 02/12/2026): cho
+ * conditioning một ảnh tham chiếu — kể cả ảnh trống — giúp mặt sạch
+ * hơn hẳn so với không có ảnh nào; ảnh mặc định workflow IMG_0680.jpg
+ * vô tình đóng vai đó nhưng lại lái bối cảnh vì là ảnh thật. Ảnh trống
+ * giữ hiệu quả sửa mặt mà không mang theo cảnh nào.
+ */
+export function makeBlankPng(size = 512, rgb: [number, number, number] = [128, 128, 128]): Buffer {
+  const zlib = require('node:zlib') as typeof import('node:zlib')
+  const crcTable: number[] = []
+  for (let n = 0; n < 256; n++) {
+    let c = n
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+    crcTable[n] = c >>> 0
+  }
+  const crc32 = (buf: Buffer): number => {
+    let c = 0xffffffff
+    for (let i = 0; i < buf.length; i++) c = crcTable[(c ^ buf[i]) & 0xff] ^ (c >>> 8)
+    return (c ^ 0xffffffff) >>> 0
+  }
+  const chunk = (type: string, data: Buffer): Buffer => {
+    const len = Buffer.alloc(4)
+    len.writeUInt32BE(data.length)
+    const body = Buffer.concat([Buffer.from(type, 'ascii'), data])
+    const crc = Buffer.alloc(4)
+    crc.writeUInt32BE(crc32(body))
+    return Buffer.concat([len, body, crc])
+  }
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(size, 0)
+  ihdr.writeUInt32BE(size, 4)
+  ihdr[8] = 8 // bit depth
+  ihdr[9] = 2 // color type RGB
+  const row = Buffer.alloc(1 + size * 3)
+  for (let x = 0; x < size; x++) {
+    row[1 + x * 3] = rgb[0]
+    row[2 + x * 3] = rgb[1]
+    row[3 + x * 3] = rgb[2]
+  }
+  const raw = Buffer.concat(Array.from({ length: size }, () => row))
+  const idat = zlib.deflateSync(raw)
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', idat),
+    chunk('IEND', Buffer.alloc(0)),
+  ])
 }
 
 export async function uploadImage(
@@ -356,7 +407,7 @@ function isWidgetSpec(spec: unknown): boolean {
 export function graphToApi(
   graph: GraphWorkflow,
   objectInfo: ObjectInfo,
-  opts?: { includeNodeIds?: Set<number> }
+  opts?: { includeNodeIds?: Set<number>; excludeNodeIds?: Set<number> }
 ): Conversion {
   const api: ApiPrompt = {}
   const widgetMap: Record<number, Record<number, string>> = {}
@@ -383,6 +434,7 @@ export function graphToApi(
   // widgetMap vẫn ghi cho MỌI node (kể cả node bị loại) để detectOverrides
   // tìm được slot Picture khi cần đưa trở lại.
   const include = opts?.includeNodeIds ?? new Set<number>()
+  const exclude = opts?.excludeNodeIds ?? new Set<number>()
   const excluded = new Set<number>()
   // Node nào có link trong graph: link tuple là
   // [id, node-nguồn, slot-nguồn, node-đích, slot-đích, type].
@@ -393,7 +445,13 @@ export function graphToApi(
   }
   for (const node of graph.nodes ?? []) {
     if (include.has(node.id)) continue
-    if (node.mode === 2 || node.mode === 4) {
+    // excludeNodeIds (v0.3.5): loại node đang bật theo yêu cầu người gọi
+    // — dùng cho Picture 1 khi không chọn ảnh tham chiếu: ảnh mặc định
+    // trong workflow (IMG_0680.jpg, ảnh nhà Hung) lái bối cảnh khi prompt
+    // cảnh yếu, nên không chọn ảnh = không đưa node này vào payload.
+    if (exclude.has(node.id)) {
+      excluded.add(node.id)
+    } else if (node.mode === 2 || node.mode === 4) {
       excluded.add(node.id)
     } else if (!linkedNodeIds.has(node.id)) {
       excluded.add(node.id)

@@ -1181,10 +1181,10 @@ export default function Settings({ agent, active }: Props) {
                 </h3>
                 <p className="text-xs leading-relaxed text-slate-400">
                   Prompt full body của người mà không chọn ảnh tham chiếu
-                  thì app tự lấy ngẫu nhiên 1 ảnh trong kho làm Picture 1
-                  — ảnh toàn thân có tham chiếu chân dung thì da sạch.
-                  Prompt động vật không bị gắn. Thả ảnh chân dung cận mặt
-                  vào thư mục kho.
+                  thì app tự chuẩn bị 1 ảnh close-up làm Picture 1 — ảnh
+                  toàn thân có tham chiếu chân dung thì da sạch. Nguồn
+                  close-up chọn ở dưới: tạo mới từ prompt hoặc bốc từ
+                  kho. Prompt động vật không bị gắn.
                 </p>
                 <div className="mt-3 flex items-center gap-2">
                   <input
@@ -1200,7 +1200,7 @@ export default function Settings({ agent, active }: Props) {
                     Tự gắn ảnh close-up khi prompt full body
                   </label>
                 </div>
-                <div className="mt-3">
+                                <div className="mt-3">
                   <label className={labelCls} htmlFor="closeupPoolDir">
                     Thư mục kho
                   </label>
@@ -1539,7 +1539,7 @@ export default function Settings({ agent, active }: Props) {
               <h2 className="mb-4 text-lg font-bold">About</h2>
               <div className="mb-4 rounded-xl border border-slate-800 bg-slate-900 p-4">
                 <h3 className="mb-1 text-sm font-semibold">
-                  Xưởng Ảnh H3{appVersion ? ` — v${appVersion}` : ''}
+                  LAFDEV AI IMAGES TOOL{appVersion ? ` (V${appVersion})` : ''}
                 </h3>
                 <p className="text-xs leading-relaxed text-slate-400">
                   App desktop tạo ảnh bằng workflow MiniMax H3 trên ComfyUI

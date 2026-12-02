@@ -101,6 +101,12 @@ export default function App() {
     freeTimer.current = window.setTimeout(() => setFreeMsg(null), 4000)
   }
 
+  useEffect(() => {
+    document.title = info
+      ? `LAFDEV AI IMAGES TOOL (V${info.version})`
+      : 'LAFDEV AI IMAGES TOOL'
+  }, [info])
+
   const cuda = status?.devices?.find((d) => d.type === 'cuda') ??
     status?.devices?.[0]
   // VRAM ưu tiên số nvidia-smi (driver, sống theo card); số ComfyUI
@@ -121,14 +127,6 @@ export default function App() {
           >
             <Home size={18} />
           </button>
-          <div className="text-sm font-bold leading-tight">
-            Xưởng Ảnh H3
-            {info ? (
-              <span className="ml-1 text-xs font-normal text-slate-400">
-                v{info.version}
-              </span>
-            ) : null}
-          </div>
         </div>
 
         <nav className="flex items-center gap-1">
@@ -150,7 +148,7 @@ export default function App() {
                 : 'text-slate-300 hover:bg-slate-800'
             }`}
           >
-            <Wand2 size={15} /> Xưởng Edit / Chỉnh sửa
+            <Wand2 size={15} /> Xưởng chỉnh sửa
           </button>
         </nav>
 

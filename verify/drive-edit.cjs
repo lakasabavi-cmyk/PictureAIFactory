@@ -163,11 +163,11 @@ async function main() {
     })
     await waitFor(async () => {
       const t = await bodyText()
-      return t && t.includes('Xưởng Ảnh H3') ? true : null
+      return t && t.includes('Xưởng tạo ảnh') ? true : null
     }, 30000, 'header')
 
     // 1. Mở tab Sửa ảnh
-    await clickText('Xưởng Edit / Chỉnh sửa')
+    await clickText('Xưởng chỉnh sửa')
     await waitFor(async () => {
       const t = await bodyText()
       return t.includes('Phục hồi ảnh cũ') ? true : null

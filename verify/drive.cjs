@@ -135,12 +135,12 @@ async function main() {
     const headerText = await waitFor(
       async () => {
         const t = await evalJs('document.body.innerText')
-        return t && t.includes('Xưởng Ảnh H3') ? t.slice(0, 400) : null
+        return t && t.includes('Xưởng tạo ảnh') ? t.slice(0, 400) : null
       },
       30000,
-      'header Xưởng Ảnh H3'
+      'header Xưởng tạo ảnh'
     )
-    check('App mở lên, header Xưởng Ảnh H3', true, headerText.replace(/\n/g, ' | ').slice(0, 160))
+    check('App mở lên, header Xưởng tạo ảnh', true, headerText.replace(/\n/g, ' | ').slice(0, 160))
     // Header hiện VRAM đã dùng/tổng (tính từ torch_vram_total/free của stub
     // /system_stats: 8 GB tổng − 6 GB trống = 2 GB đã dùng) + slot nhiệt độ
     // GPU "—" (máy verify không có NVIDIA — đường này phải hiện "—" chứ
