@@ -1,37 +1,50 @@
 /**
  * Bố cục ghép ảnh (collage) — dùng chung cho UI (hình thu nhỏ chọn
- * bố cục) và pipeline ghép phía main. Mỗi bố cục là danh sách ô
- * [x, y, w, h] theo tỉ lệ 0..1 của khung kết quả; thứ tự ô khớp thứ
- * tự ảnh nguồn.
+ * bố cục) và pipeline ghép phía main. Mỗi số ảnh 2–9 có 5 mẫu khung
+ * dọc + 5 mẫu khung ngang (Hung chốt 02/12/2026). Mỗi mẫu là danh
+ * sách ô [x, y, w, h] theo tỉ lệ 0..1 của khung kết quả; thứ tự ô
+ * khớp thứ tự ảnh nguồn. Mẫu tham khảo các họ bố cục phổ biến trên
+ * GitHub (hero + vệ tinh, chữ L, kim tự tháp, lệch bất đối xứng,
+ * lưới contact sheet, dải story).
  */
 
 export type CollageRect = [number, number, number, number]
+export type CollageOrientation = 'portrait' | 'landscape'
 
 export type CollageLayout = {
   id: string
   name: string
   count: number
+  orientation: CollageOrientation
   rects: CollageRect[]
 }
 
-function grid(cols: number, rows: number): CollageRect[] {
+/** Hàng ngang: counts[i] ô ở hàng i, heights tỉ lệ chiều cao từng hàng. */
+function rowsLayout(counts: number[], heights?: number[]): CollageRect[] {
+  const hs = heights ?? counts.map(() => 1)
+  const total = hs.reduce((a, b) => a + b, 0)
   const out: CollageRect[] = []
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      out.push([c / cols, r / rows, 1 / cols, 1 / rows])
-    }
-  }
+  let y = 0
+  counts.forEach((n, r) => {
+    const h = hs[r] / total
+    for (let c = 0; c < n; c++) out.push([c / n, y, 1 / n, h])
+    y += h
+  })
   return out
 }
 
-/** Một hàng ngang `n` ô bằng nhau trong dải [y, y+h]. */
-function rowOf(n: number, y: number, h: number): CollageRect[] {
-  return Array.from({ length: n }, (_, i) => [i / n, y, 1 / n, h])
-}
-
-/** Một cột dọc `n` ô bằng nhau trong dải [x, x+w]. */
-function colOf(n: number, x: number, w: number): CollageRect[] {
-  return Array.from({ length: n }, (_, i) => [x, i / n, w, 1 / n])
+/** Cột dọc: counts[i] ô ở cột i, widths tỉ lệ chiều rộng từng cột. */
+function colsLayout(counts: number[], widths?: number[]): CollageRect[] {
+  const ws = widths ?? counts.map(() => 1)
+  const total = ws.reduce((a, b) => a + b, 0)
+  const out: CollageRect[] = []
+  let x = 0
+  counts.forEach((n, c) => {
+    const w = ws[c] / total
+    for (let r = 0; r < n; r++) out.push([x, r / n, w, 1 / n])
+    x += w
+  })
+  return out
 }
 
 /** Lưới cols×rows trong vùng [x,y,w,h]. */
@@ -52,150 +65,153 @@ function gridIn(
   return out
 }
 
+/** Một hàng `n` ô trong vùng [x,y,w,h]. */
+function rowIn(n: number, x: number, y: number, w: number, h: number): CollageRect[] {
+  return Array.from({ length: n }, (_, i) => [x + (i * w) / n, y, w / n, h])
+}
+
+/** Lật ngang (hero trái -> hero phải, giữ thứ tự ảnh). */
+function mirrorX(rects: CollageRect[]): CollageRect[] {
+  const mirrored = rects.map(
+    ([x, y, w, h]): CollageRect => [1 - x - w, y, w, h]
+  )
+  // Giữ ảnh chính (ô đầu) đứng đầu, các ô vệ tinh xếp lại theo thứ
+  // tự đọc trái->phải, trên->dưới để đánh số tự nhiên.
+  const [hero, ...rest] = mirrored
+  rest.sort((a, b) => a[1] - b[1] || a[0] - b[0])
+  return [hero, ...rest]
+}
+
+const P = 'portrait' as const
+const L = 'landscape' as const
+
+function lay(
+  id: string,
+  name: string,
+  orientation: CollageOrientation,
+  rects: CollageRect[]
+): CollageLayout {
+  return { id, name, count: rects.length, orientation, rects }
+}
+
 export const COLLAGE_LAYOUTS: CollageLayout[] = [
-  // 2 ảnh
-  { id: '2-ngang', name: 'Hai ảnh ngang', count: 2, rects: grid(2, 1) },
-  { id: '2-doc', name: 'Hai ảnh dọc', count: 2, rects: grid(1, 2) },
-  {
-    id: '2-lon-trai',
-    name: 'Lớn trái, nhỏ phải',
-    count: 2,
-    rects: [
-      [0, 0, 0.67, 1],
-      [0.67, 0, 0.33, 1],
-    ],
-  },
-  {
-    id: '2-lon-tren',
-    name: 'Lớn trên, nhỏ dưới',
-    count: 2,
-    rects: [
-      [0, 0, 1, 0.67],
-      [0, 0.67, 1, 0.33],
-    ],
-  },
-  // 3 ảnh
-  {
-    id: '3-lon-trai',
-    name: 'Một lớn, hai phải',
-    count: 3,
-    rects: [[0, 0, 0.6, 1], ...colOf(2, 0.6, 0.4)],
-  },
-  {
-    id: '3-lon-phai',
-    name: 'Một lớn, hai trái',
-    count: 3,
-    rects: [[0.4, 0, 0.6, 1], ...colOf(2, 0, 0.4)],
-  },
-  {
-    id: '3-lon-tren',
-    name: 'Một lớn, hai dưới',
-    count: 3,
-    rects: [[0, 0, 1, 0.6], ...rowOf(2, 0.6, 0.4)],
-  },
-  { id: '3-ngang', name: 'Ba cột', count: 3, rects: grid(3, 1) },
-  { id: '3-doc', name: 'Ba hàng', count: 3, rects: grid(1, 3) },
-  // 4 ảnh
-  { id: '4-luoi', name: 'Lưới 2×2', count: 4, rects: grid(2, 2) },
-  {
-    id: '4-lon-trai',
-    name: 'Một lớn, ba phải',
-    count: 4,
-    rects: [[0, 0, 0.55, 1], ...colOf(3, 0.55, 0.45)],
-  },
-  {
-    id: '4-lon-tren',
-    name: 'Một lớn, ba dưới',
-    count: 4,
-    rects: [[0, 0, 1, 0.55], ...rowOf(3, 0.55, 0.45)],
-  },
-  { id: '4-ngang', name: 'Bốn cột', count: 4, rects: grid(4, 1) },
-  { id: '4-doc', name: 'Bốn hàng', count: 4, rects: grid(1, 4) },
-  // 5 ảnh
-  {
-    id: '5-lon-trai',
-    name: 'Một lớn, bốn phải',
-    count: 5,
-    rects: [[0, 0, 0.5, 1], ...gridIn(2, 2, 0.5, 0, 0.5, 1)],
-  },
-  {
-    id: '5-lon-tren',
-    name: 'Một lớn, bốn dưới',
-    count: 5,
-    rects: [[0, 0, 1, 0.55], ...rowOf(4, 0.55, 0.45)],
-  },
-  {
-    id: '5-tren2-duoi3',
-    name: 'Trên 2, dưới 3',
-    count: 5,
-    rects: [...rowOf(2, 0, 0.5), ...rowOf(3, 0.5, 0.5)],
-  },
-  {
-    id: '5-tren3-duoi2',
-    name: 'Trên 3, dưới 2',
-    count: 5,
-    rects: [...rowOf(3, 0, 0.5), ...rowOf(2, 0.5, 0.5)],
-  },
-  // 6 ảnh
-  { id: '6-luoi32', name: 'Lưới 3×2', count: 6, rects: grid(3, 2) },
-  { id: '6-luoi23', name: 'Lưới 2×3', count: 6, rects: grid(2, 3) },
-  {
-    id: '6-lon-trai',
-    name: 'Một lớn, năm phải',
-    count: 6,
-    rects: [
-      [0, 0, 0.5, 1],
-      ...rowOf(2, 0, 1 / 3).map(
-        (r): CollageRect => [0.5 + r[0] / 2, r[1], r[2] / 2, r[3]]
-      ),
-      ...rowOf(2, 1 / 3, 1 / 3).map(
-        (r): CollageRect => [0.5 + r[0] / 2, r[1], r[2] / 2, r[3]]
-      ),
-      [0.5, 2 / 3, 0.5, 1 / 3],
-    ],
-  },
-  // 7 ảnh
-  {
-    id: '7-lon-trai',
-    name: 'Một lớn, sáu phải',
-    count: 7,
-    rects: [[0, 0, 0.45, 1], ...gridIn(2, 3, 0.45, 0, 0.55, 1)],
-  },
-  {
-    id: '7-tren3-duoi4',
-    name: 'Trên 3, dưới 4',
-    count: 7,
-    rects: [...rowOf(3, 0, 0.5), ...rowOf(4, 0.5, 0.5)],
-  },
-  {
-    id: '7-tren4-duoi3',
-    name: 'Trên 4, dưới 3',
-    count: 7,
-    rects: [...rowOf(4, 0, 0.5), ...rowOf(3, 0.5, 0.5)],
-  },
-  // 8 ảnh
-  { id: '8-luoi42', name: 'Lưới 4×2', count: 8, rects: grid(4, 2) },
-  { id: '8-luoi24', name: 'Lưới 2×4', count: 8, rects: grid(2, 4) },
-  {
-    id: '8-lon-trai',
-    name: 'Một lớn, bảy phải',
-    count: 8,
-    rects: [
-      [0, 0, 0.4, 1],
-      ...gridIn(2, 2, 0.4, 0, 0.6, 2 / 3),
-      ...rowOf(3, 2 / 3, 1 / 3).map(
-        (r): CollageRect => [0.4 + r[0] * 0.6, r[1], r[2] * 0.6, r[3]]
-      ),
-    ],
-  },
-  // 9 ảnh
-  { id: '9-luoi33', name: 'Lưới 3×3', count: 9, rects: grid(3, 3) },
-  {
-    id: '9-lon-trai',
-    name: 'Một lớn, tám phải',
-    count: 9,
-    rects: [[0, 0, 0.4, 1], ...gridIn(2, 4, 0.4, 0, 0.6, 1)],
-  },
+  // ---- 2 ảnh ----
+  lay('p2-1', 'Hai hàng đều', P, rowsLayout([1, 1])),
+  lay('p2-2', 'Lớn trên', P, rowsLayout([1, 1], [65, 35])),
+  lay('p2-3', 'Lớn dưới', P, rowsLayout([1, 1], [35, 65])),
+  lay('p2-4', 'Hai cột dọc', P, colsLayout([1, 1])),
+  lay('p2-5', 'Lệch cột', P, colsLayout([1, 1], [62, 38])),
+  lay('l2-1', 'Hai cột đều', L, colsLayout([1, 1])),
+  lay('l2-2', 'Lớn trái', L, colsLayout([1, 1], [65, 35])),
+  lay('l2-3', 'Lớn phải', L, colsLayout([1, 1], [35, 65])),
+  lay('l2-4', 'Hai hàng', L, rowsLayout([1, 1])),
+  lay('l2-5', 'Lệch hàng', L, rowsLayout([1, 1], [62, 38])),
+  // ---- 3 ảnh ----
+  lay('p3-1', 'Ba hàng đều', P, rowsLayout([1, 1, 1])),
+  lay('p3-2', 'Lớn trên, hai dưới', P, rowsLayout([1, 2], [55, 45])),
+  lay('p3-3', 'Hai trên, lớn dưới', P, rowsLayout([2, 1], [45, 55])),
+  lay('p3-4', 'Lớn giữa', P, rowsLayout([1, 1, 1], [25, 50, 25])),
+  lay('p3-5', 'Lớn trái, hai phải', P, colsLayout([1, 2], [55, 45])),
+  lay('l3-1', 'Ba cột đều', L, colsLayout([1, 1, 1])),
+  lay('l3-2', 'Lớn trái, hai phải', L, colsLayout([1, 2], [55, 45])),
+  lay('l3-3', 'Lớn phải, hai trái', L, colsLayout([2, 1], [45, 55])),
+  lay('l3-4', 'Lớn giữa', L, colsLayout([1, 1, 1], [25, 50, 25])),
+  lay('l3-5', 'Lớn trên, hai dưới', L, rowsLayout([1, 2], [55, 45])),
+  // ---- 4 ảnh ----
+  lay('p4-1', 'Lưới 2×2', P, rowsLayout([2, 2])),
+  lay('p4-2', 'Lớn trên, ba dưới', P, rowsLayout([1, 3], [52, 48])),
+  lay('p4-3', 'Ba trên, lớn dưới', P, rowsLayout([3, 1], [48, 52])),
+  lay('p4-4', 'Bốn hàng', P, rowsLayout([1, 1, 1, 1])),
+  lay('p4-5', 'Lớn trái, ba phải', P, colsLayout([1, 3], [52, 48])),
+  lay('l4-1', 'Lưới 2×2', L, rowsLayout([2, 2])),
+  lay('l4-2', 'Lớn trái, ba phải', L, colsLayout([1, 3], [52, 48])),
+  lay('l4-3', 'Lớn phải, ba trái', L, colsLayout([3, 1], [48, 52])),
+  lay('l4-4', 'Bốn cột', L, colsLayout([1, 1, 1, 1])),
+  lay('l4-5', 'Lớn trên, ba dưới', L, rowsLayout([1, 3], [52, 48])),
+  // ---- 5 ảnh ----
+  lay('p5-1', 'Lớn trên, bốn dưới', P, rowsLayout([1, 2, 2], [46, 27, 27])),
+  lay('p5-2', 'Bốn trên, lớn dưới', P, rowsLayout([2, 2, 1], [27, 27, 46])),
+  lay('p5-3', 'Trên 2, dưới 3', P, rowsLayout([2, 3])),
+  lay('p5-4', 'Trên 3, dưới 2', P, rowsLayout([3, 2])),
+  lay('p5-5', 'Chữ L', P, [
+    [0, 0, 0.6, 0.55],
+    [0.6, 0, 0.4, 0.55],
+    ...rowIn(3, 0, 0.55, 1, 0.45),
+  ]),
+  lay('l5-1', 'Lớn trái, bốn phải', L, [[0, 0, 0.5, 1], ...gridIn(2, 2, 0.5, 0, 0.5, 1)]),
+  lay('l5-2', 'Lớn phải, bốn trái', L, mirrorX([[0, 0, 0.5, 1], ...gridIn(2, 2, 0.5, 0, 0.5, 1)])),
+  lay('l5-3', 'Trên 3, dưới 2', L, rowsLayout([3, 2])),
+  lay('l5-4', 'Trên 2, dưới 3', L, rowsLayout([2, 3])),
+  lay('l5-5', 'Năm cột', L, colsLayout([1, 1, 1, 1, 1])),
+  // ---- 6 ảnh ----
+  lay('p6-1', 'Lưới 2×3', P, rowsLayout([2, 2, 2])),
+  lay('p6-2', 'Lớn trên, năm dưới', P, rowsLayout([1, 2, 3], [40, 30, 30])),
+  lay('p6-3', 'Trên 3, dưới 3', P, rowsLayout([3, 3])),
+  lay('p6-4', 'Lớn trái, năm phải', P, [
+    [0, 0, 0.5, 1],
+    ...gridIn(2, 2, 0.5, 0, 0.5, 2 / 3),
+    [0.5, 2 / 3, 0.5, 1 / 3],
+  ]),
+  lay('p6-5', 'Kim tự tháp 1-2-3', P, rowsLayout([1, 2, 3])),
+  lay('l6-1', 'Lưới 3×2', L, rowsLayout([3, 3])),
+  lay('l6-2', 'Lớn trái, năm phải', L, [
+    [0, 0, 0.45, 1],
+    ...rowIn(2, 0.45, 0, 0.55, 0.5),
+    ...rowIn(3, 0.45, 0.5, 0.55, 0.5),
+  ]),
+  lay('l6-3', 'Lớn phải, năm trái', L, mirrorX([
+    [0, 0, 0.45, 1],
+    ...rowIn(2, 0.45, 0, 0.55, 0.5),
+    ...rowIn(3, 0.45, 0.5, 0.55, 0.5),
+  ])),
+  lay('l6-4', 'Sáu cột', L, colsLayout([1, 1, 1, 1, 1, 1])),
+  lay('l6-5', 'Kim tự tháp 1-2-3', L, colsLayout([1, 2, 3])),
+  // ---- 7 ảnh ----
+  lay('p7-1', 'Lớn trên, sáu dưới', P, rowsLayout([1, 3, 3], [46, 27, 27])),
+  lay('p7-2', 'Trên 3, dưới 4', P, rowsLayout([3, 4])),
+  lay('p7-3', 'Trên 4, dưới 3', P, rowsLayout([4, 3])),
+  lay('p7-4', 'Lớn trái, sáu phải', P, [[0, 0, 0.45, 1], ...gridIn(2, 3, 0.45, 0, 0.55, 1)]),
+  lay('p7-5', 'Hàng 1-3-3', P, rowsLayout([1, 3, 3])),
+  lay('l7-1', 'Lớn trái, sáu phải', L, [[0, 0, 0.4, 1], ...gridIn(3, 2, 0.4, 0, 0.6, 1)]),
+  lay('l7-2', 'Lớn phải, sáu trái', L, mirrorX([[0, 0, 0.4, 1], ...gridIn(3, 2, 0.4, 0, 0.6, 1)])),
+  lay('l7-3', 'Trên 4, dưới 3', L, rowsLayout([4, 3])),
+  lay('l7-4', 'Trên 3, dưới 4', L, rowsLayout([3, 4])),
+  lay('l7-5', 'Cột 1-3-3', L, colsLayout([1, 3, 3])),
+  // ---- 8 ảnh ----
+  lay('p8-1', 'Lưới 2×4', P, rowsLayout([2, 2, 2, 2])),
+  lay('p8-2', 'Lớn trên, bảy dưới', P, rowsLayout([1, 3, 4], [40, 30, 30])),
+  lay('p8-3', 'Trên 4, dưới 4', P, rowsLayout([4, 4])),
+  lay('p8-4', 'Lớn trái, bảy phải', P, [
+    [0, 0, 0.45, 1],
+    ...rowIn(2, 0.45, 0, 0.55, 1 / 3),
+    ...rowIn(2, 0.45, 1 / 3, 0.55, 1 / 3),
+    ...rowIn(3, 0.45, 2 / 3, 0.55, 1 / 3),
+  ]),
+  lay('p8-5', 'Hàng 2-3-3', P, rowsLayout([2, 3, 3])),
+  lay('l8-1', 'Lưới 4×2', L, rowsLayout([4, 4])),
+  lay('l8-2', 'Lớn trái, bảy phải', L, [
+    [0, 0, 0.4, 1],
+    ...gridIn(3, 2, 0.4, 0, 0.6, 2 / 3),
+    [0.4, 2 / 3, 0.6, 1 / 3],
+  ]),
+  lay('l8-3', 'Lớn phải, bảy trái', L, mirrorX([
+    [0, 0, 0.4, 1],
+    ...gridIn(3, 2, 0.4, 0, 0.6, 2 / 3),
+    [0.4, 2 / 3, 0.6, 1 / 3],
+  ])),
+  lay('l8-4', 'Tám cột', L, colsLayout([1, 1, 1, 1, 1, 1, 1, 1])),
+  lay('l8-5', 'Cột 2-3-3', L, colsLayout([2, 3, 3])),
+  // ---- 9 ảnh ----
+  lay('p9-1', 'Lưới 3×3', P, rowsLayout([3, 3, 3])),
+  lay('p9-2', 'Lớn trên, tám dưới', P, rowsLayout([1, 4, 4], [40, 30, 30])),
+  lay('p9-3', 'Lớn trái, tám phải', P, [[0, 0, 0.4, 1], ...gridIn(2, 4, 0.4, 0, 0.6, 1)]),
+  lay('p9-4', 'Kim tự tháp 1-4-4', P, rowsLayout([1, 4, 4])),
+  lay('p9-5', 'Hàng 2-3-4', P, rowsLayout([2, 3, 4])),
+  lay('l9-1', 'Lưới 3×3', L, rowsLayout([3, 3, 3])),
+  lay('l9-2', 'Lớn trái, tám phải', L, [[0, 0, 0.4, 1], ...gridIn(4, 2, 0.4, 0, 0.6, 1)]),
+  lay('l9-3', 'Lớn phải, tám trái', L, mirrorX([[0, 0, 0.4, 1], ...gridIn(4, 2, 0.4, 0, 0.6, 1)])),
+  lay('l9-4', 'Cột 2-3-4', L, colsLayout([2, 3, 4])),
+  lay('l9-5', 'Hàng 4-3-2', L, rowsLayout([4, 3, 2])),
 ]
 
 /** Lưới tự động cho số ảnh bất kỳ (hàng cuối giãn full chiều ngang). */
@@ -217,13 +233,18 @@ export function autoGridRects(count: number): CollageRect[] {
 
 export const AUTO_LAYOUT_ID = 'auto'
 
-/** Danh sách bố cục cho đúng số ảnh (kèm Lưới tự động ở cuối). */
-export function collageLayoutsFor(count: number): CollageLayout[] {
-  const list = COLLAGE_LAYOUTS.filter((l) => l.count === count)
-  return [
-    ...list,
-    { id: AUTO_LAYOUT_ID, name: 'Lưới tự động', count, rects: autoGridRects(count) },
-  ]
+/** 5 mẫu cho đúng số ảnh + hướng khung. */
+export function collageLayoutsFor(
+  count: number,
+  orientation: CollageOrientation
+): CollageLayout[] {
+  return COLLAGE_LAYOUTS.filter(
+    (l) => l.count === count && l.orientation === orientation
+  )
+}
+
+export function collageLayoutById(id: string): CollageLayout | undefined {
+  return COLLAGE_LAYOUTS.find((l) => l.id === id)
 }
 
 /** Ô ghép cho layoutId + số ảnh; không khớp thì rơi về lưới tự động. */
@@ -241,16 +262,19 @@ export function collageLayoutName(layoutId: string, count: number): string {
   )
 }
 
-export const COLLAGE_ASPECTS: { value: string; label: string }[] = [
-  { value: '1:1', label: '1:1' },
-  { value: '4:5', label: '4:5' },
+export const COLLAGE_ASPECTS_PORTRAIT: { value: string; label: string }[] = [
   { value: '3:4', label: '3:4' },
+  { value: '4:5', label: '4:5' },
   { value: '9:16', label: '9:16' },
-  { value: '16:9', label: '16:9' },
-  { value: '3:2', label: '3:2' },
   { value: '2:3', label: '2:3' },
+  { value: '1:1', label: '1:1' },
+]
+
+export const COLLAGE_ASPECTS_LANDSCAPE: { value: string; label: string }[] = [
   { value: '4:3', label: '4:3' },
-  { value: 'first', label: 'Ảnh đầu' },
+  { value: '3:2', label: '3:2' },
+  { value: '16:9', label: '16:9' },
+  { value: '1:1', label: '1:1' },
 ]
 
 /** Kích thước khung kết quả từ tỉ lệ + cạnh dài (số chẵn). */

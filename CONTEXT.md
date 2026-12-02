@@ -206,3 +206,19 @@ File này là điểm vào cho tab mới. Đọc nó trước khi làm tiếp.
 - Kiểm chứng: drive-edit 35/35 (chọn mẫu Nháy mắt + Trầm ngâm +
   text 'playful tongue-out grin' → 3 kết quả, prompt đúng lựa
   chọn; panel có chip + ô thêm text).
+
+## v0.3.11 (02/12/2026) — Ghép ảnh: chọn số ảnh trước, 5 mẫu dọc + 5 mẫu ngang
+
+- Luồng Ghép ảnh đổi theo chốt của Hung: chọn **số ảnh ghép**
+  (2–9) trước, dựa trên số đó hiện **5 mẫu khung dọc + 5 mẫu khung
+  ngang** để chọn (80 mẫu cho 2–9 ảnh, tham khảo các họ bố cục phổ
+  biến trên GitHub: hero + vệ tinh, chữ L, kim tự tháp, lệch bất
+  đối xứng, lưới contact sheet, dải story). Hình thu nhỏ mẫu nhỏ
+  lại ~1/6 (lưới 6 cột, tên mẫu 8px + tooltip). Tỉ lệ khung hình
+  lọc theo hướng mẫu đã chọn (dọc: 3:4/4:5/9:16/2:3/1:1; ngang:
+  4:3/3:2/16:9/1:1). Kèm nút Lưới tự động.
+- Pipeline: collageCount quyết định số ảnh lấy (ảnh đầu), thiếu
+  ảnh thì báo rõ cần thêm bao nhiêu.
+- Kiểm chứng: drive-edit 36/36 (mẫu ngang 2×2 16:9; mẫu dọc Lớn
+  trên hai dưới ra 600×800; chọn 3 trong 4 ảnh nguồn chỉ dùng 3
+  ảnh đầu; panel có chọn số ảnh + mẫu dọc/ngang).

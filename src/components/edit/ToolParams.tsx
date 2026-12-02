@@ -3,9 +3,13 @@ import { FolderOpen, Loader2, ScanFace, Sparkles } from 'lucide-react'
 import type { EditToolId } from '../../types/ipc'
 import { CROP_RATIOS, EDIT_STYLES, EXPRESSION_LABELS } from '../../lib/editTools'
 import {
-  COLLAGE_ASPECTS,
+  AUTO_LAYOUT_ID,
+  COLLAGE_ASPECTS_LANDSCAPE,
+  COLLAGE_ASPECTS_PORTRAIT,
+  collageLayoutById,
   collageLayoutsFor,
   type CollageLayout,
+  type CollageOrientation,
 } from '../../lib/collageLayouts'
 import { editApi, editDataUrl, errText, baseName } from './api'
 import {
@@ -1036,7 +1040,8 @@ function ExpressionParams({
   )
 }
 
-/** Ghép ảnh: chọn tỉ lệ khung + bố cục có sẵn theo số ảnh. */
+/** Ghép ảnh: chọn số ảnh trước (2–9), rồi chọn mẫu bố cục khung
+ *  dọc/ngang (5 mẫu mỗi hướng), tỉ lệ khung theo hướng mẫu. */
 function CollageParams({
   params,
   setParam,
@@ -1050,54 +1055,104 @@ function CollageParams({
 }) {
   const num = (k: string, fb: number) => numParam(params, k, fb)
   const str = (k: string, fb = '') => strParam(params, k, fb)
-  const aspect = str('aspect', '1:1')
-  const layouts = collageLayoutsFor(Math.max(2, sourceCount))
-  const layoutId = str('layoutId', layouts[0].id)
-  const effective = layouts.find((l) => l.id === layoutId) ?? layouts[0]
-  // Số ảnh đổi làm bố cục đã chọn hết khớp -> tự chuyển bố cục đầu tiên.
+  const clampCount = (n: number) => Math.max(2, Math.min(9, n))
+  const count =
+    typeof params.collageCount === 'number'
+      ? clampCount(params.collageCount)
+      : clampCount(sourceCount || 2)
+  const portrait = collageLayoutsFor(count, 'portrait')
+  const landscape = collageLayoutsFor(count, 'landscape')
+  const layoutId = str('layoutId', portrait[0]?.id ?? AUTO_LAYOUT_ID)
+  const selected = collageLayoutById(layoutId)
+  const valid =
+    layoutId === AUTO_LAYOUT_ID || (selected && selected.count === count)
+  const orientation: CollageOrientation =
+    selected && selected.count === count ? selected.orientation : 'portrait'
+  const aspects =
+    orientation === 'portrait'
+      ? COLLAGE_ASPECTS_PORTRAIT
+      : COLLAGE_ASPECTS_LANDSCAPE
+  const aspect = str('aspect', orientation === 'portrait' ? '3:4' : '4:3')
+  // Bố cục/tỉ lệ hết khớp khi đổi số ảnh -> tự chỉnh về mẫu hợp lệ.
   useEffect(() => {
-    if (effective.id !== layoutId) setParam('layoutId', effective.id)
+    if (!valid && portrait[0]) setParam('layoutId', portrait[0].id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effective.id, layoutId])
-  const thumbRatio =
-    aspect === 'first'
-      ? '1 / 1'
-      : aspect.replace(':', ' / ')
+  }, [valid, count])
+  useEffect(() => {
+    if (!aspects.some((a) => a.value === aspect)) {
+      setParam('aspect', orientation === 'portrait' ? '3:4' : '4:3')
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orientation, aspect])
+  const pickLayout = (l: CollageLayout) => setParam('layoutId', l.id)
+  const group = (
+    label: string,
+    list: CollageLayout[],
+    ratio: string
+  ) => (
+    <Field label={label}>
+      <div className="grid grid-cols-6 gap-1.5">
+        {list.map((l) => (
+          <button
+            key={l.id}
+            type="button"
+            title={l.name}
+            onClick={() => pickLayout(l)}
+            className={`rounded-md border p-1 transition ${
+              layoutId === l.id
+                ? 'border-indigo-500 bg-indigo-500/15'
+                : 'border-slate-800 bg-slate-900 hover:border-slate-600'
+            }`}
+          >
+            <LayoutThumb layout={l} ratio={ratio} />
+            <span className="mt-0.5 block truncate text-center text-[8px] leading-tight text-slate-400">
+              {l.name}
+            </span>
+          </button>
+        ))}
+      </div>
+    </Field>
+  )
   return (
     <div className="space-y-3">
+      <Field label="Số ảnh ghép">
+        <ChoiceRow
+          options={[2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({
+            value: String(n),
+            label: String(n),
+          }))}
+          value={String(count)}
+          onChange={(v) => setParam('collageCount', Number(v))}
+        />
+        <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+          {sourceCount < count
+            ? `Đang có ${sourceCount} ảnh nguồn — cần thêm ${count - sourceCount} ảnh nữa.`
+            : sourceCount > count
+              ? `Đang có ${sourceCount} ảnh nguồn — sẽ dùng ${count} ảnh đầu.`
+              : mode === 'single'
+                ? 'Thêm ảnh ở phần Ảnh nguồn, số trong ô là thứ tự ảnh.'
+                : 'Số trong ô là thứ tự ảnh.'}
+        </p>
+      </Field>
+      {group('Mẫu khung dọc', portrait, '3 / 4')}
+      {group('Mẫu khung ngang', landscape, '4 / 3')}
+      <button
+        type="button"
+        onClick={() => setParam('layoutId', AUTO_LAYOUT_ID)}
+        className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+          layoutId === AUTO_LAYOUT_ID
+            ? 'bg-indigo-600 text-white'
+            : 'bg-slate-800 text-slate-400 hover:bg-slate-700 hover:text-slate-200'
+        }`}
+      >
+        Lưới tự động
+      </button>
       <Field label="Tỉ lệ khung hình">
         <ChoiceRow
-          options={COLLAGE_ASPECTS}
+          options={aspects}
           value={aspect}
           onChange={(v) => setParam('aspect', v)}
         />
-      </Field>
-      <Field
-        label={
-          sourceCount >= 2
-            ? `Bố cục cho ${sourceCount} ảnh`
-            : 'Bố cục (cần ít nhất 2 ảnh)'
-        }
-      >
-        <div className="grid grid-cols-3 gap-2">
-          {layouts.map((l) => (
-            <button
-              key={l.id}
-              type="button"
-              onClick={() => setParam('layoutId', l.id)}
-              className={`rounded-lg border p-1.5 text-left transition ${
-                effective.id === l.id
-                  ? 'border-indigo-500 bg-indigo-500/10'
-                  : 'border-slate-800 bg-slate-900 hover:border-slate-600'
-              }`}
-            >
-              <LayoutThumb layout={l} ratio={thumbRatio} />
-              <span className="mt-1 block truncate text-[10px] font-medium text-slate-300">
-                {l.name}
-              </span>
-            </button>
-          ))}
-        </div>
       </Field>
       <Field label="Kích thước ra (cạnh dài)">
         <ChoiceRow
@@ -1134,11 +1189,6 @@ function CollageParams({
           </div>
         </Field>
       </div>
-      <p className="text-[11px] leading-relaxed text-slate-500">
-        {mode === 'single'
-          ? 'Thêm ít nhất 2 ảnh ở phần Ảnh nguồn để ghép. Số trong ô là thứ tự ảnh.'
-          : 'Ghép tất cả ảnh đã chọn thành 1 ảnh kết quả. Số trong ô là thứ tự ảnh.'}
-      </p>
     </div>
   )
 }
@@ -1147,18 +1197,18 @@ function CollageParams({
 function LayoutThumb({ layout, ratio }: { layout: CollageLayout; ratio: string }) {
   return (
     <div
-      className="relative w-full overflow-hidden rounded bg-slate-950"
+      className="relative w-full overflow-hidden rounded-[3px] bg-slate-950"
       style={{ aspectRatio: ratio }}
     >
       {layout.rects.map((r, i) => (
         <div
           key={i}
-          className="absolute flex items-center justify-center rounded-[2px] bg-indigo-400/70 text-[9px] font-bold text-white"
+          className="absolute flex items-center justify-center rounded-[1px] bg-indigo-400/70 text-[7px] font-bold text-white"
           style={{
-            left: `calc(${r[0] * 100}% + 1px)`,
-            top: `calc(${r[1] * 100}% + 1px)`,
-            width: `calc(${r[2] * 100}% - 2px)`,
-            height: `calc(${r[3] * 100}% - 2px)`,
+            left: `calc(${r[0] * 100}% + 0.5px)`,
+            top: `calc(${r[1] * 100}% + 0.5px)`,
+            width: `calc(${r[2] * 100}% - 1px)`,
+            height: `calc(${r[3] * 100}% - 1px)`,
           }}
         >
           {i + 1}

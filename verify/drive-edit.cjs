@@ -330,7 +330,7 @@ async function main() {
     const near = (px, rgb) => rgb.every((v, i) => Math.abs(px[i] - v) <= 12)
     await evalJs(`window.api.edit.runImmediate(${JSON.stringify({
       toolId: 'collage', mode: 'single', sources: [cRed, cGreen, cBlue, cWhite],
-      params: { layoutId: '4-luoi', aspect: '16:9', outputLongEdge: 1024, gap: 0, bgColor: '#000000' },
+      params: { collageCount: 4, layoutId: 'l4-1', aspect: '16:9', outputLongEdge: 1024, gap: 0, bgColor: '#000000' },
       output,
     })})`)
     await waitFor(async () => {
@@ -347,23 +347,25 @@ async function main() {
       near(pixelAt(col1.resultPath, 768, 144), [0, 128, 0]) &&
       near(pixelAt(col1.resultPath, 256, 432), [0, 0, 255]) &&
       near(pixelAt(col1.resultPath, 768, 432), [255, 255, 255]))
-    // Bố cục 1 lớn + 2 phải, khung vuông
+    // Bố cục dọc Lớn trên + 2 dưới; chọn ghép 3 trong 4 ảnh nguồn
     await evalJs(`window.api.edit.runImmediate(${JSON.stringify({
-      toolId: 'collage', mode: 'single', sources: [cRed, cGreen, cBlue],
-      params: { layoutId: '3-lon-trai', aspect: '1:1', outputLongEdge: 600, gap: 0, bgColor: '#000000' },
+      toolId: 'collage', mode: 'single', sources: [cRed, cGreen, cBlue, cWhite],
+      params: { collageCount: 3, layoutId: 'p3-2', aspect: '3:4', outputLongEdge: 800, gap: 0, bgColor: '#000000' },
       output,
     })})`)
     await waitFor(async () => {
       const rs = await evalJs('window.api.edit.results()')
       const cs = (rs || []).filter((x) => x.toolId === 'collage' && (x.status === 'done' || x.status === 'failed'))
       return cs.length >= 2 ? true : null
-    }, 60000, 'ghép 1 lớn + 2 phải xong')
+    }, 60000, 'ghép dọc 3 ảnh xong')
     const col2 = (await evalJs('window.api.edit.results()')).filter((x) => x.toolId === 'collage')[0]
-    check('Ghép ảnh: bố cục 1 lớn + 2 phải đúng vị trí',
+    const wh2 = probeWH(col2.resultPath)
+    check('Ghép ảnh: mẫu dọc ra khung 3:4 (600x800)', wh2.w === 600 && wh2.h === 800, JSON.stringify(wh2))
+    check('Ghép ảnh: chọn 3 ảnh thì chỉ dùng 3 ảnh đầu, đúng vị trí',
       col2.status === 'done' &&
-      near(pixelAt(col2.resultPath, 150, 300), [255, 0, 0]) &&
-      near(pixelAt(col2.resultPath, 480, 150), [0, 128, 0]) &&
-      near(pixelAt(col2.resultPath, 480, 450), [0, 0, 255]),
+      near(pixelAt(col2.resultPath, 300, 200), [255, 0, 0]) &&
+      near(pixelAt(col2.resultPath, 150, 620), [0, 128, 0]) &&
+      near(pixelAt(col2.resultPath, 450, 620), [0, 0, 255]),
       JSON.stringify(col2 && col2.note))
 
     // Chụp panel Ghép ảnh để soi bộ chọn bố cục
@@ -371,7 +373,7 @@ async function main() {
     await new Promise((r) => setTimeout(r, 600))
     await screenshot('17-collage-layouts.png')
     const colText = await bodyText()
-    check('Ghép ảnh: panel có chọn tỉ lệ + bố cục', colText.includes('Tỉ lệ khung hình') && colText.includes('Bố cục'))
+    check('Ghép ảnh: panel có chọn số ảnh + mẫu dọc/ngang', colText.includes('Số ảnh ghép') && colText.includes('Mẫu khung dọc') && colText.includes('Mẫu khung ngang'))
     await clickText('Biểu cảm')
     await new Promise((r) => setTimeout(r, 600))
     await screenshot('18-expression-picker.png')

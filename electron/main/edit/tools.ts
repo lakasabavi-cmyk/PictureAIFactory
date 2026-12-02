@@ -344,6 +344,15 @@ export async function toolCollage(
   if (!layoutId) {
     return toolCollageLegacy(sources, params, out, gap, bg, runId)
   }
+  // Số ảnh ghép do người dùng chọn trước (2–9): lấy đúng số ảnh đầu,
+  // thiếu ảnh thì báo rõ thay vì ghép lệch bố cục.
+  const want = Math.max(2, Math.min(9, Math.round(num(params.collageCount, sources.length)) || sources.length))
+  if (sources.length < want) {
+    throw new Error(
+      `Ghép ${want} ảnh cần thêm ${want - sources.length} ảnh nguồn (đang có ${sources.length})`
+    )
+  }
+  sources = sources.slice(0, want)
   const sizes = await Promise.all(sources.map((s) => probeImageSize(s)))
   const { w: W, h: H } = collageCanvasSize(
     str(params.aspect, '1:1'),
