@@ -14,6 +14,7 @@ export {
 } from '../electron/main/edit/qwen'
 export { esrganModelSpec } from '../electron/main/edit/esrgan'
 export { getStatus } from '../electron/main/comfy'
+export { parseNvidiaSmiCsv, getGpuStats } from '../electron/main/gpustats'
 export {
   UPSCALE_SHARPEN,
   upscaleTargetFor,

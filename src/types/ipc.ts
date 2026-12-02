@@ -130,6 +130,10 @@ export type ComfyStatusInfo = {
   /** Nhiệt độ GPU °C (nvidia-smi, main process); null = không có NVIDIA
    *  (UI hiện "—"). */
   gpuTempC?: number | null
+  /** VRAM/tải GPU từ nvidia-smi (driver) — ưu tiên hơn số ComfyUI. */
+  gpuVramUsed?: number
+  gpuVramTotal?: number
+  gpuUtilPercent?: number
 }
 
 export type OutputFileInfo = {

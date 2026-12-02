@@ -103,8 +103,10 @@ export default function App() {
 
   const cuda = status?.devices?.find((d) => d.type === 'cuda') ??
     status?.devices?.[0]
-  const vramUsed = cuda?.vram_used
-  const vramTotal = cuda?.vram_total
+  // VRAM ưu tiên số nvidia-smi (driver, sống theo card); số ComfyUI
+  // chỉ là dự phòng khi máy không có nvidia-smi.
+  const vramUsed = status?.gpuVramUsed ?? cuda?.vram_used
+  const vramTotal = status?.gpuVramTotal ?? cuda?.vram_total
   const online = status?.online ?? false
 
   return (
@@ -167,7 +169,7 @@ export default function App() {
                 : '—'}
             </span>
           </span>
-          <span title="VRAM GPU (ComfyUI)">
+          <span title="VRAM GPU (nvidia-smi)">
             VRAM{' '}
             <span className="font-semibold text-slate-100">
               {vramUsed != null && vramTotal
@@ -175,10 +177,13 @@ export default function App() {
                 : '—'}
             </span>
           </span>
-          <span title="Nhiệt độ GPU (nvidia-smi)">
+          <span title="Tải GPU và nhiệt độ (nvidia-smi)">
             GPU{' '}
             <span className="font-semibold text-slate-100">
-              {status?.gpuTempC != null ? `${status.gpuTempC}°C` : '—'}
+              {status?.gpuUtilPercent != null
+                ? `${status.gpuUtilPercent}%`
+                : '—'}
+              {status?.gpuTempC != null ? ` · ${status.gpuTempC}°C` : ''}
             </span>
           </span>
           <button

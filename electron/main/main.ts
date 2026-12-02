@@ -13,6 +13,7 @@ import path from 'node:path'
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { isDev } from './utils'
+import { getGpuStats } from './gpustats'
 import {
   agentStyleBrief,
   styleFolder,
@@ -431,59 +432,22 @@ ipcMain.handle('comfy:status', async (): Promise<ComfyStatusInfo> => {
   const settings = loadSettings()
   const s = await getStatus(settings.comfyUrl)
   // Local machine stats (this PC runs ComfyUI too): CPU % sampled between
-  // calls, RAM used/total from the OS.
+  // calls, RAM used/total from the OS. VRAM/tải/nhiệt GPU đọc thẳng
+  // nvidia-smi (gpustats.ts, cách VideoAI Studio) — số VRAM suy từ
+  // /system_stats của ComfyUI đứng im khi card chạy nặng.
   const cpu = sampleCpuPercent()
-  const gpuTempC = await getGpuTempC()
+  const gpu = await getGpuStats()
   return {
     ...s,
     cpuPercent: cpu,
     ramTotal: os.totalmem(),
     ramUsed: os.totalmem() - os.freemem(),
-    gpuTempC,
+    gpuTempC: gpu?.tempC ?? null,
+    gpuVramUsed: gpu?.vramUsedBytes,
+    gpuVramTotal: gpu?.vramTotalBytes,
+    gpuUtilPercent: gpu?.utilPercent,
   }
 })
-
-// --- Nhiệt độ GPU (nvidia-smi) — ComfyUI /system_stats không có nhiệt độ.
-// Chỉ chạy trên máy có NVIDIA: vắng/lỗi -> null, UI hiện "—", không crash,
-// không toast, không làm hỏng các thông số khác. Cache 5s (poll status mỗi
-// 2s) và nhớ trạng thái "không có nvidia-smi" 60s để không spawn tiến
-// trình lỗi liên tục.
-let gpuTempCache: { at: number; value: number | null } | null = null
-let gpuTempMissingUntil = 0
-
-function getGpuTempC(): Promise<number | null> {
-  const now = Date.now()
-  if (gpuTempCache && now - gpuTempCache.at < 5000) {
-    return Promise.resolve(gpuTempCache.value)
-  }
-  if (now < gpuTempMissingUntil) return Promise.resolve(null)
-  return new Promise((resolve) => {
-    execFile(
-      'nvidia-smi',
-      ['--query-gpu=temperature.gpu', '--format=csv,noheader,nounits'],
-      { timeout: 5000, windowsHide: true },
-      (err, stdout) => {
-        if (err) {
-          // ENOENT = không có nvidia-smi / không có card NVIDIA.
-          if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-            gpuTempMissingUntil = Date.now() + 60000
-          }
-          gpuTempCache = { at: Date.now(), value: null }
-          resolve(null)
-          return
-        }
-        const first = String(stdout)
-          .split('\n')
-          .map((s) => s.trim())
-          .find(Boolean)
-        const temp = first != null ? Number.parseInt(first, 10) : NaN
-        const value = Number.isFinite(temp) ? temp : null
-        gpuTempCache = { at: Date.now(), value }
-        resolve(value)
-      }
-    )
-  })
-}
 
 // --- CPU usage sampler (node:os has no instant %; diff two samples) ---
 let lastCpu: { idle: number; total: number; at: number } | null = null
