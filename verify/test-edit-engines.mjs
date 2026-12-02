@@ -21,7 +21,7 @@ execFileSync(
   'npx',
   [
     'esbuild',
-    'verify/.tmp/entry.ts',
+    'verify/entry.ts',
     '--bundle',
     '--platform=node',
     '--format=cjs',

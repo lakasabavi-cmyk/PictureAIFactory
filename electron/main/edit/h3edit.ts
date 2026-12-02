@@ -137,7 +137,7 @@ export const FIXED_PROMPTS = {
   expand:
     'Extend the reference image into the blank border areas, continuing the scene seamlessly with matching light, color and detail. Keep the original central image unchanged. Photorealistic.',
   retouch:
-    'Retouch this face photo: smooth the skin, remove blemishes, dark spots and under-eye bags, keep natural skin pores and fine texture, keep the same person, same face shape, same expression and same lighting. Photorealistic, smooth clear skin.',
+    'Retouch this face photo gently: even out the skin tone, reduce blemishes, dark spots and under-eye bags, keep natural skin pores, fine texture and grain — the skin must stay realistic, never plastic or airbrushed. Keep the same person, same face shape, same expression and same lighting. Photorealistic, smooth clear skin, soft even complexion.',
   variant:
     'Create a new variation of the reference image with a slightly different composition and mood, keeping the same subject and identity. Photorealistic, smooth clear skin.',
   blendBg:
@@ -461,24 +461,75 @@ async function compositeCrop(opts: {
   return out
 }
 
-/** Mask lông vũ hình chữ nhật bo mềm cho vùng crop mặt. */
-async function featherRectMask(w: number, h: number, runId?: string): Promise<string> {
-  const inset = Math.round(Math.min(w, h) * 0.1)
-  const sigma = Math.max(2, Math.round(Math.min(w, h) * 0.06))
+/**
+ * Mask lông vũ hình elip ôm khuôn mặt (thay mask chữ nhật — góc vuông
+ * của mask cũ lộ viền khi ghép). Tâm/bán kính theo tọa độ trong crop;
+ * mép chuyển dần bằng smoothstep trên dải lông vũ rộng ~40% bán kính nhỏ.
+ */
+export async function featherEllipseMask(
+  w: number,
+  h: number,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  runId?: string
+): Promise<string> {
+  const feather = Math.max(4, Math.min(rx, ry) * 0.4)
+  const buf = Buffer.alloc(w * h)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const d = Math.hypot((x - cx) / rx, (y - cy) / ry)
+      // Khoảng cách xấp xỉ tới biên elip theo pixel dọc hướng bán kính nhỏ.
+      const distPx = (d - 1) * Math.min(rx, ry)
+      const t = Math.max(0, Math.min(1, 0.5 - distPx / feather))
+      const s = t * t * (3 - 2 * t)
+      buf[y * w + x] = Math.round(s * 255)
+    }
+  }
   const out = tmpFile()
   await runFfmpeg(
     [
       '-y', '-v', 'error',
-      '-f', 'lavfi',
-      '-i', `color=c=black:s=${w}x${h}`,
-      '-vf',
-      `drawbox=x=${inset}:y=${inset}:w=${w - inset * 2}:h=${h - inset * 2}:color=white:t=fill,gblur=sigma=${sigma},format=gray`,
+      '-f', 'rawvideo',
+      '-pix_fmt', 'gray',
+      '-s', `${w}x${h}`,
+      '-i', '-',
       '-frames:v', '1',
       out,
     ],
-    { runId }
+    { runId, input: buf }
   )
   return out
+}
+
+/**
+ * Trả lại chi tiết tần số cao của ảnh gốc lên bản đã mịn da
+ * (tách tần số: out = bản mịn + (gốc − gốc đã mờ) × k) — lỗ chân lông
+ * và hạt da gốc quay lại, hết cảm giác da nhựa/mịn quá mức.
+ */
+export async function reinjectDetail(
+  origPath: string,
+  smoothedPath: string,
+  k: number,
+  runId?: string
+): Promise<string> {
+  const { width: w, height: h } = await probeImageSize(smoothedPath)
+  const blurred = tmpFile()
+  await applyFilter(origPath, blurred, 'gblur=sigma=2', { runId })
+  const [orig, blur, smooth] = await Promise.all([
+    readRawRgbSized(origPath, w, h, { runId }),
+    readRawRgbSized(blurred, w, h, { runId }),
+    readRawRgbSized(smoothedPath, w, h, { runId }),
+  ])
+  const out = Buffer.alloc(w * h * 3)
+  for (let i = 0; i < out.length; i++) {
+    const v = smooth[i] + (orig[i] - blur[i]) * k
+    out[i] = Math.max(0, Math.min(255, Math.round(v)))
+  }
+  const outPath = tmpFile()
+  await writeRawRgb(out, w, h, outPath, { runId })
+  return outPath
 }
 
 /**
@@ -593,7 +644,7 @@ async function runH3Once(
 }
 
 /** Điều chỉnh răng/mắt/bóng dầu bằng JS trên vùng mặt (sau khi H3 mịn da). */
-async function applyFaceDetailAdjustments(opts: {
+export async function applyFaceDetailAdjustments(opts: {
   image: string
   faces: Awaited<ReturnType<typeof detectFacesDetailed>>
   teeth: number
@@ -630,6 +681,25 @@ async function applyFaceDetailAdjustments(opts: {
     const t = Math.max(0, Math.min(1, (v - lo) / (hi - lo)))
     return t * t * (3 - 2 * t)
   }
+  /**
+   * Trọng số elip mềm: 1 ở trong, 0 ở ngoài, chuyển dần trên dải
+   * lông vũ `feather` px quanh biên — thay các vùng cắt cứng
+   * (tròn/chữ nhật) trước đây, chính là nguồn gốc quầng viền
+   * quanh mắt và miệng.
+   */
+  const softEllipse = (
+    x: number,
+    y: number,
+    cx: number,
+    cy: number,
+    rx: number,
+    ry: number,
+    feather: number
+  ) => {
+    const d = Math.hypot((x - cx) / rx, (y - cy) / ry)
+    const distPx = (d - 1) * Math.min(rx, ry)
+    return smooth(-distPx, -feather / 2, feather / 2)
+  }
   for (const face of opts.faces) {
     const fx = face.box.x * W - rx
     const fy = face.box.y * H - ry
@@ -661,33 +731,37 @@ async function applyFaceDetailAdjustments(opts: {
         const luma = 0.299 * r + 0.587 * g + 0.114 * b
         const satv = Math.max(r, g, b) - Math.min(r, g, b)
         // Bóng dầu: vùng da chói (sáng cao, bão hòa thấp) → hạ luma.
+        // Vùng tránh mắt/miệng là elip MỀM: trọng số hạ dần về 0 khi
+        // tiến vào mắt/miệng, không còn biên cứng tạo quầng.
         if (kOil > 0) {
-          const inEye =
-            Math.hypot(x - lm[0].x, y - lm[0].y) < eyeR * 1.7 ||
-            Math.hypot(x - lm[1].x, y - lm[1].y) < eyeR * 1.7
-          const inMouth =
-            Math.abs(x - mouthCx) < mouthW * 0.6 &&
-            Math.abs(y - mouthCy) < mouthW * 0.3
-          if (!inEye && !inMouth) {
-            const w = smooth(luma, 175, 235) * (1 - smooth(satv, 40, 90))
-            if (w > 0) {
-              const target = 175
-              const f = 1 - ((luma - target) / Math.max(1, luma)) * 0.55 * kOil * w
-              r *= f
-              g *= f
-              b *= f
-            }
+          const eyeGuard = Math.max(
+            softEllipse(x, y, lm[0].x, lm[0].y, eyeR * 1.45, eyeR * 1.05, eyeR * 0.9),
+            softEllipse(x, y, lm[1].x, lm[1].y, eyeR * 1.45, eyeR * 1.05, eyeR * 0.9)
+          )
+          const mouthGuard = softEllipse(
+            x, y, mouthCx, mouthCy, mouthW * 0.58, mouthW * 0.34, mouthW * 0.42
+          )
+          const w =
+            smooth(luma, 175, 235) *
+            (1 - smooth(satv, 40, 90)) *
+            (1 - eyeGuard) *
+            (1 - mouthGuard)
+          if (w > 0) {
+            const target = 175
+            const f = 1 - ((luma - target) / Math.max(1, luma)) * 0.55 * kOil * w
+            r *= f
+            g *= f
+            b *= f
           }
         }
-        // Trắng răng: hộp quanh miệng, pixel vàng + sáng → khử vàng, tăng sáng.
+        // Trắng răng: elip mềm quanh miệng, pixel vàng + sáng → khử vàng.
         if (kTeeth > 0) {
-          const inTeeth =
-            Math.abs(x - mouthCx) < mouthW * 0.52 &&
-            Math.abs(y - mouthCy) < mouthW * 0.2
-          if (inTeeth) {
+          const zone = softEllipse(
+            x, y, mouthCx, mouthCy, mouthW * 0.5, mouthW * 0.22, mouthW * 0.34
+          )
+          if (zone > 0) {
             const yellow = r - b
-            const w =
-              smooth(yellow, 8, 45) * smooth(luma, 60, 130)
+            const w = zone * smooth(yellow, 8, 45) * smooth(luma, 60, 130)
             if (w > 0) {
               b += yellow * 0.6 * kTeeth * w
               const lift = (255 - luma) * 0.1 * kTeeth * w
@@ -697,22 +771,24 @@ async function applyFaceDetailAdjustments(opts: {
             }
           }
         }
-        // Sáng mắt: quanh điểm mốc mắt, tăng sáng + bão hòa nhẹ.
+        // Sáng mắt: elip ngang ôm mắt (rộng hơn cao), tăng sáng + bão hòa nhẹ.
         if (kEyes > 0) {
           for (const eye of [lm[0], lm[1]]) {
-            const d = Math.hypot(x - eye.x, y - eye.y)
-            if (d < eyeR) {
-              const w = Math.cos((d / eyeR) * (Math.PI / 2)) ** 2
-              const lift = (255 - luma) * 0.13 * kEyes * w
-              r += lift + (r - luma) * 0.15 * kEyes * w
-              g += lift + (g - luma) * 0.15 * kEyes * w
-              b += lift + (b - luma) * 0.15 * kEyes * w
+            const w = softEllipse(x, y, eye.x, eye.y, eyeR * 1.2, eyeR * 0.8, eyeR * 0.7)
+            if (w > 0) {
+              const lift = (255 - luma) * 0.1 * kEyes * w
+              r += lift + (r - luma) * 0.12 * kEyes * w
+              g += lift + (g - luma) * 0.12 * kEyes * w
+              b += lift + (b - luma) * 0.12 * kEyes * w
             }
           }
         }
-        buf[i] = Math.max(0, Math.min(255, Math.round(r)))
-        buf[i + 1] = Math.max(0, Math.min(255, Math.round(g)))
-        buf[i + 2] = Math.max(0, Math.min(255, Math.round(b)))
+        // Dither ±0.5 (cùng một giá trị cho 3 kênh, tất định theo tọa độ)
+        // phá vệt bậc thang do làm tròn số nguyên trên vùng da mượt.
+        const dith = (((x * 374761393 + y * 668265263) % 1000) / 1000 - 0.5) * 1.0
+        buf[i] = Math.max(0, Math.min(255, Math.round(r + dith)))
+        buf[i + 1] = Math.max(0, Math.min(255, Math.round(g + dith)))
+        buf[i + 2] = Math.max(0, Math.min(255, Math.round(b + dith)))
       }
     }
   }
@@ -986,21 +1062,35 @@ async function runToolPipeline(
           const crop = tmpFile()
           await applyFilter(working, crop, `crop=${cw}:${ch}:${cx}:${cy}`, { runId })
           sidecar.tmpFiles.push(crop)
+          // H3 sửa ở cường độ cố định vừa phải; thanh trượt "Mịn da"
+          // chỉ là tỉ lệ trộn bản đã sửa vào gốc (trước đây skin% bị
+          // áp 2 lần: vừa strength vừa trộn — khó kiểm soát, da nhựa).
           const editedCrop = await runH3Once(job, sidecar, {
             picturePath: crop,
             prompt: FIXED_PROMPTS.retouch,
-            strength: skin / 100,
+            strength: 0.55,
             expectW: cw,
             expectH: ch,
           })
-          const mask = await featherRectMask(cw, ch, runId)
-          sidecar.tmpFiles.push(mask)
-          // Cường độ mịn da: trộn crop đã sửa với crop gốc theo skin%.
           const blendedCrop = await blendOver(crop, editedCrop, skin / 100, runId)
           sidecar.tmpFiles.push(blendedCrop)
+          // Trả lại lỗ chân lông/hạt da gốc lên bản đã mịn.
+          const detailedCrop = await reinjectDetail(crop, blendedCrop, 0.6, runId)
+          sidecar.tmpFiles.push(detailedCrop)
+          // Mask elip ôm mặt, tâm mặt trong tọa độ crop.
+          const mask = await featherEllipseMask(
+            cw,
+            ch,
+            fx + fw / 2 - cx,
+            fy + fh / 2 - cy,
+            fw * 0.66,
+            fh * 0.74,
+            runId
+          )
+          sidecar.tmpFiles.push(mask)
           working = await compositeCrop({
             original: working,
-            cropEdited: blendedCrop,
+            cropEdited: detailedCrop,
             maskPath: mask,
             x: cx,
             y: cy,
@@ -1200,11 +1290,21 @@ async function runToolPipeline(
               expectW: cw,
               expectH: ch,
             })
-            const mask = await featherRectMask(cw, ch, runId)
+            const detailedCrop = await reinjectDetail(crop, editedCrop, 0.6, runId)
+            sidecar.tmpFiles.push(detailedCrop)
+            const mask = await featherEllipseMask(
+              cw,
+              ch,
+              fx + fw / 2 - cx,
+              fy + fh / 2 - cy,
+              fw * 0.66,
+              fh * 0.74,
+              runId
+            )
             sidecar.tmpFiles.push(mask)
             working = await compositeCrop({
               original: working,
-              cropEdited: editedCrop,
+              cropEdited: detailedCrop,
               maskPath: mask,
               x: cx,
               y: cy,

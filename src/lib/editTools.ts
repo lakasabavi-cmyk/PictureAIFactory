@@ -417,7 +417,7 @@ export function h3TemplateFor(
     case 'expand':
       return 'Extend the reference image into the blank border areas, continuing the scene seamlessly with matching light, color and detail. Keep the original central image unchanged. Photorealistic.'
     case 'portrait-retouch':
-      return 'Retouch this face photo: smooth the skin, remove blemishes, dark spots and under-eye bags, keep natural skin pores and fine texture, keep the same person, same face shape, same expression and same lighting. Photorealistic, smooth clear skin.'
+      return 'Retouch this face photo gently: even out the skin tone, reduce blemishes, dark spots and under-eye bags, keep natural skin pores, fine texture and grain — the skin must stay realistic, never plastic or airbrushed. Keep the same person, same face shape, same expression and same lighting. Photorealistic, smooth clear skin, soft even complexion.'
     case 'variant':
       return 'Create a new variation of the reference image with a slightly different composition and mood, keeping the same subject and identity. Photorealistic, smooth clear skin.'
     case 'style': {
