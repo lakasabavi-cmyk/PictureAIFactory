@@ -284,7 +284,7 @@ async function main() {
     // 5a2. Biểu cảm: chọn mẫu 2,4 + 1 text tự thêm -> 3 job
     await evalJs(`window.api.edit.queue(${JSON.stringify({
       toolId: 'variant', mode: 'single', sources: [yellow],
-      params: { selectedExpressions: [2, 4], customExpressions: ['playful tongue-out grin'], strength: 0.6 },
+      params: { selectedExpressions: [2, 4], customExpressions: ['khóc rơm rớm nước mắt'], strength: 0.6 },
       output,
     })})`)
     await waitFor(async () => {
@@ -304,7 +304,8 @@ async function main() {
     }
     check('Biểu cảm: kết quả là nguyên bản H3, không trộn đè ảnh gốc', rawHash(vrs[0].resultPath) === rawHash(plain))
     const plog3 = fs.readFileSync(path.join(VERIFY, 'prompt-log.jsonl'), 'utf8')
-    check('Biểu cảm: prompt đúng lựa chọn (nháy mắt + trầm ngâm + text tự thêm)', plog3.includes('playful wink') && plog3.includes('thoughtful expression') && plog3.includes('tongue-out'))
+    check('Biểu cảm: prompt đúng lựa chọn (nháy mắt + trầm ngâm + text tự thêm)', plog3.includes('playful wink') && plog3.includes('thoughtful expression') && plog3.includes('teary-eyed'))
+    check('Biểu cảm: text Việt tự dịch sang mô tả vật lý tiếng Anh', plog3.includes('glistening with tears') && !plog3.includes('rơm rớm'))
 
 
     // 5a3. Ghép ảnh theo bố cục: 4 ảnh màu đặc, lưới 2x2, khung 16:9

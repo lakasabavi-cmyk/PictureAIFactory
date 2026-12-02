@@ -989,7 +989,7 @@ function ExpressionParams({
             onKeyDown={(e) => {
               if (e.key === 'Enter') addCustom()
             }}
-            placeholder="vd: lè lưỡi tinh nghịch / playful tongue-out grin"
+            placeholder="vd: khóc rơm rớm nước mắt, lè lưỡi tinh nghịch"
             className={inputCls}
           />
           <button type="button" onClick={addCustom} className={smallBtnCls}>
@@ -1034,7 +1034,9 @@ function ExpressionParams({
       <p className="text-[11px] leading-relaxed text-slate-500">
         {total === 0
           ? 'Chưa chọn biểu cảm nào — bấm vào biểu cảm mẫu để chọn.'
-          : `Sẽ tạo ${total} ảnh, mỗi ảnh một biểu cảm — giữ nguyên người, tư thế, trang phục và bối cảnh, chỉ đổi nét mặt.`}
+          : `Sẽ tạo ${total} ảnh, mỗi ảnh một biểu cảm — giữ nguyên người, tư thế, trang phục và bối cảnh, chỉ đổi nét mặt.`}{' '}
+        Biểu cảm tự thêm gõ tiếng Việt cũng được — app tự dịch sang mô
+        tả tiếng Anh cho H3.
       </p>
     </div>
   )

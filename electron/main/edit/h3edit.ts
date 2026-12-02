@@ -152,13 +152,13 @@ export const FIXED_PROMPTS = {
 /** Danh sách biểu cảm cho công cụ Biểu cảm (thứ tự cố định; số lượng
  *  chọn 2/4/6/8 lấy từ đầu danh sách). */
 export const EXPRESSIONS: { vi: string; en: string }[] = [
-  { vi: 'Cười nhẹ ấm áp', en: 'a gentle warm smile' },
-  { vi: 'Cười tươi rạng rỡ', en: 'a bright joyful laugh' },
+  { vi: 'Cười nhẹ ấm áp', en: 'a gentle warm smile, soft relaxed eyes, lips slightly curved' },
+  { vi: 'Cười tươi rạng rỡ', en: 'a bright joyful laugh, mouth open showing teeth, eyes crinkled with happiness' },
   { vi: 'Nháy mắt tinh nghịch', en: 'a playful wink with a cheeky grin' },
   { vi: 'Ngạc nhiên', en: 'a surprised expression, eyebrows raised, lips slightly parted' },
   { vi: 'Trầm ngâm suy nghĩ', en: 'a thoughtful expression, lips gently pursed, gaze slightly away' },
   { vi: 'Tự tin nhếch môi', en: 'a confident smirk, chin slightly lifted' },
-  { vi: 'Ngượng ngùng dịu dàng', en: 'a shy soft smile, eyes gently lowered' },
+  { vi: 'Ngượng ngùng dịu dàng', en: 'a shy soft smile, eyes gently lowered, slight blush on the cheeks' },
   { vi: 'Nghiêm túc điềm tĩnh', en: 'a serious calm neutral expression' },
 ]
 

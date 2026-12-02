@@ -32,6 +32,7 @@ import {
 import { engineOf, EXPRESSIONS, initEditEngine, processEditJob, type EditDeps } from './h3edit'
 import { detectFaces } from './onnx'
 import { describeImage, detectWatermarkBox } from './gemini'
+import { resolveExpressionEn } from './expressions'
 import {
   acceptResult,
   addResult,
@@ -467,7 +468,12 @@ export function registerEditIpc(d: EditDeps): void {
         if (Array.isArray(customs)) {
           for (const c of customs) {
             if (typeof c === 'string' && c.trim()) {
-              exprList.push({ vi: c.trim().slice(0, 40), en: c.trim() })
+              // Text tiếng Việt được dịch sang mô tả tiếng Anh giàu
+              // chi tiết vật lý (từ điển -> Gemini -> nguyên văn).
+              exprList.push({
+                vi: c.trim().slice(0, 40),
+                en: await resolveExpressionEn(c.trim()),
+              })
             }
           }
         }

@@ -222,3 +222,17 @@ File này là điểm vào cho tab mới. Đọc nó trước khi làm tiếp.
 - Kiểm chứng: drive-edit 36/36 (mẫu ngang 2×2 16:9; mẫu dọc Lớn
   trên hai dưới ra 600×800; chọn 3 trong 4 ảnh nguồn chỉ dùng 3
   ảnh đầu; panel có chọn số ảnh + mẫu dọc/ngang).
+
+## v0.3.12 (02/12/2026) — Biểu cảm tự thêm tiếng Việt tự dịch cho H3
+
+- Hung chạy thử biểu cảm tự thêm "khóc rơm rớm nước mắt" — H3 không
+  hiểu text tiếng Việt nguyên văn. Nay biểu cảm tự thêm được dịch
+  sang mô tả tiếng Anh giàu chi tiết vật lý (mắt/mí/môi/má/nước
+  mắt) trước khi vào prompt: từ điển ~30 biểu cảm Việt phổ biến
+  (`electron/main/edit/expressions.ts`, khớp bỏ dấu, cụm dài nhất
+  thắng) -> Gemini dịch khi agent bật -> giữ nguyên văn. Card vẫn
+  ghi chú text gốc của người dùng. Ba biểu cảm mẫu (cười nhẹ, cười
+  tươi, ngượng ngùng) bổ sung chi tiết vật lý.
+- Kiểm chứng: drive-edit 37/37 (text "khóc rơm rớm nước mắt" vào
+  prompt thành "teary-eyed, eyes glistening with tears...", không
+  còn chữ Việt trong prompt).
