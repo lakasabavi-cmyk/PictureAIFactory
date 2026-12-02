@@ -255,6 +255,8 @@ export type DetectedNodesInfo = {
   pictureSlots?: { slot: number; nodeId: number }[]
   aspectNodeId?: number
   aspectOptions?: string[]
+  /** Tỉ lệ workflow đang để sẵn (khi chọn "(Theo workflow)"). */
+  aspectCurrent?: string
   /** Node kích thước (tính năng 6): node 20 PrimitiveBoolean "16 MP". */
   sizeNodeId?: number
   /** Số MP thật đọc từ node 22 (Full) / node 21 (Draft) của workflow. */
@@ -302,6 +304,7 @@ export type EditToolId =
   | 'collage'
   | 'describe'
   | 'outfit-change'
+  | 'face-swap'
 
 export type EditOutputOptions = {
   /** Thư mục đích; '' = thư mục cạnh ảnh nguồn (thư mục con edit-output). */

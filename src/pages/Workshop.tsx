@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n'
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import Pagination, { PAGE_SIZE } from '../components/Pagination'
 import {
@@ -1066,7 +1067,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
       {/* ===== Cột trái: Danh sách Task ===== */}
       <section className="flex w-60 shrink-0 flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
         <div className="flex items-center justify-between border-b border-slate-800 px-3 py-2">
-          <h2 className="text-sm font-semibold">Danh sách Task</h2>
+          <h2 className="text-sm font-semibold">{tr('Danh sách Task')}</h2>
           <button
             onClick={() => {
               void window.electronAPI
@@ -1077,13 +1078,13 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
             title="Xóa các task đã xong/lỗi/hủy"
             className="rounded px-2 py-1 text-xs text-slate-400 hover:bg-slate-800 hover:text-slate-200"
           >
-            Dọn xong
+            {tr('Dọn xong')}
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {jobs.length === 0 ? (
             <p className="px-3 py-4 text-xs leading-relaxed text-slate-500">
-              Chưa có task nào. Nhập prompt rồi bấm Tạo ảnh.
+              {tr('Chưa có task nào. Nhập prompt rồi bấm Tạo ảnh.')}
             </p>
           ) : (
             jobs.map((job) => {
@@ -1175,12 +1176,12 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
               </option>
             ))}
           </select>
-          <p className="mt-1 text-[11px] text-slate-500">Chọn phong cách</p>
+          <p className="mt-1 text-[11px] text-slate-500">{tr('Chọn phong cách')}</p>
         </div>
 
         <div className="mb-3">
           <label className={labelCls} htmlFor="topic">
-            Chủ đề ảnh
+            {tr('Chủ đề ảnh')}
           </label>
           <select
             id="topic"
@@ -1194,7 +1195,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
               </option>
             ))}
           </select>
-          <p className="mt-1 text-[11px] text-slate-500">Chọn chủ đề</p>
+          <p className="mt-1 text-[11px] text-slate-500">{tr('Chọn chủ đề')}</p>
         </div>
 
         <div className="mb-3">
@@ -1251,7 +1252,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
 
         <div className="mb-3">
           <label className={labelCls} htmlFor="aspect">
-            Tỉ lệ ảnh
+            {tr('Tỉ lệ ảnh')}
           </label>
           <select
             id="aspect"
@@ -1270,7 +1271,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
 
         <div className="mb-3">
           <label className={labelCls} htmlFor="sizeChoice">
-            Kích thước ảnh
+            {tr('Kích thước ảnh')}
           </label>
           <select
             id="sizeChoice"
@@ -1295,7 +1296,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
               sizeMp,
               detected?.sizeDraftMp,
               detected?.sizeFullMp,
-              aspect
+              aspect || detected?.aspectCurrent || aspectOptions[0]
             )}
             {detected?.sizeFullMp != null &&
             detected?.sizeDraftMp != null &&
@@ -1350,7 +1351,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
           onClick={() => setBatchPromptOpen(true)}
           className="mb-3 w-full rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-200 hover:bg-slate-800"
         >
-          + Tạo hàng loạt (Batch)
+          {tr('+ Tạo hàng loạt (Batch)')}
         </button>
 
         {/* Ảnh tham chiếu (tính năng 9, sửa 19:27 + 19:28): nút mở khung upload —
@@ -1365,7 +1366,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
             className="flex w-full items-center justify-between rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-200 hover:bg-slate-800"
           >
             <span className="flex items-center gap-2">
-              <ImagePlus size={15} /> Ảnh tham chiếu
+              <ImagePlus size={15} /> {tr('Ảnh tham chiếu')}
             </span>
             <span className="flex items-center gap-2 text-xs text-slate-400">
               <span id="ref-count">{refImages.length}/10</span>
@@ -1486,7 +1487,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
               id="seed"
               value={seedText}
               onChange={(e) => setSeedText(e.target.value)}
-              placeholder="Trống = ngẫu nhiên"
+              placeholder={tr('Trống = ngẫu nhiên')}
               inputMode="numeric"
               className={inputCls}
             />
@@ -1496,7 +1497,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
               }
               className="shrink-0 rounded-lg border border-slate-700 px-3 text-sm hover:bg-slate-800"
             >
-              Ngẫu nhiên
+              {tr('Ngẫu nhiên')}
             </button>
           </div>
         </div>
@@ -1550,7 +1551,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
             onClick={() => setShowAllPrompts((v) => !v)}
             className="ml-auto rounded-lg border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800"
           >
-            {showAllPrompts ? 'Ẩn tất cả prompt' : 'Hiện tất cả prompt'}
+            {showAllPrompts ? tr('Ẩn prompt') : tr('Hiện tất cả prompt')}
           </button>
           {selectedJobId ? (
             <button
@@ -1565,7 +1566,7 @@ export default function Workshop({ agent, status, onRefreshStatus }: Props) {
           {visibleJobs.length === 0 ? (
             <p className="py-8 text-center text-sm text-slate-500">
               {doneJobs.length === 0
-                ? 'Chưa có ảnh nào. Tạo ảnh xong sẽ hiện ở đây.'
+                ? tr('Chưa có ảnh nào. Tạo ảnh xong sẽ hiện ở đây.')
                 : 'Không có ảnh nào khớp bộ lọc.'}
             </p>
           ) : (

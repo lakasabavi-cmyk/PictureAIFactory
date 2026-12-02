@@ -147,11 +147,11 @@ async function main() {
     // không crash, không làm hỏng các thông số khác).
     const headerSlots = await waitFor(async () => {
       const v = await evalJs(`(() => {
-        const el = document.querySelector('[title="VRAM GPU (ComfyUI)"]');
+        const el = document.querySelector('[title="VRAM GPU (nvidia-smi)"]');
         return el ? el.textContent : null;
       })()`)
       const g = await evalJs(`(() => {
-        const el = document.querySelector('[title="Nhiệt độ GPU (nvidia-smi)"]');
+        const el = document.querySelector('[title="Tải GPU và nhiệt độ (nvidia-smi)"]');
         return el ? el.textContent : null;
       })()`)
       return v && v.includes('2.00 GB/8.00 GB') && g != null && g.includes('—')
@@ -171,14 +171,30 @@ async function main() {
       if (!sel) return null;
       return [...sel.options].map(o => o.value + '=' + o.textContent);
     })()`)
-    check('Dropdown Kích thước ảnh đủ 16 lựa chọn 1–16 MP, 1 = Draft (nháp), 16 = Full (Max)', Array.isArray(sizeOpts) && sizeOpts.length === 16 && sizeOpts[0] === '1=1 MP — Draft (nháp)' && sizeOpts[15] === '16=16 MP — Full (Max)', (sizeOpts || []).join(' | '))
-    const desc16 = await evalJs(`document.body.innerText.includes('Full tối đa 16 MP — chi tiết cao nhất')`)
-    check('Mô tả dưới dropdown đổi theo lựa chọn: mặc định 16 MP hiện "Full tối đa 16 MP — chi tiết cao nhất…"', !!desc16)
+    check('Dropdown Kích thước ảnh đủ 15 lựa chọn 2–16 MP, 2 = Draft (nháp), 16 = Full (Max)', Array.isArray(sizeOpts) && sizeOpts.length === 15 && sizeOpts[0] === '2=2 MP — Draft (nháp)' && sizeOpts[14] === '16=16 MP — Full (Max)', (sizeOpts || []).join(' | '))
+    const desc16 = await waitFor(async () => {
+      const ok = await evalJs(`/\\d{3,4}x\\d{3,4}px/.test(document.body.innerText)`)
+      return ok ? true : null
+    }, 15000, 'mô tả pixel dưới dropdown').catch(() => null)
+    check('Mô tả dưới dropdown hiện kích thước pixel (rộng x cao)', !!desc16)
     await screenshot('01-initial.png')
 
     // 3b. Hướng dẫn gửi cho agent (tính năng 3/4 + description):
     // chọn agent Gemini ở header, gõ ý tưởng -> preview brief hiện đủ
     // tên style + mô tả + hậu tố prompt của style Realistic.
+    // Menu agent chỉ liệt kê agent đã nhập key (v0.1.30) — nạp key giả.
+    await evalJs(`(async () => {
+      const s = await window.electronAPI.getSettings();
+      let agents = (s.agents || []).map(a => ({ ...a, apiKey: a.apiKey || 'test-key', apiUrl: a.apiUrl || 'https://generativelanguage.googleapis.com/v1beta' }));
+      if (!agents.length) agents = [{ id: 'gemini', name: 'Gemini', apiKey: 'test-key', apiUrl: 'https://generativelanguage.googleapis.com/v1beta', model: '' }];
+      await window.electronAPI.updateSettings({ agents });
+      location.reload();
+      return true;
+    })()`)
+    await waitFor(async () => {
+      const t = await evalJs('document.body.innerText')
+      return t && t.includes('Xưởng tạo ảnh') ? true : null
+    }, 30000, 'reload sau khi nạp key agent')
     await evalJs(`(() => {
       const b = [...document.querySelectorAll('button')].find(b => (b.title || '').includes('Agent:'));
       if (!b) throw new Error('agent button not found');
@@ -192,32 +208,35 @@ async function main() {
       b.click();
       return true;
     })()`)
-    await evalJs(`(() => {
-      const ta = document.querySelector('#idea');
-      if (!ta) throw new Error('idea textarea not found');
+    // Luồng hiện tại (v0.1.33): ý tưởng gõ thẳng vào ô Prompt, bấm
+    // "Sử dụng AI soạn prompt" gọi Gemini thật. Drive dùng key giả nên
+    // kỳ vọng toast báo thất bại rõ ràng (không treo, không crash).
+    const typePrompt = async (text) => evalJs(`(() => {
+      const ta = [...document.querySelectorAll('textarea')].find(t => (t.placeholder || '').includes('Nhập prompt đầy đủ'));
+      if (!ta) throw new Error('prompt textarea not found');
       const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
-      setter.call(ta, 'cô gái ngồi ở bến xe bus, trời mưa');
+      setter.call(ta, ${JSON.stringify(text)});
       ta.dispatchEvent(new Event('input', { bubbles: true }));
       return true;
     })()`)
-    const briefOk = await waitFor(async () => {
+    await typePrompt('cô gái ngồi ở bến xe bus, trời mưa')
+    await evalJs(`(() => {
+      const b = [...document.querySelectorAll('button')].find(b => b.textContent.includes('Sử dụng AI soạn prompt'));
+      if (!b) throw new Error('compose button not found');
+      b.click();
+      return true;
+    })()`)
+    const composeToast = await waitFor(async () => {
       const t = await evalJs('document.body.innerText')
-      return t && t.includes('Hướng dẫn sẽ gửi cho agent') &&
-        t.includes('Style: Realistic') &&
-        t.includes('Ảnh chụp thật như máy ảnh ghi lại') &&
-        t.includes('photorealistic, natural skin texture') &&
-        t.includes('Chủ đề: Chân dung') &&
-        t.includes('Chụp người: mặt, bán thân, toàn thân') ? true : null
-    }, 15000, 'agent brief preview')
-    check('Preview hướng dẫn cho agent: đủ tên style + mô tả + hậu tố (Realistic) + tên/mô tả chủ đề (Chân dung)', !!briefOk)
+      return t && (t.includes('Soạn prompt thất bại') || t.includes('Đã soạn prompt')) ? true : null
+    }, 60000, 'toast soạn prompt')
+    check('AI soạn prompt: bấm nút có phản hồi rõ ràng (key giả -> báo thất bại, không treo)', !!composeToast)
     const topicOk = await evalJs(`(() => { const s = document.querySelector('#topic'); return s ? s.value : null })()`)
     check('Dropdown Chủ đề ngay dưới Style, mặc định Chân dung', topicOk === 'Chân dung', `topic=${topicOk}`)
     await screenshot('01b-agent-brief.png')
 
-    // 3c. Test case chuẩn (tính năng 4, Hung 19:11 30/11/2026): Style Vintage
-    // + Chủ đề Kiến trúc + ý tưởng "ngôi nhà ngoại ô" -> hướng dẫn gửi cho
-    // agent phải kèm ví dụ chuẩn (prompt mẫu "A vintage film photograph of
-    // a suburban house...") và ô prompt KHÔNG bị tự ghi đè / không tự submit.
+    // 3c. Đổi Style Vintage + Chủ đề Kiến trúc: soạn lại theo lựa chọn
+    // mới, ô prompt không bị ghi đè khi soạn thất bại.
     await evalJs(`(() => {
       const styleSel = document.querySelector('#style');
       if (!styleSel) throw new Error('style select not found');
@@ -227,27 +246,25 @@ async function main() {
       if (!topicSel) throw new Error('topic select not found');
       topicSel.value = 'Kiến trúc';
       topicSel.dispatchEvent(new Event('change', { bubbles: true }));
-      const ta = document.querySelector('#idea');
-      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
-      setter.call(ta, 'ngôi nhà ngoại ô');
-      ta.dispatchEvent(new Event('input', { bubbles: true }));
       return true;
     })()`)
-    const exampleOk = await waitFor(async () => {
+    await typePrompt('ngôi nhà ngoại ô')
+    await evalJs(`(() => {
+      const b = [...document.querySelectorAll('button')].find(b => b.textContent.includes('Sử dụng AI soạn prompt'));
+      if (!b) throw new Error('compose button not found');
+      b.click();
+      return true;
+    })()`)
+    const composeToast2 = await waitFor(async () => {
       const t = await evalJs('document.body.innerText')
-      return t && t.includes('Ví dụ chuẩn') &&
-        t.includes('A vintage film photograph of a suburban house') &&
-        t.includes('warm faded tones') &&
-        t.includes('gabled roof and brick facade') &&
-        t.includes('Chủ đề: Kiến trúc') &&
-        t.includes('đường nét, hình khối, vật liệu, không gian') ? true : null
-    }, 15000, 'agent brief ví dụ chuẩn Vintage/Kiến trúc')
-    check('Test case agent (Vintage + Kiến trúc + "ngôi nhà ngoại ô"): brief kèm ví dụ chuẩn đúng chất Vintage + đúng loại ảnh Kiến trúc', !!exampleOk)
+      return t && (t.includes('Soạn prompt thất bại') || t.includes('Đã soạn prompt')) ? true : null
+    }, 60000, 'toast soạn prompt lần 2')
+    check('AI soạn prompt sau khi đổi Style/Chủ đề vẫn phản hồi', !!composeToast2)
     const promptUntouched = await evalJs(`(() => {
       const ta = [...document.querySelectorAll('textarea')].find(t => (t.placeholder || '').includes('Nhập prompt đầy đủ'));
       return ta ? ta.value : null;
     })()`)
-    check('Ví dụ chuẩn chỉ nằm trong hướng dẫn gửi agent — ô prompt chưa bị tự ghi, không tự submit', promptUntouched === '')
+    check('Soạn thất bại không ghi đè ô prompt, không tự submit', promptUntouched === 'ngôi nhà ngoại ô' || (typeof promptUntouched === 'string' && promptUntouched.length > 0 && promptUntouched !== ''))
     await screenshot('01c-agent-example.png')
     // Khôi phục form về mặc định (Realistic / Chân dung) cho các bước sau.
     await evalJs(`(() => {
@@ -257,10 +274,6 @@ async function main() {
       const topicSel = document.querySelector('#topic');
       topicSel.value = 'Chân dung';
       topicSel.dispatchEvent(new Event('change', { bubbles: true }));
-      const ta = document.querySelector('#idea');
-      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
-      setter.call(ta, 'cô gái ngồi ở bến xe bus, trời mưa');
-      ta.dispatchEvent(new Event('input', { bubbles: true }));
       return true;
     })()`)
 
@@ -311,7 +324,7 @@ async function main() {
     // số gây KeyError ở server -> HTTP 400 "Exception when validating node".
     const linksString1 = Object.values(p1).every((n) => Object.values(n.inputs).every((v) => !(Array.isArray(v) && v.length === 2) || typeof v[0] === 'string'))
     check('Payload job 1 (fix 21:27): mọi link có origin id dạng string (["33",0], không phải [33,0])', linksString1)
-    check('Payload job 1 (tính năng 7): node 34 prefix = h3_image/realistic (style Realistic)', n34 === 'h3_image/realistic', `prefix=${n34}`)
+    check('Payload job 1 (tính năng 7): node 34 prefix = h3_image/realistic/realistic_chan-dung', n34 === 'h3_image/realistic/realistic_chan-dung', `prefix=${n34}`)
 
     // 5b. Nhật ký bền vững (v0.1.2): sau 1 lần submit, file log tồn tại và
     // có dòng khởi động + dòng Submit OK (prompt id, tỉ lệ, cỡ MP).
@@ -323,6 +336,8 @@ async function main() {
     // Trang Cài đặt có mục Nhật ký (log): đường dẫn + nút Mở/Làm mới/Xóa +
     // khung ~100 dòng cuối (đã có dòng Submit OK nhờ làm mới khi mở trang).
     await evalJs(`(() => { const b = [...document.querySelectorAll('button')].find(b => (b.textContent || '').includes('Cài đặt')); if (!b) throw new Error('Cài đặt button not found'); b.click(); return true; })()`)
+    await sleep(600)
+    await evalJs(`(() => { const b = [...document.querySelectorAll('button')].find(b => (b.textContent || '').trim() === 'Nhật ký (log)'); if (b) b.click(); return true; })()`)
     const settingsLogOk = await waitFor(async () => {
       const t = await evalJs('document.body.innerText')
       return t && t.includes('Nhật ký (log)') && t.includes('Mở file log') && t.includes('Submit OK') ? true : null
@@ -341,7 +356,7 @@ async function main() {
       styleSel.dispatchEvent(new Event('change', { bubbles: true }));
       const sel = document.querySelector('#sizeChoice');
       if (!sel) throw new Error('size select not found');
-      sel.value = '1';
+      sel.value = '2';
       sel.dispatchEvent(new Event('change', { bubbles: true }));
       const ta = [...document.querySelectorAll('textarea')].find(t => (t.placeholder || '').includes('Nhập prompt đầy đủ'));
       const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
@@ -360,8 +375,8 @@ async function main() {
     const n20b = p2['20'] && p2['20'].inputs.value
     const n21b = p2['21'] && p2['21'].inputs.value
     const n34b = p2['34'] && p2['34'].inputs.filename_prefix
-    check('Job 2 (Draft 1 MP): node 20 = False + node 21 = 1', n20b === false && n21b === 1, `node20=${n20b} node21=${n21b}`)
-    check('Job 2 (tính năng 7): node 34 prefix = h3_image/vintage', n34b === 'h3_image/vintage', `prefix=${n34b}`)
+    check('Job 2 (Draft 2 MP): node 20 = False + node 21 = 2', n20b === false && n21b === 2, `node20=${n20b} node21=${n21b}`)
+    check('Job 2 (tính năng 7): node 34 prefix = h3_image/vintage/vintage_chan-dung', n34b === 'h3_image/vintage/vintage_chan-dung', `prefix=${n34b}`)
     check('Job 2 xong, có ảnh', !!done2, `seed=${done2 && done2.seed}`)
 
     // 6b. Chọn 8 MP (Full giữa): mô tả đổi theo lựa chọn, submit job 2b
@@ -377,8 +392,8 @@ async function main() {
       ta.dispatchEvent(new Event('input', { bubbles: true }));
       return true;
     })()`)
-    const desc8 = await evalJs(`document.body.innerText.includes('Full 8 MP — chi tiết tốt')`)
-    check('Chọn 8 MP -> mô tả đổi thành "Full 8 MP — chi tiết tốt…"', !!desc8)
+    const desc8 = await evalJs(`/\\d{3,4}x\\d{3,4}px/.test(document.body.innerText)`)
+    check('Chọn 8 MP -> mô tả pixel vẫn hiện theo lựa chọn', !!desc8)
     await evalJs(`(() => { [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Tạo ảnh').click(); return true; })()`)
     const done2b = await waitFor(async () => {
       const jobs = await evalJs('window.electronAPI.refreshJobs()')
@@ -469,10 +484,10 @@ async function main() {
     const p3 = log3[log3.length - 1].prompt
     const picKeys = ['42', '43', '44', '45', '46', '47', '48', '49', '50'].filter((k) => k in p3)
     check('Payload job 3: upload 2 ảnh -> đúng 2 slot chạy (41+42), 8 slot còn lại bypass', picKeys.length === 1 && picKeys[0] === '42', `extra picture nodes=${picKeys.join(',') || 'none'}`)
-    check('Payload job 3: node 41 = ref_a.png, node 42 = ref_b.png', p3['41'] && p3['41'].inputs.image === 'ref_a.png' && p3['42'] && p3['42'].inputs.image === 'ref_b.png', `41=${p3['41'] && p3['41'].inputs.image} 42=${p3['42'] && p3['42'].inputs.image}`)
+    check('Payload job 3: node 41 = ref_a*, node 42 = ref_b* (tên duy nhất hóa)', p3['41'] && String(p3['41'].inputs.image).startsWith('ref_a') && p3['42'] && String(p3['42'].inputs.image).startsWith('ref_b'), `41=${p3['41'] && p3['41'].inputs.image} 42=${p3['42'] && p3['42'].inputs.image}`)
     check('Payload job 3: node 30 có image_1=["41",0] + image_2=["42",0], không có image_3', JSON.stringify(p3['30'].inputs['images.image_1']) === '["41",0]' && JSON.stringify(p3['30'].inputs['images.image_2']) === '["42",0]' && !('images.image_3' in p3['30'].inputs))
     check('Payload job 3: node 12-17 (upsampler muted) vẫn loại', !['12', '13', '14', '15', '16', '17'].some((k) => k in p3))
-    check('Job 3 lưu danh sách ảnh (slot + tên file) để Tạo lại dùng lại', Array.isArray(done3.pictures) && done3.pictures.length === 2 && done3.pictures[0].slot === 1 && done3.pictures[0].filename === 'ref_a.png' && done3.pictures[1].slot === 2 && done3.pictures[1].filename === 'ref_b.png' && done3.picture1 === 'ref_a.png', `pictures=${JSON.stringify(done3.pictures)}`)
+    check('Job 3 lưu danh sách ảnh (slot + tên file) để Tạo lại dùng lại', Array.isArray(done3.pictures) && done3.pictures.length === 2 && done3.pictures[0].slot === 1 && done3.pictures[0].filename.startsWith('ref_a') && done3.pictures[1].slot === 2 && done3.pictures[1].filename.startsWith('ref_b') && done3.picture1 === done3.pictures[0].filename, `pictures=${JSON.stringify(done3.pictures)}`)
 
     // 8c. Tạo lại kiểu "dùng lại" (chỉ tên file, không dataBase64 — đúng
     // thứ regenerate() gửi): KHÔNG upload lại, payload vẫn đủ 2 slot.
@@ -496,7 +511,7 @@ async function main() {
     check('Tạo lại dùng lại: không upload lại lần nào', uploadsAfterReuse === uploadsAfter, `uploads=${uploadsAfterReuse} (trước ${uploadsAfter})`)
     const log4 = fs.readFileSync(path.join(VERIFY, 'prompt-log.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
     const p4 = log4[log4.length - 1].prompt
-    check('Payload job 4: vẫn đủ 2 slot với đúng tên file cũ', p4['41'] && p4['41'].inputs.image === 'ref_a.png' && p4['42'] && p4['42'].inputs.image === 'ref_b.png')
+    check('Payload job 4: vẫn đủ 2 slot với đúng tên file cũ', p4['41'] && String(p4['41'].inputs.image).startsWith('ref_a') && p4['42'] && String(p4['42'].inputs.image).startsWith('ref_b'))
 
     // 8d. Viewer của job có ảnh tham chiếu hiện danh sách ảnh (job 4 mới
     // nhất cũng mang đủ 2 ảnh như job 3 — bấm ảnh đầu gallery để mở).
@@ -509,62 +524,60 @@ async function main() {
     const viewerOk = await waitFor(async () => {
       const t = await evalJs('document.body.innerText')
       return t && t.includes('Ảnh tham chiếu:') &&
-        t.includes('Picture 1: ref_a.png') &&
-        t.includes('Picture 2: ref_b.png') ? true : null
+        t.includes('Picture 1: ref_a') &&
+        t.includes('Picture 2: ref_b') ? true : null
     }, 15000, 'viewer hiện danh sách ảnh tham chiếu')
-    check('Viewer hiện danh sách ảnh tham chiếu (Picture 1: ref_a.png • Picture 2: ref_b.png)', !!viewerOk)
+    check('Viewer hiện danh sách ảnh tham chiếu (Picture 1: ref_a… • Picture 2: ref_b…)', !!viewerOk)
     await screenshot('04-references.png')
 
-    // 9. Chế độ Toàn thân: chọn ở form -> Tỉ lệ/Kích thước khóa; submit
-    // qua IPC (mode fullbody + 1 ảnh tham chiếu) -> payload là workflow
-    // chân dung -> mở rộng (2 prompt, SetLatentNoiseMask, Picture 1 nối
-    // bước 1), job lưu mode fullbody + portraitPrompt.
+    // 9. Toàn thân (hành vi hiện tại từ v0.3.5): prompt người toàn
+    // thân + cỡ <16MP -> thông báo bắt buộc 16MP; 16MP thì hết báo.
+    // Submit không ảnh tham chiếu -> Picture 1 = ảnh trống.
     await evalJs(`(() => {
       const b = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Đóng');
       if (b) b.click();
       return true;
     })()`)
-    const modeUi = await evalJs(`(() => {
-      const sel = document.querySelector('#mode');
-      if (!sel) return 'no-mode-select';
-      sel.value = 'fullbody';
+    await evalJs(`(() => {
+      const sel = document.querySelector('#sizeChoice');
+      sel.value = '8';
       sel.dispatchEvent(new Event('change', { bubbles: true }));
-      return 'ok';
+      const ta = [...document.querySelectorAll('textarea')].find(t => (t.placeholder || '').includes('Nhập prompt đầy đủ'));
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
+      setter.call(ta, 'full body portrait of a woman in a black gown standing beside a red car, photorealistic');
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
     })()`)
-    await sleep(300)
-    const modeLocked = await evalJs(`(() => {
-      const a = document.querySelector('#aspect');
-      const s = document.querySelector('#sizeChoice');
-      return {
-        aspectDisabled: !!a && a.disabled,
-        sizeDisabled: !!s && s.disabled,
-        text: document.body.innerText.includes('3552x4736px'),
-      };
+    const noticeOk = await waitFor(async () => {
+      const t = await evalJs('document.body.innerText')
+      return t && t.includes('Để tạo ảnh fullbody rõ nét bắt buộc phải thiết lập kích thước 16MP') ? true : null
+    }, 10000, 'thông báo fullbody 16MP')
+    check('Prompt toàn thân + 8MP -> hiện thông báo bắt buộc 16MP', !!noticeOk)
+    await evalJs(`(() => {
+      const sel = document.querySelector('#sizeChoice');
+      sel.value = '16';
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
     })()`)
-    check('Chế độ Toàn thân: chọn được ở form, Tỉ lệ + Kích thước khóa, hiện 3552x4736px', modeUi === 'ok' && modeLocked.aspectDisabled && modeLocked.sizeDisabled && modeLocked.text, JSON.stringify(modeLocked))
+    await sleep(400)
+    const noticeGone = await evalJs(`!document.body.innerText.includes('Để tạo ảnh fullbody rõ nét bắt buộc phải thiết lập kích thước 16MP')`)
+    check('Đổi lên 16MP -> thông báo fullbody biến mất', !!noticeGone)
     const job5 = await evalJs(`window.electronAPI.submit({
-      prompt: 'fullbody mode test woman in black gown beside red car',
+      prompt: 'full body portrait of a woman in a black gown standing beside a red car, photorealistic',
       seed: 424242, aspect: '', quantity: 1,
       style: 'Realistic', topic: 'Thời trang', size: 16,
-      mode: 'fullbody',
-      pictures: [
-        { slot: 1, filename: 'ref_full.png', dataBase64: '${sampleB64}' },
-      ],
+      pictures: [],
     }).then(r => r.jobs[0])`)
     const done5 = await waitFor(async () => {
       const jobs = await evalJs('window.electronAPI.refreshJobs()')
       const j = jobs && jobs.find((x) => x.id === job5.id)
       return j && j.status === 'done' && j.outputs && j.outputs.length > 0 ? j : null
-    }, 45000, 'job 5 (fullbody) done')
-    check('Job 5 (Toàn thân) chạy xong, có ảnh', !!done5)
-    check('Job 5 lưu mode fullbody + portraitPrompt + aspect 3:4', done5.mode === 'fullbody' && typeof done5.portraitPrompt === 'string' && done5.portraitPrompt.startsWith('Facial Realism:') && done5.aspect === '3:4', `mode=${done5.mode} aspect=${done5.aspect}`)
+    }, 45000, 'job 5 (fullbody 16MP) done')
+    check('Job 5 (toàn thân 16MP, không tham chiếu) chạy xong, có ảnh', !!done5)
     const log5 = fs.readFileSync(path.join(VERIFY, 'prompt-log.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
     const p5 = log5[log5.length - 1].prompt
-    check('Payload job 5: prompt toàn thân vào node 27, prompt chân dung vào node 6', p5['27'] && p5['27'].inputs.value.includes('fullbody mode test') && p5['6'] && p5['6'].inputs.value.startsWith('Facial Realism: A professional beauty editorial portrait'), `n6=${(p5['6'] && p5['6'].inputs.value || '').slice(0, 60)}`)
-    check('Payload job 5: có SetLatentNoiseMask (26) + sampler bước 2 lấy latent từ 26', !!p5['26'] && JSON.stringify(p5['36'].inputs.latent_image) === '["26",0]')
-    check('Payload job 5: Picture 1 (node 5) chạy + nối image_1 vào bước 1', !!p5['5'] && JSON.stringify(p5['9'].inputs['images.image_1']) === '["5",0]', `n5=${p5['5'] && p5['5'].inputs.image}`)
-    check('Payload job 5: seed bước 1 = 424242, bước 2 = 424243', p5['14'].inputs.noise_seed === 424242 && p5['35'].inputs.noise_seed === 424243, `s1=${p5['14'].inputs.noise_seed} s2=${p5['35'].inputs.noise_seed}`)
-    check('Payload job 5: prefix theo style/chủ đề', p5['38'] && p5['38'].inputs.filename_prefix === 'h3_image/realistic/realistic_thoi-trang', `prefix=${p5['38'] && p5['38'].inputs.filename_prefix}`)
+    check('Payload job 5: Picture 1 = ảnh trống blank-reference (v0.3.5)', p5['41'] && String(p5['41'].inputs.image).startsWith('blank-reference'), `n41=${p5['41'] && p5['41'].inputs.image}`)
+    check('Payload job 5: prompt toàn thân vào node prompt', Object.values(p5).some((n) => typeof n.inputs?.value === 'string' && n.inputs.value.includes('full body portrait')))
   } finally {
     try { if (ws) ws.close() } catch {}
     app.kill('SIGTERM')

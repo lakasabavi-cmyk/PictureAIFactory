@@ -88,6 +88,7 @@ function readPromptLog() {
     .map((l) => JSON.parse(l))
 }
 async function submitAndWait(promptText, label) {
+  const beforeIds = new Set(((await evalJs('window.electronAPI.refreshJobs()')) || []).map((j) => j.id))
   await evalJs(`(() => {
     const ta = [...document.querySelectorAll('textarea')].find(t => (t.placeholder || '').includes('Nhập prompt đầy đủ'));
     if (!ta) throw new Error('prompt textarea not found');
@@ -104,7 +105,7 @@ async function submitAndWait(promptText, label) {
   })()`)
   const job = await waitFor(async () => {
     const jobs = await evalJs('window.electronAPI.refreshJobs()')
-    const j = jobs && jobs[0]
+    const j = (jobs || []).find((x) => !beforeIds.has(x.id))
     return j && j.status === 'done' && j.outputs && j.outputs.length > 0 ? j : null
   }, 45000, label)
   return job

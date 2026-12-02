@@ -21,7 +21,7 @@ type OrtModule = {
   ) => unknown
 }
 
-type OrtSession = {
+export type OrtSession = {
   inputNames: string[]
   outputNames: string[]
   run: (
@@ -31,7 +31,7 @@ type OrtSession = {
 
 let ortCache: OrtModule | null = null
 
-function loadOrt(): OrtModule {
+export function loadOrt(): OrtModule {
   if (ortCache) return ortCache
   try {
     // onnxruntime-node là external trong esbuild (native module).
@@ -45,15 +45,34 @@ function loadOrt(): OrtModule {
   }
 }
 
-export type ModelId = 'yunet' | 'birefnet'
+export type ModelId = 'yunet' | 'birefnet' | 'arcface' | 'inswapper'
 
-const MODEL_SOURCES: Record<ModelId, { file: string; urls: string[]; label: string }> = {
+const MODEL_SOURCES: Record<
+  ModelId,
+  { file: string; urls: string[]; label: string; minBytes?: number }
+> = {
   yunet: {
     file: 'face_detection_yunet_2023mar.onnx',
     label: 'YuNet (nhận diện mặt)',
     urls: [
       'https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx',
       'https://huggingface.co/opencv/face_detection_yunet/resolve/main/face_detection_yunet_2023mar.onnx',
+    ],
+  },
+  arcface: {
+    file: 'w600k_r50.onnx',
+    label: 'ArcFace (đọc khuôn mặt, 174 MB)',
+    minBytes: 150_000_000,
+    urls: [
+      'https://huggingface.co/immich-app/buffalo_l/resolve/main/recognition/model.onnx',
+    ],
+  },
+  inswapper: {
+    file: 'inswapper_128.onnx',
+    label: 'INSwapper (ghép mặt, 554 MB)',
+    minBytes: 500_000_000,
+    urls: [
+      'https://huggingface.co/ezioruan/inswapper_128.onnx/resolve/main/inswapper_128.onnx',
     ],
   },
   birefnet: {
@@ -75,7 +94,7 @@ export async function ensureModel(
 ): Promise<string> {
   const src = MODEL_SOURCES[id]
   const dest = path.join(modelsDir, src.file)
-  if (fs.existsSync(dest) && fs.statSync(dest).size > 10_000) return dest
+  if (fs.existsSync(dest) && fs.statSync(dest).size > (src.minBytes ?? 10_000)) return dest
   const pending = downloading.get(id)
   if (pending) return pending
   const task = (async () => {
@@ -111,8 +130,8 @@ export async function ensureModel(
           ws.end(() => resolve())
           ws.on('error', reject)
         })
-        if (fs.statSync(tmp).size < 10_000) {
-          lastErr = 'file tải về quá nhỏ'
+        if (fs.statSync(tmp).size < (src.minBytes ?? 10_000)) {
+          lastErr = 'file tải về chưa đủ (mạng đứt giữa chừng)'
           continue
         }
         fs.renameSync(tmp, dest)
@@ -136,7 +155,11 @@ export async function ensureModel(
 
 const sessions = new Map<ModelId, Promise<OrtSession>>()
 
-async function getSession(modelsDir: string, id: ModelId): Promise<OrtSession> {
+/** Session ONNX dùng chung (cache theo model). */
+export async function getModelSession(
+  modelsDir: string,
+  id: ModelId
+): Promise<OrtSession> {
   let s = sessions.get(id)
   if (!s) {
     s = (async () => {
@@ -187,7 +210,7 @@ export async function segmentSubject(opts: {
 }): Promise<string> {
   const ort = loadOrt()
   await ensureModel(opts.modelsDir, 'birefnet', opts.onProgress)
-  const session = await getSession(opts.modelsDir, 'birefnet')
+  const session = await getModelSession(opts.modelsDir, 'birefnet')
   const SIZE = 1024
   const rgb = await readRawRgbSized(opts.source, SIZE, SIZE, {
     runId: opts.runId,
@@ -269,7 +292,7 @@ export async function detectFacesDetailed(opts: {
 }): Promise<FaceDetection[]> {
   const ort = loadOrt()
   await ensureModel(opts.modelsDir, 'yunet', opts.onProgress)
-  const session = await getSession(opts.modelsDir, 'yunet')
+  const session = await getModelSession(opts.modelsDir, 'yunet')
   const SIZE = 640
   const { width: W, height: H } = await probeImageSize(opts.source)
   // Letterbox giữ tỉ lệ (pad đen) để điểm mốc không bị méo.

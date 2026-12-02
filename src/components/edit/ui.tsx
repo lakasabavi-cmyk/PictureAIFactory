@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { tr } from '../../lib/i18n'
 
 export const inputCls =
   'w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none'
@@ -27,7 +28,7 @@ export function Slider({
   return (
     <div>
       <div className="mb-1 flex items-center justify-between">
-        <span className="text-xs font-medium text-slate-400">{label}</span>
+        <span className="text-xs font-medium text-slate-400">{tr(label)}</span>
         <span className="text-xs font-semibold text-slate-200">
           {format ? format(value) : value}
         </span>
@@ -59,7 +60,7 @@ export function Toggle({
 }) {
   return (
     <div className="flex items-center gap-3">
-      <span className="text-xs font-medium text-slate-400">{label}</span>
+      <span className="text-xs font-medium text-slate-400">{tr(label)}</span>
       <button
         onClick={() => onChange(!value)}
         className={`rounded-lg border px-3 py-1.5 text-xs font-medium ${
@@ -68,7 +69,7 @@ export function Toggle({
             : 'border-slate-700 text-slate-400 hover:bg-slate-800'
         }`}
       >
-        {value ? 'Bật' : 'Tắt'}
+        {value ? tr('Bật') : tr('Tắt')}
       </button>
       {hint ? <span className="text-[11px] text-slate-500">{hint}</span> : null}
     </div>
@@ -98,7 +99,7 @@ export function ChoiceRow<T extends string>({
               : 'border-slate-700 text-slate-300 hover:bg-slate-800'
           }`}
         >
-          {o.label}
+          {tr(o.label)}
           {o.badge ? (
             <span className="text-[9px] font-bold text-amber-300">
               {o.badge}
@@ -128,7 +129,7 @@ export function Field({
 }) {
   return (
     <div>
-      <label className={labelCls}>{label}</label>
+      <label className={labelCls}>{tr(label)}</label>
       {children}
     </div>
   )

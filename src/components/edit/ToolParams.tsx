@@ -912,6 +912,28 @@ export default function ToolParams(props: Props) {
         />
       )
 
+    case 'face-swap':
+      return (
+        <div className="space-y-3">
+          <BgImagePicker
+            label="Ảnh mặt nguồn (khuôn mặt muốn ghép vào)"
+            value={str('faceSourcePath')}
+            onChange={(p) => setParam('faceSourcePath', p)}
+            showToast={props.showToast}
+          />
+          <Toggle
+            label="Ghép mọi khuôn mặt trong ảnh (tắt = chỉ mặt lớn nhất)"
+            value={bool('swapAllFaces', false)}
+            onChange={(v) => setParam('swapAllFaces', v)}
+          />
+          <p className="text-[11px] leading-relaxed text-slate-500">
+            Ảnh mặt nguồn nên rõ mặt, nhìn thẳng, đủ sáng. Lần đầu chạy app
+            tải model ghép mặt (~730 MB) rồi dùng offline. Muốn mặt nét hơn
+            sau khi ghép, chạy tiếp Hậu kỳ chân dung hoặc Upscale.
+          </p>
+        </div>
+      )
+
     case 'outfit-change':
       return (
         <div className="space-y-3">
@@ -1187,7 +1209,12 @@ function CollageParams({
             label: String(n),
           }))}
           value={String(count)}
-          onChange={(v) => setParam('collageCount', Number(v))}
+          onChange={(v) => {
+                const n = Number(v)
+                setParam('collageCount', n)
+                setParam('layoutId', `p${n}-1`)
+                setParam('aspect', '3:4')
+              }}
         />
         <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
           {sourceCount < count

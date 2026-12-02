@@ -43,6 +43,7 @@ import {
 import { esrganModelSpec, upscaleImage } from './esrgan'
 import { QwenUnavailableError, qwenSizeFor, submitQwen } from './qwen'
 import { detectFacesDetailed, segmentSubject } from './onnx'
+import { swapFace } from './faceswap'
 import { detectWatermarkBox } from './gemini'
 import {
   adoptResultFile,
@@ -1030,6 +1031,36 @@ async function runToolPipeline(
         runId,
       })
       return { status: 'done', resultFile: out }
+    }
+    case 'face-swap': {
+      const faceSourcePath = str(params.faceSourcePath)
+      if (!faceSourcePath || !fs.existsSync(faceSourcePath)) {
+        throw new Error(
+          'Chưa chọn ảnh mặt nguồn. Chọn ảnh có khuôn mặt muốn ghép vào.'
+        )
+      }
+      const out = tmpFile()
+      const r = await swapFace({
+        sourceFacePath: faceSourcePath,
+        targetPath: source,
+        outputPath: out,
+        modelsDir: editModelsDir(),
+        runId,
+        allFaces: params.swapAllFaces === true,
+        onProgress: (note) =>
+          emitProgress({
+            runId,
+            toolId: req.toolId,
+            done: 0,
+            total: 1,
+            current: note,
+          }),
+      })
+      return {
+        status: 'done',
+        resultFile: out,
+        note: `Đã ghép mặt từ ảnh mẫu (${r.faces} khuôn mặt)`,
+      }
     }
     case 'change-bg': {
       let bgImagePath = str(params.bgImagePath)

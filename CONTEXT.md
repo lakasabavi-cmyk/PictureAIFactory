@@ -259,3 +259,45 @@ File này là điểm vào cho tab mới. Đọc nó trước khi làm tiếp.
 - Kiểm chứng: drive-edit 42/42 (lượt tách trang phục + prompt mặc
   theo <Picture 2> + "áo dài" dịch thành ao dai; chỉ text "váy dạ
   hội đỏ" dịch thành evening gown), drive-picture1 17/17.
+
+## v1.0.0 Beta (02/12/2026) — Rà soát toàn project + ngôn ngữ giao diện
+
+- Rà soát + sửa bug: (1) mô tả pixel dưới dropdown kích thước trống
+  khi tỉ lệ để "(Theo workflow)" — detect đọc thêm tỉ lệ workflow
+  đang để sẵn (`aspect.current`) để hiện kích thước; (2) đổi số ảnh
+  Ghép ảnh thì mẫu chọn reset về mẫu dọc đầu tiên của số mới (trước
+  đây mẫu cũ không khớp rơi về lưới tự động lặng lẽ); (3) chỉ dẫn
+  dịch prompt giữ nguyên văn chữ trong dấu ngoặc kép (chữ cần vẽ
+  lên ảnh). Bộ kiểm chứng drive.cjs/drive-realism.cjs được cập nhật
+  theo hành vi hiện tại (tiêu đề GPU nvidia-smi, Draft 2MP, prefix
+  theo style/chủ đề, menu agent chỉ liệt kê agent có key, luồng soạn
+  prompt v0.1.33, toàn thân 16MP + ảnh trống) — 47/47 + 18/18 PASS.
+- Ngôn ngữ giao diện hoàn thiện: lớp i18n `src/lib/i18n.ts` (từ điển
+  Việt->Anh cho chrome chính: header, tab, 22 công cụ + mô tả, nhãn
+  tham số qua Field/Toggle/Slider/ChoiceRow, Xưởng tạo ảnh, Cài
+  đặt); Cài đặt → General → Language áp dụng ngay sau khi lưu
+  (App setLang + rerender). Chuỗi chưa có trong từ điển giữ tiếng
+  Việt; thông báo lỗi chi tiết từ main vẫn tiếng Việt.
+- Version 1.0.0-beta (hiển thị "V1.0.0 Beta" ở tiêu đề cửa sổ +
+  About); README bổ sung mục v1.0.0 Beta.
+- Kiểm chứng: drive 47/47, drive-realism 18/18, drive-edit 42/42,
+  drive-picture1 17/17, graphToApi + logger PASS.
+
+## Đổi mặt (Face swap) — công cụ thứ 23, thêm vào v1.0.0 Beta (02/12/2026)
+
+- Pipeline local ONNX/CPU (`electron/main/edit/faceswap.ts`): YuNet
+  nhận diện mặt + 5 điểm mốc -> ArcFace w600k_r50 đọc embedding mặt
+  nguồn -> INSwapper 128 ghép -> dán ngược với mặt nạ thu nhỏ + mờ
+  viền (kiểu InsightFace/ReActor). Ma trận emap đọc từ initializer
+  cuối của file ONNX bằng parser protobuf tối giản, cache
+  `inswapper_emap.bin`. Model tải lần đầu: ArcFace 174 MB
+  (immich-app/buffalo_l trên HuggingFace, đúng file w600k_r50) +
+  INSwapper 554 MB (ezioruan/inswapper_128.onnx); ensureModel kiểm
+  minBytes để không nhận file tải dở.
+- Tham số: ảnh mặt nguồn (BgImagePicker), toggle ghép mọi khuôn mặt
+  (tắt = mặt lớn nhất). Hàng loạt được (cùng mặt nguồn cho mọi ảnh).
+  Thiếu ảnh nguồn -> lỗi rõ ràng. Gợi ý trong UI: muốn nét hơn thì
+  chạy tiếp Hậu kỳ chân dung/Upscale.
+- Kiểm chứng drive-faceswap.cjs 6/6: ghép mặt LakasaNguyen lên ảnh
+  Kiều Kiều, cos ArcFace nguồn-kết quả 0,89 (trước ghép 0,54); thiếu
+  ảnh nguồn báo lỗi đúng.

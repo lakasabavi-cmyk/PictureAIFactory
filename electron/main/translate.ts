@@ -94,7 +94,7 @@ function instructionFor(kind: TranslateKind, text: string): string {
   return (
     'Rewrite this image generation prompt in English. Translate every Vietnamese part into rich, physically detailed English ' +
     '(materials, colors, lighting, facial cues, textures, spatial relations). Keep English parts, tags like <Picture 1>, ' +
-    'trigger words (for example "Facial Realism:"), numbers and overall structure unchanged. ' +
+    'trigger words (for example "Facial Realism:"), numbers, quoted text meant to appear in the image, and overall structure unchanged. ' +
     'Reply with the rewritten prompt only, no explanation, no quotes.\n' +
     `Prompt: ${text}`
   )

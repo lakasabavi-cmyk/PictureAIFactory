@@ -591,7 +591,7 @@ export type DetectedOverrides = {
    *  được ở đây — graphToApi chỉ đưa slot trở lại payload khi người
    *  dùng đã chọn ảnh cho slot đó. */
   pictures?: PictureSlotRef[]
-  aspect?: { nodeId: number; input: string; options?: string[] }
+  aspect?: { nodeId: number; input: string; options?: string[]; current?: string }
   /** Kích thước ảnh (tính năng 6, sửa 30/11 tối): node 20
    *  PrimitiveBoolean "16 MP". fullMp / draftMp đọc động từ
    *  widgets_values của node 22 ("Full megapixels") và node 21
@@ -733,7 +733,11 @@ export function detectOverrides(
           options = aspectSpec as string[]
         }
       }
-      out.aspect = { nodeId: aspectNode.id, input, options }
+      // Giá trị tỉ lệ workflow đang để sẵn (để hiện kích thước pixel
+      // khi người dùng chọn "(Theo workflow)").
+      const curRaw = conversion.api[String(aspectNode.id)]?.inputs?.[input]
+      const current = typeof curRaw === 'string' ? curRaw : undefined
+      out.aspect = { nodeId: aspectNode.id, input, options, current }
     }
   }
 

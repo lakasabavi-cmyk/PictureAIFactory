@@ -497,6 +497,7 @@ ipcMain.handle(
       })),
       aspectNodeId: detected.aspect?.nodeId,
       aspectOptions: detected.aspect?.options,
+      aspectCurrent: detected.aspect?.current,
       sizeNodeId: detected.size?.nodeId,
       sizeFullMp: detected.size?.fullMp,
       sizeDraftMp: detected.size?.draftMp,

@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import {
   Eye,
@@ -455,8 +456,8 @@ export default function Settings({ agent, active }: Props) {
     { id: 'api', label: 'API', icon: KeyRound },
     { id: 'general', label: 'General', icon: SlidersHorizontal },
     { id: 'output', label: 'Output setting', icon: Image },
-    { id: 'edit', label: 'Sửa ảnh', icon: Wand2 },
-    { id: 'log', label: 'Nhật ký (log)', icon: ScrollText },
+    { id: 'edit', label: tr('Sửa ảnh'), icon: Wand2 },
+    { id: 'log', label: tr('Nhật ký (log)'), icon: ScrollText },
     { id: 'about', label: 'About', icon: Info },
   ]
 
@@ -988,8 +989,9 @@ export default function Settings({ agent, active }: Props) {
                   <option value="en">Tiếng Anh</option>
                 </select>
                 <p className="mt-1 text-[11px] text-slate-500">
-                  Giao diện tiếng Anh sẽ áp dụng ở bản sau — hiện app vẫn
-                  hiển thị tiếng Việt.
+                  {settings.language === 'en'
+                    ? 'Interface language applies immediately after saving. Some detailed messages may still show in Vietnamese.'
+                    : 'Ngôn ngữ áp dụng ngay sau khi lưu. Một số thông báo chi tiết vẫn có thể hiển thị tiếng Việt.'}
                 </p>
               </div>
 
@@ -1539,7 +1541,7 @@ export default function Settings({ agent, active }: Props) {
               <h2 className="mb-4 text-lg font-bold">About</h2>
               <div className="mb-4 rounded-xl border border-slate-800 bg-slate-900 p-4">
                 <h3 className="mb-1 text-sm font-semibold">
-                  LAFDEV AI IMAGES TOOL{appVersion ? ` (V${appVersion})` : ''}
+                  LAFDEV AI IMAGES TOOL{appVersion ? ` (V${appVersion.replace(/-beta$/i, ' Beta')})` : ''}
                 </h3>
                 <p className="text-xs leading-relaxed text-slate-400">
                   Local app use ComfyUI, MiniMax H3, Qwen-Image, Gemini API, BiRefNet, YuNet, Real-ESRGAN, FFmpeg, ONNX Runtime, Electron + React + Vite + Tailwind + TypeScript.

@@ -216,6 +216,14 @@ export const EDIT_TOOLS: EditToolDef[] = [
     desc: 'Mặc trang phục từ ảnh mẫu hoặc mô tả',
   },
   {
+    id: 'face-swap',
+    name: 'Đổi mặt (Face swap)',
+    icon: ScanFace,
+    engine: 'gpu-model',
+    batchAllowed: true,
+    desc: 'Ghép khuôn mặt từ ảnh mẫu vào ảnh',
+  },
+  {
     id: 'describe',
     name: 'Mô tả ảnh',
     icon: FileText,
@@ -369,6 +377,8 @@ export function defaultEditParams(
       return { layout: 'grid', columns: 3, gap: 8, bgColor: '#111827' }
     case 'outfit-change':
       return { outfitImagePath: '', outfitText: '', extractOutfit: true, strength: 0.85 }
+    case 'face-swap':
+      return { faceSourcePath: '', swapAllFaces: false }
     case 'describe':
       return {}
     default:

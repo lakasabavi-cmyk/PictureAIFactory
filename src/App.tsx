@@ -11,6 +11,7 @@ import {
 import Workshop from './pages/Workshop'
 import EditTab from './pages/EditTab'
 import Settings from './pages/Settings'
+import { setLang, tr, type Lang } from './lib/i18n'
 import { formatBytes } from './lib/format'
 import type {
   AgentConfig,
@@ -20,6 +21,11 @@ import type {
 } from './types/ipc'
 
 type Page = 'workshop' | 'edit' | 'settings'
+
+/** "1.0.0-beta" -> "1.0.0 Beta" cho tiêu đề/header. */
+export function formatVersion(v: string): string {
+  return v.replace(/-beta$/i, ' Beta').replace(/-alpha$/i, ' Alpha')
+}
 
 export default function App() {
   const [page, setPage] = useState<Page>('workshop')
@@ -31,6 +37,7 @@ export default function App() {
   // đã nhập key — v0.1.30). Nạp lại khi quay về Xưởng tạo ảnh để menu
   // khớp với danh sách vừa sửa trong Cài đặt → API.
   const [agents, setAgents] = useState<AgentConfig[]>([])
+  const [lang, setLangState] = useState<Lang>('vi')
   const [freeMsg, setFreeMsg] = useState<string | null>(null)
   const freeTimer = useRef<number | null>(null)
 
@@ -47,6 +54,9 @@ export default function App() {
       .then((s) => {
         setAgents(s.agents ?? [])
         setAgent(s.agent ?? 'off')
+        const l: Lang = s.language === 'en' ? 'en' : 'vi'
+        setLang(l)
+        setLangState(l)
       })
       .catch(() => undefined)
   }, [])
@@ -103,7 +113,7 @@ export default function App() {
 
   useEffect(() => {
     document.title = info
-      ? `LAFDEV AI IMAGES TOOL (V${info.version})`
+      ? `LAFDEV AI IMAGES TOOL (V${formatVersion(info.version)})`
       : 'LAFDEV AI IMAGES TOOL'
   }, [info])
 
@@ -116,13 +126,13 @@ export default function App() {
   const online = status?.online ?? false
 
   return (
-    <div className="flex h-screen flex-col bg-slate-950 text-slate-100">
+    <div key={lang} className="flex h-screen flex-col bg-slate-950 text-slate-100">
       {/* Header kiểu Krea 2: logo + tab + CPU/RAM/VRAM + agent + cài đặt */}
       <header className="flex h-12 shrink-0 items-center gap-3 border-b border-slate-800 bg-slate-900 px-3">
         <div className="flex items-center gap-2">
           <button
             onClick={() => setPage('workshop')}
-            title="Trang chủ — Xưởng tạo ảnh"
+            title={tr('Trang chủ — Xưởng tạo ảnh')}
             className="flex h-7 w-7 items-center justify-center rounded-md text-slate-300 hover:bg-slate-800 hover:text-white"
           >
             <Home size={18} />
@@ -138,7 +148,7 @@ export default function App() {
                 : 'text-slate-300 hover:bg-slate-800'
             }`}
           >
-            <ImageIcon size={15} /> Xưởng tạo ảnh
+            <ImageIcon size={15} /> {tr('Xưởng tạo ảnh')}
           </button>
           <button
             onClick={() => setPage('edit')}
@@ -148,7 +158,7 @@ export default function App() {
                 : 'text-slate-300 hover:bg-slate-800'
             }`}
           >
-            <Wand2 size={15} /> Xưởng chỉnh sửa
+            <Wand2 size={15} /> {tr('Xưởng chỉnh sửa')}
           </button>
         </nav>
 
@@ -189,7 +199,7 @@ export default function App() {
             title="Giải phóng VRAM/RAM trên ComfyUI (POST /free)"
             className="flex items-center gap-1 rounded-md border border-slate-700 px-2 py-1 text-xs text-slate-200 hover:bg-slate-800"
           >
-            <Zap size={13} /> Giải phóng VRAM
+            <Zap size={13} /> {tr('Giải phóng VRAM')}
           </button>
           {freeMsg ? (
             <span className="text-xs text-emerald-400">{freeMsg}</span>
@@ -253,14 +263,14 @@ export default function App() {
 
           <button
             onClick={() => setPage('settings')}
-            title="Cài đặt"
+            title={tr('Cài đặt')}
             className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium ${
               page === 'settings'
                 ? 'bg-indigo-600 text-white'
                 : 'text-slate-300 hover:bg-slate-800'
             }`}
           >
-            <SettingsIcon size={15} /> Cài đặt
+            <SettingsIcon size={15} /> {tr('Cài đặt')}
           </button>
         </div>
       </header>

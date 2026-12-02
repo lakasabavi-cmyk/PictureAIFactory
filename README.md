@@ -1,4 +1,4 @@
-# LAFDEV AI IMAGES TOOL
+# LAFDEV AI IMAGES TOOL — v1.0.0 Beta
 
 Local app use ComfyUI, MiniMax H3, Qwen-Image, Gemini API, BiRefNet, YuNet, Real-ESRGAN, FFmpeg, ONNX Runtime, Electron + React + Vite + Tailwind + TypeScript.
 
@@ -24,7 +24,7 @@ npm run dist     # build + đóng gói Windows installer (electron-builder)
   - Picture 1 → node 41 `LoadImage` "Picture 1 (the one to edit)" (upload trước qua `/upload/image`)
   - Ảnh tham chiếu (tính năng 9): tối đa 10 ảnh, xếp vào slot Picture 1–10 theo thứ tự từ 1 trở lên; upload N ảnh thì N slot chạy, 10−N slot còn lại bypass
   - Tỉ lệ → node 24 `ResolutionSelector` "ASPECT RATIO"
-  - Kích thước → chọn số MP 1–16: 1 MP = Draft (node 20 `PrimitiveBoolean` "16 MP (off = 1 MP draft)" = False + node 21 = 1), 2–16 MP = Full (node 20 = True + node 22 = số MP, tối đa 16); dưới dropdown có dòng mô tả đổi theo lựa chọn; mặc định 16 MP
+  - Kích thước → chọn số MP 2–16: mức Draft đọc từ workflow (chuẩn 2 MP), cao hơn là Full (tối đa 16 MP); dưới dropdown hiện kích thước pixel; mặc định 16 MP
 - App **không sửa file workflow** — chỉ override các chỗ trên khi submit. Converter loại node muted (mode 2: chuỗi upsampler 12–17) và bypassed (mode 4: Picture 2–10 khi không chọn) khỏi payload; slot Picture chỉ đưa trở lại khi người dùng đã chọn ảnh cho slot đó. Map widget theo đúng thứ tự spec — input dạng widget đã link vẫn chiếm 1 slot `widgets_values` (để node 24 ResolutionSelector nhận đúng `multiple=32`, không lấy nhầm giá trị stale của megapixels).
 
 ## Tính năng v0.1 (đã chốt — xem `TINH-NANG-v01.md`)
@@ -51,3 +51,27 @@ npm run dist     # build + đóng gói Windows installer (electron-builder)
 - **Không đẩy `package-lock.json`.** Bump version chỉ sửa `package.json`.
 - Đẩy lẻ tẻ khi cần edit là bình thường, nhưng gom đủ thay đổi rồi đẩy **1 lần mỗi lượt** để số lần accept là ít nhất có thể (đã kiểm tra: không có chế độ accept 1 lần cho 1 repo — mỗi lệnh push qua connector GitHub đều xin approval mới).
 - Chỉ đẩy sau khi build + kiểm chứng pass, và báo cáo trước khi đẩy.
+
+## v1.0.0 Beta (02/12/2026)
+
+- **Xưởng tạo ảnh**: prompt tiếng Việt được Agent (Gemini) dịch sang
+  tiếng Anh giàu chi tiết trước khi gửi H3; ảnh tham chiếu Picture
+  1–10; toàn thân người mặc định 16MP (dưới 16MP app nhắc rõ); kho
+  close-up tự gắn tham chiếu cho prompt toàn thân; batch + gallery
+  phân trang 30 ảnh/trang; đo thời gian render từng job.
+- **Xưởng chỉnh sửa — 23 công cụ**: Phục hồi ảnh cũ (Qwen-Image-2.1),
+  Sửa prompt, Xóa vật thể, Thay vùng, Mở rộng, Khử nhiễu & Nâng nét,
+  Upscale (Lanczos/ESRGAN), Hậu kỳ chân dung, Xóa nền (BiRefNet),
+  Đổi nền (ảnh hoặc prompt H3 tạo nền), Cân bằng sáng & màu,
+  Preset/LUT, Ánh sáng, Biểu cảm (chọn tự do + tự thêm, tiếng Việt
+  tự dịch), Phong cách, Cắt & căn thẳng, Xóa watermark, Chèn logo,
+  Nén & định dạng, Ghép ảnh (chọn số ảnh 2–9, 80 mẫu khung dọc/ngang),
+  Thay trang phục (ảnh mẫu hoặc mô tả), Đổi mặt/Face swap (ArcFace +
+  INSwapper chạy local, ghép 1 hoặc mọi khuôn mặt, hàng loạt được),
+  Mô tả ảnh (Gemini).
+- **Ngôn ngữ giao diện**: Cài đặt → General → Language: Tiếng Việt /
+  English (áp dụng ngay sau khi lưu; một số thông báo chi tiết vẫn
+  tiếng Việt).
+- Mọi prompt chứa tiếng Việt ở mọi tool đều qua Agent chuyển ngữ
+  giàu chi tiết (từ điển cụm ngắn → Gemini → nguyên văn khi agent
+  tắt); token dịch được cộng vào bộ đếm token trong Cài đặt.

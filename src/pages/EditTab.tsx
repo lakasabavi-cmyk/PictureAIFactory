@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Ban,
@@ -1370,7 +1371,7 @@ export default function EditTab({ agent, status }: Props) {
         return (
           <button
             key={t.id}
-            title={t.desc}
+            title={tr(t.desc)}
             disabled={locked}
             onClick={() => {
               if (mode === 'single') setSingleToolId(t.id)
@@ -1386,7 +1387,7 @@ export default function EditTab({ agent, status }: Props) {
           >
             <Icon size={16} />
             <span className="text-[10px] font-medium leading-tight">
-              {t.name}
+              {tr(t.name)}
             </span>
             {isApiTool(t.id) ? (
               <span className="text-[9px] font-bold tracking-wide text-amber-300">
@@ -1672,7 +1673,7 @@ export default function EditTab({ agent, status }: Props) {
 
       {/* ===== Cột giữa: form sửa ===== */}
       <section className="flex w-[380px] shrink-0 flex-col overflow-y-auto rounded-xl border border-slate-800 bg-slate-900 p-3">
-        <label className={labelCls}>Chế độ sửa</label>
+        <label className={labelCls}>{tr('Chế độ sửa')}</label>
         <div className="mb-3 flex rounded-lg border border-slate-700 bg-slate-950 p-1">
           <button
             onClick={() => setMode('single')}
@@ -1682,7 +1683,7 @@ export default function EditTab({ agent, status }: Props) {
                 : 'text-slate-300 hover:bg-slate-800'
             }`}
           >
-            Ảnh đơn
+            {tr('Ảnh đơn')}
           </button>
           <button
             onClick={() => setMode('batch')}
@@ -1692,13 +1693,13 @@ export default function EditTab({ agent, status }: Props) {
                 : 'text-slate-300 hover:bg-slate-800'
             }`}
           >
-            Hàng loạt
+            {tr('Hàng loạt')}
           </button>
         </div>
 
         {mode === 'single' ? (
           <>
-            <label className={labelCls}>Ảnh nguồn</label>
+            <label className={labelCls}>{tr('Ảnh nguồn')}</label>
             {toolId === 'collage' ? (
               <div
                 onDragOver={(e) => e.preventDefault()}
@@ -1781,11 +1782,11 @@ export default function EditTab({ agent, status }: Props) {
                 className="flex h-28 w-full flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-slate-600 text-xs text-slate-300 hover:bg-slate-800"
               >
                 <ImagePlus size={20} />
-                Bấm để chọn ảnh, hoặc kéo thả ảnh vào đây
+                {tr('Bấm để chọn ảnh, hoặc kéo thả ảnh vào đây')}
               </button>
             )}
 
-            <label className={`${labelCls} mt-3`}>Công cụ sửa</label>
+            <label className={`${labelCls} mt-3`}>{tr('Công cụ sửa')}</label>
             {renderToolGrid()}
           </>
         ) : (
@@ -2144,7 +2145,7 @@ export default function EditTab({ agent, status }: Props) {
         <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-800 px-3 py-2">
           {(
             [
-              ['all', `Tất cả (${filterCounts.all})`],
+              ['all', `${tr('Tất cả')} (${filterCounts.all})`],
               ['done', `Xong (${filterCounts.done})`],
               ['failed', `Lỗi (${filterCounts.failed})`],
               ['skipped', `Bỏ qua (${filterCounts.skipped})`],
@@ -2167,7 +2168,7 @@ export default function EditTab({ agent, status }: Props) {
               className="ml-auto flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500"
               onClick={() => void acceptAll()}
             >
-              <Check size={12} /> Chấp nhận tất cả ({unacceptedCount})
+              <Check size={12} /> {tr('Chấp nhận tất cả')} ({unacceptedCount})
             </button>
           ) : null}
         </div>
