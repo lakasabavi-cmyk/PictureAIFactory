@@ -20,6 +20,7 @@ import {
   Shuffle,
   Sparkles,
   Tag,
+  ZoomIn,
 } from 'lucide-react'
 import type { EditEngine, EditToolId } from '../types/ipc'
 
@@ -90,6 +91,14 @@ export const EDIT_TOOLS: EditToolDef[] = [
     engine: 'gpu-model',
     batchAllowed: true,
     desc: 'Cứu ảnh đêm nhiễu hạt, nâng 2–4x ảnh crop sâu',
+  },
+  {
+    id: 'upscale',
+    name: 'Upscale',
+    icon: ZoomIn,
+    engine: 'gpu-model',
+    batchAllowed: true,
+    desc: 'Nâng cỡ ảnh 2–4x hoặc tới 16MP bằng Lanczos / ESRGAN',
   },
   {
     id: 'portrait-retouch',
@@ -287,6 +296,8 @@ export function defaultEditParams(
       return { left: 256, right: 256, top: 0, bottom: 0 }
     case 'denoise-upscale':
       return { mode: 'auto', scale: 2, denoise: 'auto', model: 'light' }
+    case 'upscale':
+      return { model: 'x4plus', size: '2x', sharpen: 'none' }
     case 'portrait-retouch':
       return { skin: 40, teeth: 50, eyes: 40, oil: 60 }
     case 'remove-bg':

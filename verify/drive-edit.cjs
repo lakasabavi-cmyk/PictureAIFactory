@@ -117,6 +117,16 @@ async function main() {
     return r.ok
   }, 15000, 'stub /system_stats')
 
+  // Dọn app còn sót từ lần chạy trước: xvfb-run bị SIGKILL vẫn để lại
+  // Electron con giữ cổng CDP + trạng thái cũ, làm lần chạy sau đọc
+  // nhầm app cũ (lỗi flaky 02/12).
+  const killLeftovers = () => {
+    try {
+      execFileSync('pkill', ['-f', 'xuong-anh-h3 --remote-debugging-port'])
+    } catch {}
+  }
+  killLeftovers()
+  await sleep(1500)
   fs.rmSync(HOME, { recursive: true, force: true })
   fs.mkdirSync(HOME, { recursive: true })
   const electronBin = path.join(ROOT, 'release', 'linux-unpacked', 'xuong-anh-h3')
@@ -297,6 +307,7 @@ async function main() {
   } finally {
     try { app.kill('SIGKILL') } catch {}
     try { stub.kill('SIGKILL') } catch {}
+    killLeftovers()
   }
 
   const failed = RESULTS.filter((r) => !r.ok)

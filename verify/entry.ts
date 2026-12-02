@@ -12,6 +12,11 @@ export {
   resolveQwenModels,
   submitQwen,
 } from '../electron/main/edit/qwen'
+export { esrganModelSpec } from '../electron/main/edit/esrgan'
+export {
+  UPSCALE_SHARPEN,
+  upscaleTargetFor,
+} from '../electron/main/edit/h3edit'
 export {
   engineOf,
   resolveEditPrompt,

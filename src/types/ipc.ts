@@ -269,6 +269,7 @@ export type EditToolId =
   | 'replace-region'
   | 'expand'
   | 'denoise-upscale'
+  | 'upscale'
   | 'portrait-retouch'
   | 'remove-bg'
   | 'change-bg'

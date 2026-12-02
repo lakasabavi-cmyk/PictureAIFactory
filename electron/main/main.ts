@@ -122,6 +122,21 @@ function createWindow() {
   })
 }
 
+// Chỉ 1 bản app chạy cùng lúc: 2 bản cùng userData sẽ giành nhau
+// hàng đợi sửa ảnh (job bị xử lý 2 lần, file tạm của bản này bị bản
+// kia dọn mất — lỗi ghép mask "No such file" khi test 02/12).
+const gotSingleInstanceLock = app.requestSingleInstanceLock()
+if (!gotSingleInstanceLock) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore()
+      mainWindow.focus()
+    }
+  })
+}
+
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null)
   // Nhật ký bền vững (v0.1.2): ghi từ lúc khởi động, xem lại ở Cài đặt.

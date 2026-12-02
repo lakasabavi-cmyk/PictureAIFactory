@@ -212,6 +212,55 @@ export default function ToolParams(props: Props) {
         </div>
       )
 
+    case 'upscale':
+      return (
+        <div className="space-y-3">
+          <Field label="Model">
+            <select
+              value={str('model', 'x4plus')}
+              onChange={(e) => setParam('model', e.target.value)}
+              className={inputCls}
+            >
+              <option value="lanczos">Lanczos — nhanh nhất</option>
+              <option value="anime-2x">ESRGAN Anime 2x</option>
+              <option value="anime-3x">ESRGAN Anime 3x</option>
+              <option value="anime-4x">ESRGAN Anime 4x</option>
+              <option value="x4plus">ESRGAN x4plus — ảnh thật</option>
+            </select>
+          </Field>
+          <Field label="Kích thước đích">
+            <select
+              value={str('size', '2x')}
+              onChange={(e) => setParam('size', e.target.value)}
+              className={inputCls}
+            >
+              <option value="2x">2x</option>
+              <option value="3x">3x</option>
+              <option value="4x">4x</option>
+              <option value="4mp">4MP</option>
+              <option value="8mp">8MP</option>
+              <option value="16mp">16MP</option>
+            </select>
+          </Field>
+          <Field label="Nâng nét sau upscale">
+            <select
+              value={str('sharpen', 'none')}
+              onChange={(e) => setParam('sharpen', e.target.value)}
+              className={inputCls}
+            >
+              <option value="none">Không</option>
+              <option value="light">Nhẹ</option>
+              <option value="medium">Vừa</option>
+              <option value="strong">Mạnh</option>
+            </select>
+          </Field>
+          <p className="text-[11px] leading-relaxed text-slate-500">
+            Anime hợp ảnh vẽ/tranh, x4plus hợp ảnh thật. Đích cần hơn hệ
+            số của model thì app chạy thêm lượt ESRGAN.
+          </p>
+        </div>
+      )
+
     case 'denoise-upscale': {
       const denoiseVal = params.denoise
       const denoiseAuto = denoiseVal === 'auto' || denoiseVal == null

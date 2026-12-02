@@ -41,8 +41,32 @@ export function esrganMissingError(): Error {
 }
 
 /**
+ * Model ESRGAN theo lựa chọn của công cụ Upscale (Hung chốt 02/12):
+ * Anime 2x/3x/4x (realesr-animevideov3, mỗi file chạy đúng hệ số của
+ * nó) hoặc x4plus (ảnh thật). 'lanczos' không qua ESRGAN → null.
+ */
+export function esrganModelSpec(
+  model: string
+): { modelName: string; runScale: number } | null {
+  switch (model) {
+    case 'anime-2x':
+      return { modelName: 'realesr-animevideov3-x2', runScale: 2 }
+    case 'anime-3x':
+      return { modelName: 'realesr-animevideov3-x3', runScale: 3 }
+    case 'anime-4x':
+      return { modelName: 'realesr-animevideov3-x4', runScale: 4 }
+    case 'x4plus':
+      return { modelName: 'realesrgan-x4plus', runScale: 4 }
+    default:
+      return null
+  }
+}
+
+/**
  * Nâng nét 1 ảnh. model 'light' = realesr-animevideov3 (nhanh),
  * 'standard' = realesrgan-x4plus (đẹp hơn; scale<4 chạy x4 rồi thu nhỏ).
+ * modelName (tùy chọn): tên model ESRGAN cụ thể — chạy đúng hệ số gốc
+ * của model đó, bỏ qua suy hệ số từ targetLongEdge.
  * targetLongEdge: nâng tới cạnh dài đích (chọn hệ số đủ lớn rồi resize).
  */
 export async function upscaleImage(opts: {
@@ -50,6 +74,7 @@ export async function upscaleImage(opts: {
   output: string
   scale: number
   model: 'light' | 'standard'
+  modelName?: string
   targetLongEdge?: number
   esrganPath: string
   appPath?: string
@@ -65,10 +90,18 @@ export async function upscaleImage(opts: {
     scale = Math.max(2, Math.min(4, Math.ceil(opts.targetLongEdge / longEdge)))
   }
   const modelName =
-    opts.model === 'standard'
+    opts.modelName ??
+    (opts.model === 'standard'
       ? 'realesrgan-x4plus'
-      : `realesr-animevideov3-x${scale}`
-  const runScale = opts.model === 'standard' ? 4 : scale
+      : `realesr-animevideov3-x${scale}`)
+  const runScale = opts.modelName
+    ? modelName.includes('x4plus')
+      ? 4
+      : Math.max(2, Math.min(4, Number(/-x(\d)$/.exec(modelName)?.[1] ?? scale)))
+    : opts.model === 'standard'
+      ? 4
+      : scale
+  if (opts.modelName) scale = runScale
   const tmpOut = path.join(
     opts.tmpDir,
     `esrgan_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}.png`

@@ -38,7 +38,7 @@ import {
   applyAlphaMask,
   toolAutoBalance,
 } from './tools'
-import { upscaleImage } from './esrgan'
+import { esrganModelSpec, upscaleImage } from './esrgan'
 import { QwenUnavailableError, qwenSizeFor, submitQwen } from './qwen'
 import { detectFacesDetailed, segmentSubject } from './onnx'
 import { detectWatermarkBox } from './gemini'
@@ -116,6 +116,8 @@ export function engineOf(
       return 'ffmpeg'
     case 'restore-old':
       return 'h3'
+    case 'upscale':
+      return 'gpu-model'
     default:
       return 'h3'
   }
@@ -143,6 +145,39 @@ export const FIXED_PROMPTS = {
     'Create a new variation of the reference image with a slightly different composition and mood, keeping the same subject and identity. Photorealistic, smooth clear skin.',
   blendBg:
     'Blend the subject into the new background with natural light, soft shadow and matching color temperature. Keep the subject unchanged. Photorealistic.',
+}
+
+/** Mức nâng nét sau upscale (unsharp luma amount). */
+export const UPSCALE_SHARPEN: Record<string, number> = {
+  none: 0,
+  light: 0.4,
+  medium: 0.8,
+  strong: 1.2,
+}
+
+/**
+ * Kích thước đích của công cụ Upscale: '2x'/'3x'/'4x' theo hệ số,
+ * '4mp'/'8mp'/'16mp' theo MP đích (không bao giờ thu nhỏ ảnh gốc).
+ */
+export function upscaleTargetFor(
+  w: number,
+  h: number,
+  sizeParam: string
+): { width: number; height: number } {
+  const even = (v: number) => Math.max(2, Math.round(v / 2) * 2)
+  const factor = /^([234])x$/.exec(sizeParam)
+  if (factor) {
+    const f = Number(factor[1])
+    return { width: w * f, height: h * f }
+  }
+  const mp = /^(4|8|16)mp$/.exec(sizeParam)
+  if (mp) {
+    const targetPx = Number(mp[1]) * 1_000_000
+    if (w * h >= targetPx) return { width: w, height: h }
+    const scale = Math.sqrt(targetPx / (w * h))
+    return { width: even(w * scale), height: even(h * scale) }
+  }
+  return { width: w * 2, height: h * 2 }
 }
 
 function tmpFile(ext = '.png'): string {
@@ -1063,6 +1098,78 @@ async function runToolPipeline(
         current = copy
         notes.push('Ảnh đã sạch và đủ lớn — giữ nguyên')
       }
+      return { status: 'done', resultFile: current, note: notes.join(' • ') }
+    }
+    case 'upscale': {
+      // Công cụ Upscale riêng (Hung chốt 02/12): chỉ Lanczos hoặc
+      // ESRGAN (Anime 2x/3x/4x, x4plus) — không Qwen (nặng). Model
+      // ESRGAN chạy đúng hệ số gốc của nó; đích cần hơn 1 lượt thì
+      // chạy tiếp lượt nữa (tối đa 3). Thiếu ESRGAN → Lanczos.
+      const model = str(params.model, 'x4plus')
+      const target = upscaleTargetFor(W, H, str(params.size, '2x'))
+      const targetLong = Math.max(target.width, target.height)
+      const notes: string[] = []
+      const lanczosTo = async (input: string): Promise<string> => {
+        const exact = tmpFile()
+        await convertImage(input, exact, {
+          width: target.width,
+          height: target.height,
+          runId,
+        })
+        sidecar.tmpFiles.push(exact)
+        return exact
+      }
+      let current: string
+      if (target.width === W && target.height === H) {
+        const copy = tmpFile()
+        fs.copyFileSync(source, copy)
+        sidecar.tmpFiles.push(copy)
+        current = copy
+        notes.push('Ảnh đã đủ lớn cho đích đã chọn — giữ nguyên')
+      } else if (model === 'lanczos') {
+        current = await lanczosTo(source)
+        notes.push('Lanczos')
+      } else {
+        const spec = esrganModelSpec(model) ?? esrganModelSpec('x4plus')!
+        try {
+          let cur = source
+          for (let pass = 0; pass < 3; pass++) {
+            const s = await probeImageSize(cur)
+            const long = Math.max(s.width, s.height)
+            if (long >= targetLong) break
+            const up = tmpFile()
+            await upscaleImage({
+              input: cur,
+              output: up,
+              scale: spec.runScale,
+              model: 'standard',
+              modelName: spec.modelName,
+              targetLongEdge: Math.min(targetLong, long * spec.runScale),
+              esrganPath: settings.esrganPath,
+              appPath: D().appPath,
+              runId,
+              tmpDir: editTmpDir(),
+            })
+            sidecar.tmpFiles.push(up)
+            cur = up
+          }
+          current = await lanczosTo(cur)
+          notes.push(`ESRGAN ${spec.modelName}`)
+        } catch {
+          current = await lanczosTo(source)
+          notes.push('Lanczos (chưa có ESRGAN)')
+        }
+      }
+      const sharpenAmt = UPSCALE_SHARPEN[str(params.sharpen, 'none')] ?? 0
+      if (sharpenAmt > 0) {
+        const sharp = tmpFile()
+        await applyFilter(current, sharp, `unsharp=5:5:${sharpenAmt}:5:5:0.0`, {
+          runId,
+        })
+        sidecar.tmpFiles.push(current)
+        current = sharp
+      }
+      notes.push(`Đã upscale ${W}×${H} → ${target.width}×${target.height}`)
       return { status: 'done', resultFile: current, note: notes.join(' • ') }
     }
     case 'expand': {

@@ -316,6 +316,10 @@ async function runImmediateBatch(req: EditRunRequest, runId: string): Promise<vo
 // --- Runner hàng đợi (H3/GPU), chạy tuần tự từng job ---
 
 let queueRunnerActive = false
+/** Job đang chạy trong tiến trình này — runner không nhặt lại job
+ *  'running' của chính mình (job 'running' từ phiên trước vẫn được
+ *  nhặt vì tập này trống lúc khởi động). */
+const activeEditJobs = new Set<string>()
 
 export function kickEditQueue(): void {
   if (queueRunnerActive) return
@@ -337,11 +341,17 @@ export function kickEditQueue(): void {
           .filter(
             (j) =>
               j.kind === 'edit' &&
-              (j.status === 'queued' || j.status === 'running')
+              (j.status === 'queued' || j.status === 'running') &&
+              !activeEditJobs.has(j.id)
           )
           .sort((a, b) => a.createdAt - b.createdAt)[0]
         if (!next) break
-        await processEditJob(next.id)
+        activeEditJobs.add(next.id)
+        try {
+          await processEditJob(next.id)
+        } finally {
+          activeEditJobs.delete(next.id)
+        }
       }
     } catch (e) {
       log('error', '[edit] Runner hàng đợi lỗi', {
