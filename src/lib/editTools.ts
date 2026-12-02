@@ -443,6 +443,12 @@ export function h3TemplateFor(
       }
       return null
     case 'change-bg':
+      // Chưa có ảnh nền: ô PROMPT H3 là prompt TẠO NỀN (H3 sinh cảnh
+      // nền trống rồi ghép chủ thể lên). Có ảnh nền rồi thì ô này là
+      // prompt hòa sáng khi bật blendEdges.
+      if (!String(params.bgImagePath ?? '').trim()) {
+        return 'Photorealistic empty background scene for photo compositing, no people, no animals, no text, no watermark. Scene: a beautiful tropical beach at golden hour with palm trees and a calm sea. Soft natural light, rich detail, 8k.'
+      }
       if (params.blendEdges) {
         return 'Blend the subject into the new background with natural light, soft shadow and matching color temperature. Keep the subject unchanged. Photorealistic.'
       }

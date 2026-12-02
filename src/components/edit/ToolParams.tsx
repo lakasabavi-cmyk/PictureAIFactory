@@ -447,6 +447,10 @@ export default function ToolParams(props: Props) {
             onChange={(p) => setParam('bgImagePath', p)}
             showToast={props.showToast}
           />
+          <p className="text-[11px] leading-relaxed text-slate-500">
+            Không chọn ảnh nền thì nhập prompt ở ô PROMPT H3 bên dưới —
+            AI tạo nền từ prompt rồi ghép chủ thể lên.
+          </p>
           <Slider
             label="Làm mịn viền"
             value={num('feather', 3)}
@@ -1041,8 +1045,14 @@ function BgImagePicker({
             </button>
           </div>
           {value ? (
-            <p className="mt-1 truncate text-[11px] text-slate-500">
-              {baseName(value)}
+            <p className="mt-1 flex items-center gap-2 text-[11px] text-slate-500">
+              <span className="truncate">{baseName(value)}</span>
+              <button
+                className="shrink-0 text-red-400 hover:text-red-300"
+                onClick={() => onChange('')}
+              >
+                Xóa ảnh nền
+              </button>
             </p>
           ) : null}
         </div>

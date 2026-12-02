@@ -141,3 +141,17 @@ File này là điểm vào cho tab mới. Đọc nó trước khi làm tiếp.
   Trước/Sau + tổng số ảnh. Đổi bộ lọc thì về trang 1.
 - Kiểm chứng: drive-edit 22/22 (gồm 0 đang chạy sau job hàng đợi,
   preview PNG giữ alpha, phân trang 30+6), drive-picture1 17/17.
+
+## v0.3.7 (02/12/2026) — Đổi nền tạo nền bằng prompt H3
+
+- Đổi nền không có ảnh nền: ô PROMPT H3 thành prompt TẠO NỀN (mẫu sẵn
+  "Photorealistic empty background scene… Scene: …", người dùng sửa
+  phần Scene). Pipeline: H3 sinh cảnh nền trống (Picture 1 = ảnh
+  trống makeBlankPng, đúng kích thước ảnh nguồn) → BiRefNet tách chủ
+  thể → ghép lên nền mới → hòa sáng nếu bật. Chủ thể giữ nguyên 100%
+  qua mask. Có ảnh nền thì ô PROMPT H3 quay lại vai prompt hòa sáng.
+  Không ảnh nền + không prompt → lỗi hướng dẫn rõ.
+- Kiểm chứng: drive-edit 25/25 (model BiRefNet giả
+  verify/fixtures/fake-birefnet.onnx — mask trung bình kênh màu, IR 8;
+  prompt tạo nền gửi tới stub, kết quả done + ghi chú "Nền tạo bằng
+  H3 từ prompt").

@@ -128,6 +128,17 @@ async function main() {
   killLeftovers()
   await sleep(1500)
   fs.rmSync(HOME, { recursive: true, force: true })
+  // Model BiRefNet giả (mask = trung bình kênh màu) để test Đổi nền
+  // không cần tải model thật 224MB + inference nặng trên máy test.
+  const fakeModelDir = path.join(HOME, '.config', 'xuong-anh-h3', 'models')
+  fs.mkdirSync(fakeModelDir, { recursive: true })
+  const fakeOnnx = path.join(VERIFY, 'fixtures', 'fake-birefnet.onnx')
+  if (!fs.existsSync(fakeOnnx)) {
+    // Repo chỉ chứa bản base64 (push-files chỉ nhận UTF-8) — giải mã tại chỗ.
+    const b64 = fs.readFileSync(fakeOnnx + '.b64', 'utf8')
+    fs.writeFileSync(fakeOnnx, Buffer.from(b64, 'base64'))
+  }
+  fs.copyFileSync(fakeOnnx, path.join(fakeModelDir, 'birefnet-general-lite.onnx'))
   fs.mkdirSync(HOME, { recursive: true })
   const electronBin = path.join(ROOT, 'release', 'linux-unpacked', 'xuong-anh-h3')
   const app = spawnLogged(
@@ -250,6 +261,24 @@ async function main() {
     check('Prompt phục hồi gửi stub chứa mẫu cứng',
       promptLog.includes('Restore this old damaged photograph'))
 
+
+
+    // 5a. Đổi nền bằng prompt H3 (không có ảnh nền)
+    await evalJs(`window.api.edit.queue(${JSON.stringify({
+      toolId: 'change-bg', mode: 'single', sources: [plain],
+      params: { bgImagePath: '', feather: 3, blendEdges: false },
+      h3Prompt: 'Photorealistic empty background scene, no people. Scene: test beach at golden hour.',
+      output,
+    })})`)
+    const bgResult = await waitFor(async () => {
+      const rs = await evalJs('window.api.edit.results()')
+      const r = (rs || []).find((x) => x.toolId === 'change-bg' && x.sourcePath === plain)
+      return r && (r.status === 'done' || r.status === 'failed') ? r : null
+    }, 90000, 'change-bg prompt done')
+    check('Đổi nền bằng prompt H3 ra kết quả', bgResult.status === 'done' && !!bgResult.resultPath && fs.existsSync(bgResult.resultPath), bgResult.note || bgResult.resultPath)
+    check('Đổi nền bằng prompt: ghi chú nền tạo bằng H3', (bgResult.note || '').includes('Nền tạo bằng H3'), bgResult.note)
+    const plog2 = fs.readFileSync(path.join(VERIFY, 'prompt-log.jsonl'), 'utf8')
+    check('Prompt tạo nền đã gửi tới H3 (stub)', plog2.includes('test beach at golden hour'))
 
     // 5b. Run hàng đợi xong thì dòng "Đang sửa" phải biến mất (v0.3.5:
     // trước đây finishJob không phát finished nên run treo mãi)

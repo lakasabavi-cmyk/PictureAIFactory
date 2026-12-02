@@ -10,6 +10,7 @@ import {
   getObjectInfo,
   graphToApi,
   loraOptionsFromObjectInfo,
+  makeBlankPng,
   submitPrompt,
   uploadImage,
   viewUrl,
@@ -1005,9 +1006,35 @@ async function runToolPipeline(
       return { status: 'done', resultFile: out }
     }
     case 'change-bg': {
-      const bgImagePath = str(params.bgImagePath)
+      let bgImagePath = str(params.bgImagePath)
       if (!bgImagePath || !fs.existsSync(bgImagePath)) {
-        throw new Error('Chưa chọn ảnh nền mới')
+        // Không có ảnh nền: tạo nền bằng H3 từ prompt ở ô PROMPT H3
+        // (Hung đề xuất 02/12/2026). Picture 1 = ảnh trống để H3 sinh
+        // cảnh nền thuần, chủ thể giữ nguyên 100% qua mask BiRefNet.
+        const bgPrompt = (req.h3Prompt ?? '').trim()
+        if (!bgPrompt) {
+          throw new Error(
+            'Chưa chọn ảnh nền mới — chọn ảnh nền, hoặc nhập prompt tạo nền ở ô PROMPT H3'
+          )
+        }
+        emitProgress({
+          runId,
+          toolId: req.toolId,
+          done: 0,
+          total: 1,
+          current: 'Đang tạo nền bằng H3…',
+        })
+        const blankPath = tmpFile()
+        fs.writeFileSync(blankPath, makeBlankPng())
+        sidecar.tmpFiles.push(blankPath)
+        bgImagePath = await runH3Once(job, sidecar, {
+          picturePath: blankPath,
+          prompt: bgPrompt,
+          strength: 1,
+          expectW: W,
+          expectH: H,
+        })
+        sidecar.notes.push('Nền tạo bằng H3 từ prompt')
       }
       const mask = await segmentSubject({
         source,
