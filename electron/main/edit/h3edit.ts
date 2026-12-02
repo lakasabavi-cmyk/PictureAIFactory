@@ -144,10 +144,23 @@ export const FIXED_PROMPTS = {
   retouch:
     'Retouch this face photo gently: even out the skin tone, reduce blemishes, dark spots and under-eye bags, keep natural skin pores, fine texture and grain — the skin must stay realistic, never plastic or airbrushed. Keep the same person, same face shape, same expression and same lighting. Photorealistic, smooth clear skin, soft even complexion.',
   variant:
-    'Create a new variation of the reference image with a slightly different composition and mood, keeping the same subject and identity. Photorealistic, smooth clear skin.',
+    'Change only the facial expression of the person in the reference image. Keep the same person, same face identity, same pose, same outfit, same background, same lighting and composition. Photorealistic, smooth clear skin, soft even complexion.',
   blendBg:
     'Blend the subject into the new background with natural light, soft shadow and matching color temperature. Keep the subject unchanged. Photorealistic.',
 }
+
+/** Danh sách biểu cảm cho công cụ Biểu cảm (thứ tự cố định; số lượng
+ *  chọn 2/4/6/8 lấy từ đầu danh sách). */
+export const EXPRESSIONS: { vi: string; en: string }[] = [
+  { vi: 'Cười nhẹ ấm áp', en: 'a gentle warm smile' },
+  { vi: 'Cười tươi rạng rỡ', en: 'a bright joyful laugh' },
+  { vi: 'Nháy mắt tinh nghịch', en: 'a playful wink with a cheeky grin' },
+  { vi: 'Ngạc nhiên', en: 'a surprised expression, eyebrows raised, lips slightly parted' },
+  { vi: 'Trầm ngâm suy nghĩ', en: 'a thoughtful expression, lips gently pursed, gaze slightly away' },
+  { vi: 'Tự tin nhếch môi', en: 'a confident smirk, chin slightly lifted' },
+  { vi: 'Ngượng ngùng dịu dàng', en: 'a shy soft smile, eyes gently lowered' },
+  { vi: 'Nghiêm túc điềm tĩnh', en: 'a serious calm neutral expression' },
+]
 
 /** Mức nâng nét sau upscale (unsharp luma amount). */
 export const UPSCALE_SHARPEN: Record<string, number> = {
@@ -1394,30 +1407,49 @@ async function runToolPipeline(
       return { status: 'done', resultFile: out }
     }
     case 'variant': {
+      // Công cụ Biểu cảm (Hung chốt 02/12/2026, thay Biến thể): mỗi
+      // job trong run tạo 1 biểu cảm khác nhau cho cùng ảnh đang chọn.
       const strength = num(params.strength, 0.5)
+      const idx = Math.max(
+        0,
+        Math.min(EXPRESSIONS.length - 1, num(params.expressionIndex, 0))
+      )
+      const expr = EXPRESSIONS[idx]
+      const intensity =
+        strength < 0.35 ? 'subtle and natural' : strength > 0.7 ? 'strong and expressive' : 'clear and natural'
+      const base =
+        req.h3Prompt && req.h3Prompt.trim()
+          ? req.h3Prompt.trim()
+          : FIXED_PROMPTS.variant
       const edited = await runH3Once(job, sidecar, {
         picturePath: source,
-        prompt: FIXED_PROMPTS.variant,
+        prompt: `${base} Facial expression: ${expr.en}, ${intensity}.`,
         strength,
         expectW: W,
         expectH: H,
       })
-      const out = await blendOver(source, edited, Math.max(strength, 0.85), runId)
-      return { status: 'done', resultFile: out }
+      sidecar.notes.push(`Biểu cảm: ${expr.vi}`)
+      // Không trộn lên ảnh gốc (bóng ma đè ảnh).
+      return { status: 'done', resultFile: edited }
     }
     case 'style': {
       const styleName = str(params.styleName, 'Điện ảnh')
       const styleEn = STYLE_EN[styleName] ?? styleName
       const strength = num(params.strength, 0.65)
+      const intensity =
+        strength < 0.35 ? 'subtle' : strength > 0.7 ? 'strong' : 'clear'
       const edited = await runH3Once(job, sidecar, {
         picturePath: source,
-        prompt: `Restyle the reference image in ${styleEn} style, keeping the same subject, composition and identity.`,
+        prompt:
+          req.h3Prompt && req.h3Prompt.trim()
+            ? req.h3Prompt.trim()
+            : `Restyle the reference image with a ${intensity} ${styleEn} style, keeping the same subject, composition and identity.`,
         strength,
         expectW: W,
         expectH: H,
       })
-      const out = await blendOver(source, edited, Math.max(strength, 0.85), runId)
-      return { status: 'done', resultFile: out }
+      // Không trộn lên ảnh gốc (bóng ma đè ảnh như Biến thể).
+      return { status: 'done', resultFile: edited }
     }
     case 'lighting': {
       const relight = str(params.relightRequest) || (req.requestText ?? '').trim()

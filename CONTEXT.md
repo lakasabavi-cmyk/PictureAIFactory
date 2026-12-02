@@ -155,3 +155,23 @@ File này là điểm vào cho tab mới. Đọc nó trước khi làm tiếp.
   verify/fixtures/fake-birefnet.onnx — mask trung bình kênh màu, IR 8;
   prompt tạo nền gửi tới stub, kết quả done + ghi chú "Nền tạo bằng
   H3 từ prompt").
+
+## v0.3.8 (02/12/2026) — Biến thể đổi thành Biểu cảm
+
+- **Biến thể → Biểu cảm** (Hung chốt 02/12/2026): tạo 2/4/6/8 biểu
+  cảm khác nhau cho ảnh đang chọn. Danh sách cố định 8 biểu cảm
+  (cười nhẹ ấm áp, cười tươi rạng rỡ, nháy mắt tinh nghịch, ngạc
+  nhiên, trầm ngâm suy nghĩ, tự tin nhếch môi, ngượng ngùng dịu
+  dàng, nghiêm túc điềm tĩnh) — chọn N lấy N biểu cảm đầu, mỗi job
+  1 biểu cảm (expressionIndex trong sidecar từng job). Prompt chỉ
+  đổi nét mặt, khóa giữ người/tư thế/trang phục/bối cảnh/ánh sáng;
+  thanh "Mức biểu cảm" thành cường độ prompt. Card kết quả ghi chú
+  tên biểu cảm. Panel hiện chip 8 biểu cảm, sáng theo số đã chọn.
+  Tool id giữ 'variant' để lịch sử cũ không vỡ.
+- **Bỏ trộn blendOver ở Biểu cảm + Phong cách**: trộn bản H3 lên ảnh
+  gốc 85/15 tạo bóng ma hai ảnh đè nhau khi H3 đổi bố cục (Hung báo
+  02/12 test 4 biến thể). Nay kết quả là nguyên bản H3.
+- Biểu cảm/Phong cách tôn trọng prompt sửa tay ở ô PROMPT H3 (Biểu
+  cảm vẫn tự gắn biểu cảm cụ thể vào cuối prompt từng job).
+- Kiểm chứng: drive-edit 29/29 (Biểu cảm count=2: 2 kết quả, 2
+  prompt khác nhau, ghi chú tên biểu cảm, pixel = nguyên bản H3).

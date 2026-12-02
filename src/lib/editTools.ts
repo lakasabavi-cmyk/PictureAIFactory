@@ -18,6 +18,7 @@ import {
   ScanFace,
   Scissors,
   Shuffle,
+  Smile,
   Sparkles,
   Tag,
   ZoomIn,
@@ -150,11 +151,11 @@ export const EDIT_TOOLS: EditToolDef[] = [
   },
   {
     id: 'variant',
-    name: 'Biến thể',
-    icon: Shuffle,
+    name: 'Biểu cảm',
+    icon: Smile,
     engine: 'h3',
     batchAllowed: false,
-    desc: 'Tạo bản khác từ ảnh gốc, giữ chủ thể',
+    desc: 'Tạo 2–8 biểu cảm khác nhau cho ảnh đang chọn',
   },
   {
     id: 'style',
@@ -378,6 +379,19 @@ export function runUsesApi(
   return false
 }
 
+/** Tên biểu cảm (tiếng Việt) cho công cụ Biểu cảm — khớp thứ tự
+ *  EXPRESSIONS phía main. */
+export const EXPRESSION_LABELS = [
+  'Cười nhẹ ấm áp',
+  'Cười tươi rạng rỡ',
+  'Nháy mắt tinh nghịch',
+  'Ngạc nhiên',
+  'Trầm ngâm suy nghĩ',
+  'Tự tin nhếch môi',
+  'Ngượng ngùng dịu dàng',
+  'Nghiêm túc điềm tĩnh',
+]
+
 /** Prompt H3 mẫu cứng theo công cụ (hợp đồng mục 4b). Trả null cho
  *  công cụ không dùng prompt H3. Hộp prompt tự điền từ mẫu này +
  *  yêu cầu người dùng gõ; sửa tay trong hộp thì nội dung hộp thắng. */
@@ -431,10 +445,14 @@ export function h3TemplateFor(
     case 'portrait-retouch':
       return 'Retouch this face photo gently: even out the skin tone, reduce blemishes, dark spots and under-eye bags, keep natural skin pores, fine texture and grain — the skin must stay realistic, never plastic or airbrushed. Keep the same person, same face shape, same expression and same lighting. Photorealistic, smooth clear skin, soft even complexion.'
     case 'variant':
-      return 'Create a new variation of the reference image with a slightly different composition and mood, keeping the same subject and identity. Photorealistic, smooth clear skin.'
+      // Prompt nền cho Biểu cảm — app tự gắn biểu cảm cụ thể theo từng
+      // job (cười nhẹ, cười tươi, nháy mắt…) vào cuối prompt khi chạy.
+      return 'Change only the facial expression of the person in the reference image. Keep the same person, same face identity, same pose, same outfit, same background, same lighting and composition. Photorealistic, smooth clear skin, soft even complexion.'
     case 'style': {
       const style = String(params.styleName ?? 'Cinematic')
-      return `Restyle the reference image in ${style} style, keeping the same subject, composition and identity.`
+      const st = typeof params.strength === 'number' ? params.strength : 0.65
+      const intensity = st < 0.35 ? 'subtle' : st > 0.7 ? 'strong' : 'clear'
+      return `Restyle the reference image with a ${intensity} ${style} style, keeping the same subject, composition and identity.`
     }
     case 'lighting':
       if (params.aiRelight) {

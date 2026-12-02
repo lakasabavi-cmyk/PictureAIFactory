@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { FolderOpen, Loader2, ScanFace, Sparkles } from 'lucide-react'
 import type { EditToolId } from '../../types/ipc'
-import { CROP_RATIOS, EDIT_STYLES } from '../../lib/editTools'
+import { CROP_RATIOS, EDIT_STYLES, EXPRESSION_LABELS } from '../../lib/editTools'
 import { editApi, editDataUrl, errText, baseName } from './api'
 import {
   ChoiceRow,
@@ -630,10 +630,11 @@ export default function ToolParams(props: Props) {
       )
     }
 
-    case 'variant':
+    case 'variant': {
+      const count = num('count', 4)
       return (
         <div className="space-y-3">
-          <Field label="Số biến thể">
+          <Field label="Số biểu cảm">
             <ChoiceRow
               options={[
                 { value: '2', label: '2' },
@@ -641,12 +642,26 @@ export default function ToolParams(props: Props) {
                 { value: '6', label: '6' },
                 { value: '8', label: '8' },
               ]}
-              value={String(num('count', 4))}
+              value={String(count)}
               onChange={(v) => setParam('count', Number(v))}
             />
           </Field>
+          <div className="flex flex-wrap gap-1">
+            {EXPRESSION_LABELS.map((label, i) => (
+              <span
+                key={label}
+                className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                  i < count
+                    ? 'bg-indigo-600 text-white'
+                    : 'bg-slate-800 text-slate-500'
+                }`}
+              >
+                {label}
+              </span>
+            ))}
+          </div>
           <Slider
-            label="Mức khác biệt"
+            label="Mức biểu cảm"
             value={num('strength', 0.5)}
             min={0.1}
             max={1}
@@ -654,8 +669,13 @@ export default function ToolParams(props: Props) {
             format={strengthFmt}
             onChange={(v) => setParam('strength', v)}
           />
+          <p className="text-[11px] leading-relaxed text-slate-500">
+            Mỗi biểu cảm ra một ảnh riêng — giữ nguyên người, tư thế,
+            trang phục và bối cảnh, chỉ đổi nét mặt.
+          </p>
         </div>
       )
+    }
 
     case 'style':
       return (

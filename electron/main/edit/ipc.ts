@@ -472,9 +472,15 @@ export function registerEditIpc(d: EditDeps): void {
             outputs: [],
           }
           jobs.push(job)
+          // Biểu cảm: mỗi job trong run nhận 1 biểu cảm khác nhau theo
+          // thứ tự (expressionIndex) — sidecar giữ req riêng từng job.
+          const jobReq: EditRunRequest =
+            req.toolId === 'variant'
+              ? { ...req, params: { ...req.params, expressionIndex: i } }
+              : req
           saveSidecar(jobId, {
             runId,
-            req,
+            req: jobReq,
             maskFile,
             stage: 'prep',
             tmpFiles: [],
