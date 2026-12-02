@@ -18,6 +18,7 @@ import {
 } from '../comfy'
 import { loadSettings } from '../settings'
 import { log } from '../logger'
+import { translatePromptToEn } from '../translate'
 import {
   applyFilter,
   compositeOverBackground,
@@ -670,10 +671,17 @@ async function runH3Once(
 ): Promise<string> {
   sidecar.stage = 'h3'
   saveSidecar(job.id, sidecar)
+  // Prompt chứa tiếng Việt -> Agent dịch sang tiếng Anh giàu chi
+  // tiết trước khi gửi H3 (chốt 02/12/2026, mọi tool).
+  const tr = await translatePromptToEn(opts.prompt, { kind: 'prompt' })
+  if (tr.translated) {
+    sidecar.notes.push('Prompt tiếng Việt đã dịch sang tiếng Anh bằng Agent')
+    saveSidecar(job.id, sidecar)
+  }
   await submitH3(job, {
     picturePath: opts.picturePath,
     picture2Path: opts.picture2Path,
-    prompt: opts.prompt,
+    prompt: tr.text,
     strength: opts.strength,
     sizeParam: opts.sizeParam,
     srcW: opts.expectW,
@@ -713,10 +721,15 @@ async function runQwenOnce(
   const settings = loadSettings()
   sidecar.stage = 'h3'
   saveSidecar(job.id, sidecar)
+  const trQ = await translatePromptToEn(opts.prompt, { kind: 'prompt' })
+  if (trQ.translated) {
+    sidecar.notes.push('Prompt tiếng Việt đã dịch sang tiếng Anh bằng Agent')
+    saveSidecar(job.id, sidecar)
+  }
   const { promptId, seed, filename } = await submitQwen(settings.comfyUrl, {
     imageName: D().makeUniqueFilename(path.basename(opts.picturePath)),
     imageData: fs.readFileSync(opts.picturePath),
-    prompt: opts.prompt,
+    prompt: trQ.text,
     width: opts.width,
     height: opts.height,
     savePrefix: `xuong-anh/qwen-${job.editToolId ?? 'edit'}`,
@@ -1405,6 +1418,63 @@ async function runToolPipeline(
       }
       const out = await blendOver(source, edited, strength, runId)
       return { status: 'done', resultFile: out }
+    }
+    case 'outfit-change': {
+      // Thay trang phục: ảnh trang phục (Picture 2, có thể tách trang
+      // phục sạch từ ảnh đính kèm trước) và/hoặc mô tả text.
+      const outfitPath = str(params.outfitImagePath)
+      const outfitTextRaw = str(params.outfitText)
+      const extract = params.extractOutfit !== false
+      const strength = num(params.strength, 0.85)
+      let picture2Path: string | undefined
+      if (outfitPath) {
+        if (!fs.existsSync(outfitPath)) {
+          throw new Error('Không thấy file ảnh trang phục — chọn lại ảnh trang phục')
+        }
+        if (extract) {
+          const osz = await probeImageSize(outfitPath)
+          picture2Path = await runH3Once(job, sidecar, {
+            picturePath: outfitPath,
+            prompt:
+              'Isolate only the outfit and clothing from the reference image as a clean e-commerce product photo: the garments alone on a plain light background, ghost mannequin style, no person, no face, no body, no text. Keep the exact colors, fabric, pattern and design of the outfit. Photorealistic, sharp fabric detail.',
+            strength: 0.9,
+            expectW: osz.width,
+            expectH: osz.height,
+          })
+          sidecar.notes.push('Đã tách trang phục từ ảnh đính kèm')
+          saveSidecar(job.id, sidecar)
+        } else {
+          picture2Path = outfitPath
+        }
+      }
+      let outfitDesc = ''
+      if (outfitTextRaw.trim()) {
+        outfitDesc = (
+          await translatePromptToEn(outfitTextRaw, { kind: 'outfit' })
+        ).text
+      }
+      const editedPrompt = req.h3Prompt && req.h3Prompt.trim()
+      if (!picture2Path && !outfitDesc && !editedPrompt) {
+        throw new Error(
+          'Chưa có trang phục: chọn ảnh trang phục hoặc gõ mô tả trang phục'
+        )
+      }
+      const base = editedPrompt
+        ? req.h3Prompt!.trim()
+        : picture2Path
+          ? 'Change the outfit of the person in <Picture 1> to the outfit shown in <Picture 2>. Keep the same person, same face and identity, same pose, same background and lighting. The new outfit fits the body naturally with realistic fabric folds and shadows. Photorealistic, smooth clear skin, soft even complexion.'
+          : 'Change the outfit of the person in <Picture 1> to a new outfit. Keep the same person, same face and identity, same pose, same background and lighting. The new outfit fits the body naturally with realistic fabric folds and shadows. Photorealistic, smooth clear skin, soft even complexion.'
+      const prompt =
+        outfitDesc && !editedPrompt ? `${base} New outfit: ${outfitDesc}.` : base
+      const edited = await runH3Once(job, sidecar, {
+        picturePath: source,
+        picture2Path,
+        prompt,
+        strength,
+        expectW: W,
+        expectH: H,
+      })
+      return { status: 'done', resultFile: edited }
     }
     case 'variant': {
       // Công cụ Biểu cảm (Hung chốt 02/12/2026, thay Biến thể): mỗi

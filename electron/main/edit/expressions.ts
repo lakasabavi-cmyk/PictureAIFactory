@@ -4,9 +4,6 @@
 // Thứ tự: từ điển biểu cảm phổ biến -> Gemini dịch (khi agent bật)
 // -> giữ nguyên văn.
 
-import { geminiCall } from './gemini'
-import { log } from '../logger'
-
 /** Chuẩn hóa để khớp từ điển: thường hóa, bỏ dấu, đ -> d. */
 export function normalizeVi(text: string): string {
   return text
@@ -16,12 +13,6 @@ export function normalizeVi(text: string): string {
     .replace(/đ/g, 'd')
     .replace(/\s+/g, ' ')
     .trim()
-}
-
-function hasVietnamese(text: string): boolean {
-  return /[àáâãèéêìíòóôõùúýăđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i.test(
-    text
-  )
 }
 
 /** Từ điển: khóa (đã bỏ dấu) -> mô tả tiếng Anh theo dấu hiệu vật lý. */
@@ -168,39 +159,4 @@ export function dictionaryExpressionEn(text: string): string | null {
     }
   }
   return best?.en ?? null
-}
-
-/**
- * Biểu cảm tự thêm -> mô tả tiếng Anh cho prompt H3.
- * Text tiếng Anh giữ nguyên; tiếng Việt tra từ điển, không có thì
- * nhờ Gemini dịch (agent bật), lỗi thì giữ nguyên văn.
- */
-export async function resolveExpressionEn(text: string): Promise<string> {
-  const t = text.trim()
-  if (!t) return t
-  const dict = dictionaryExpressionEn(t)
-  if (dict) return dict
-  if (!hasVietnamese(t)) return t
-  try {
-    const r = await geminiCall([
-      {
-        text:
-          'Translate this Vietnamese facial expression description into a short English phrase for an image generation prompt. ' +
-          'Describe only visible facial cues: eyes, eyebrows, lips, cheeks, tears, gaze. ' +
-          'Reply with the English phrase only, no explanation, no quotes.\n' +
-          `Vietnamese: ${t}`,
-      },
-    ])
-    const en = (r.text ?? '').trim().replace(/^["']|["']$/g, '')
-    if (en) {
-      log('info', `[edit] Đã dịch biểu cảm "${t}" -> "${en}"`)
-      return en
-    }
-  } catch (e) {
-    log(
-      'warn',
-      `[edit] Không dịch được biểu cảm "${t}" (${e instanceof Error ? e.message : String(e)}) — giữ nguyên văn`
-    )
-  }
-  return t
 }

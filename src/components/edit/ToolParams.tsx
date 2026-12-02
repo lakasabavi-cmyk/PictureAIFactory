@@ -912,6 +912,69 @@ export default function ToolParams(props: Props) {
         />
       )
 
+    case 'outfit-change':
+      return (
+        <div className="space-y-3">
+          <BgImagePicker
+            label="Ảnh trang phục (mẫu mặc sẵn hoặc ảnh sản phẩm)"
+            value={str('outfitImagePath')}
+            onChange={(p) => setParam('outfitImagePath', p)}
+            showToast={props.showToast}
+          />
+          {str('outfitImagePath') ? (
+            <Toggle
+              label="Tách trang phục sạch từ ảnh đính kèm trước khi mặc"
+              value={bool('extractOutfit', true)}
+              onChange={(v) => setParam('extractOutfit', v)}
+            />
+          ) : null}
+          <Field label="Mô tả trang phục (khi không có ảnh, hoặc bổ sung)">
+            <input
+              value={str('outfitText')}
+              onChange={(e) => setParam('outfitText', e.target.value)}
+              placeholder="vd: áo dài trắng thêu hoa sen, váy dạ hội đỏ xẻ tà…"
+              className={inputCls}
+            />
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {[
+                'áo dài trắng thêu hoa sen',
+                'váy dạ hội đỏ xẻ tà',
+                'vest đen lịch lãm',
+                'áo thun trắng và quần jean',
+                'váy hoa mùa hè',
+                'áo khoác phao ấm',
+                'đầm cưới trắng ren',
+                'đồ thể thao năng động',
+              ].map((ex) => (
+                <button
+                  key={ex}
+                  type="button"
+                  onClick={() => setParam('outfitText', ex)}
+                  className="rounded-full bg-slate-800 px-2.5 py-1 text-[11px] text-slate-300 transition hover:bg-slate-700"
+                >
+                  {ex}
+                </button>
+              ))}
+            </div>
+          </Field>
+          <Slider
+            label="Mức thay trang phục"
+            value={num('strength', 0.85)}
+            min={0.3}
+            max={1}
+            step={0.05}
+            format={strengthFmt}
+            onChange={(v) => setParam('strength', v)}
+          />
+          <p className="text-[11px] leading-relaxed text-slate-500">
+            Có ảnh trang phục thì người trong ảnh nguồn sẽ mặc đúng bộ
+            đó; chỉ gõ mô tả thì H3 tự tạo trang phục theo mô tả. Mô
+            tả tiếng Việt được Agent dịch sang tiếng Anh giàu chi
+            tiết. Giữ nguyên mặt, tư thế và bối cảnh.
+          </p>
+        </div>
+      )
+
     case 'describe':
       return (
         <p className="text-[11px] leading-relaxed text-slate-500">

@@ -17,6 +17,7 @@ import {
   Scale,
   ScanFace,
   Scissors,
+  Shirt,
   Shuffle,
   Smile,
   Sparkles,
@@ -207,6 +208,14 @@ export const EDIT_TOOLS: EditToolDef[] = [
     desc: 'Ghép nhiều ảnh thành lưới / hàng / cột',
   },
   {
+    id: 'outfit-change',
+    name: 'Thay trang phục',
+    icon: Shirt,
+    engine: 'h3',
+    batchAllowed: true,
+    desc: 'Mặc trang phục từ ảnh mẫu hoặc mô tả',
+  },
+  {
     id: 'describe',
     name: 'Mô tả ảnh',
     icon: FileText,
@@ -358,6 +367,8 @@ export function defaultEditParams(
       return { format: 'jpg', quality: 85 }
     case 'collage':
       return { layout: 'grid', columns: 3, gap: 8, bgColor: '#111827' }
+    case 'outfit-change':
+      return { outfitImagePath: '', outfitText: '', extractOutfit: true, strength: 0.85 }
     case 'describe':
       return {}
     default:
@@ -471,6 +482,14 @@ export function h3TemplateFor(
         return 'Blend the subject into the new background with natural light, soft shadow and matching color temperature. Keep the subject unchanged. Photorealistic.'
       }
       return null
+    case 'outfit-change': {
+      const hasOutfitImage = Boolean(String(params.outfitImagePath ?? '').trim())
+      const outfitText = String(params.outfitText ?? '').trim()
+      if (hasOutfitImage) {
+        return 'Change the outfit of the person in <Picture 1> to the outfit shown in <Picture 2>. Keep the same person, same face and identity, same pose, same background and lighting. The new outfit fits the body naturally with realistic fabric folds and shadows. Photorealistic, smooth clear skin, soft even complexion.'
+      }
+      return `Change the outfit of the person in <Picture 1> to a new outfit${outfitText ? `: ${outfitText}` : ''}. Keep the same person, same face and identity, same pose, same background and lighting. The new outfit fits the body naturally with realistic fabric folds and shadows. Photorealistic, smooth clear skin, soft even complexion.`
+    }
     default:
       return null
   }

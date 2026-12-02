@@ -236,3 +236,26 @@ File này là điểm vào cho tab mới. Đọc nó trước khi làm tiếp.
 - Kiểm chứng: drive-edit 37/37 (text "khóc rơm rớm nước mắt" vào
   prompt thành "teary-eyed, eyes glistening with tears...", không
   còn chữ Việt trong prompt).
+
+## v0.3.13 (02/12/2026) — Agent dịch mọi prompt Việt + công cụ Thay trang phục
+
+- Hung chốt: mọi tool dùng prompt tiếng Việt đều gọi Agent chuyển
+  ngữ giàu chi tiết. Lớp dịch trung tâm `electron/main/translate.ts`:
+  phát hiện tiếng Việt trong prompt -> từ điển cụm ngắn (biểu cảm +
+  trang phục) -> Gemini dịch/viết lại giàu chi tiết vật lý (giữ tag
+  <Picture N>, trigger, số liệu) -> nguyên văn khi agent tắt/lỗi;
+  cache theo nội dung trong phiên. Áp ở mọi điểm gửi prompt: H3 sửa
+  ảnh (runH3Once), Qwen (runQwenOnce), prompt tạo ảnh (main.ts).
+  Card ghi chú "Prompt tiếng Việt đã dịch sang tiếng Anh bằng
+  Agent" khi có dịch.
+- Công cụ mới **Thay trang phục** (công cụ thứ 22): chọn ảnh trang
+  phục (mẫu mặc sẵn hoặc ảnh sản phẩm) -> tùy chọn tách trang phục
+  sạch từ ảnh đính kèm bằng H3 (ghost mannequin, nền sáng) -> mặc
+  lên người trong ảnh nguồn qua Picture 2, giữ mặt/tư thế/bối
+  cảnh; hoặc chỉ gõ mô tả trang phục (ô nhập + 8 chip ví dụ bấm
+  điền sẵn: áo dài, váy dạ hội, vest, áo thun + jean...), mô tả
+  Việt được dịch giàu chi tiết (từ điển trang phục -> Gemini).
+  Thanh Mức thay trang phục 0.3–1.0. Hàng loạt được.
+- Kiểm chứng: drive-edit 42/42 (lượt tách trang phục + prompt mặc
+  theo <Picture 2> + "áo dài" dịch thành ao dai; chỉ text "váy dạ
+  hội đỏ" dịch thành evening gown), drive-picture1 17/17.

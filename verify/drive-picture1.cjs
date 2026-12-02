@@ -218,7 +218,7 @@ async function main() {
     check('Header: không còn text Xưởng Ảnh H3', !headerText2.includes('Xưởng Ảnh H3'), headerText2.replace(/\n/g, ' | ').slice(0, 120))
     check('Header: có 2 tab Xưởng tạo ảnh + Xưởng chỉnh sửa', headerText2.includes('Xưởng tạo ảnh') && headerText2.includes('Xưởng chỉnh sửa'))
     const docTitle = await evalJs(`document.title`)
-    check('Title: LAFDEV AI IMAGES TOOL (V0.3.12)', docTitle === 'LAFDEV AI IMAGES TOOL (V0.3.12)', docTitle)
+    check('Title: LAFDEV AI IMAGES TOOL (V0.3.13)', docTitle === 'LAFDEV AI IMAGES TOOL (V0.3.13)', docTitle)
 
     // 3. Cài đặt không còn mục Nguồn close-up của v0.3.4
     await evalJs(`(() => {

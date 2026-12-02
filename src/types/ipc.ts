@@ -301,6 +301,7 @@ export type EditToolId =
   | 'compress'
   | 'collage'
   | 'describe'
+  | 'outfit-change'
 
 export type EditOutputOptions = {
   /** Thư mục đích; '' = thư mục cạnh ảnh nguồn (thư mục con edit-output). */

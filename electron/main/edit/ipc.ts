@@ -32,7 +32,7 @@ import {
 import { engineOf, EXPRESSIONS, initEditEngine, processEditJob, type EditDeps } from './h3edit'
 import { detectFaces } from './onnx'
 import { describeImage, detectWatermarkBox } from './gemini'
-import { resolveExpressionEn } from './expressions'
+import { translatePromptToEn } from '../translate'
 import {
   acceptResult,
   addResult,
@@ -472,7 +472,7 @@ export function registerEditIpc(d: EditDeps): void {
               // chi tiết vật lý (từ điển -> Gemini -> nguyên văn).
               exprList.push({
                 vi: c.trim().slice(0, 40),
-                en: await resolveExpressionEn(c.trim()),
+                en: (await translatePromptToEn(c.trim(), { kind: 'expression' })).text,
               })
             }
           }

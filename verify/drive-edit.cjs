@@ -381,6 +381,42 @@ async function main() {
     const exprText = await bodyText()
     check('Biểu cảm: panel có chip chọn + thêm text', exprText.includes('Biểu cảm mẫu') && exprText.includes('Thêm biểu cảm khác'))
 
+
+    // 5a4. Thay trang phục: ảnh trang phục (tách trước) + mô tả Việt
+    await evalJs(`window.api.edit.queue(${JSON.stringify({
+      toolId: 'outfit-change', mode: 'single', sources: [plain],
+      params: { outfitImagePath: yellow, extractOutfit: true, outfitText: 'áo dài trắng thêu hoa sen', strength: 0.85 },
+      output,
+    })})`)
+    await waitFor(async () => {
+      const rs = await evalJs('window.api.edit.results()')
+      const o = (rs || []).find((x) => x.toolId === 'outfit-change' && (x.status === 'done' || x.status === 'failed'))
+      return o ? true : null
+    }, 90000, 'thay trang phục xong')
+    const out1 = (await evalJs('window.api.edit.results()')).find((x) => x.toolId === 'outfit-change')
+    check('Thay trang phục: ra kết quả + ghi chú tách trang phục', out1 && out1.status === 'done' && (out1.note || '').includes('tách trang phục'), JSON.stringify(out1 && out1.note))
+    const plog4 = fs.readFileSync(path.join(VERIFY, 'prompt-log.jsonl'), 'utf8')
+    check('Thay trang phục: có lượt tách trang phục sạch', plog4.includes('Isolate only the outfit'))
+    check('Thay trang phục: prompt mặc theo Picture 2 + mô tả đã dịch', plog4.includes('<Picture 2>') && plog4.includes('ao dai'))
+    // Chỉ mô tả text, không ảnh trang phục
+    await evalJs(`window.api.edit.queue(${JSON.stringify({
+      toolId: 'outfit-change', mode: 'single', sources: [plain],
+      params: { outfitText: 'váy dạ hội đỏ xẻ tà', strength: 0.85 },
+      output,
+    })})`)
+    await waitFor(async () => {
+      const rs = await evalJs('window.api.edit.results()')
+      const os = (rs || []).filter((x) => x.toolId === 'outfit-change' && (x.status === 'done' || x.status === 'failed'))
+      return os.length >= 2 ? true : null
+    }, 90000, 'thay trang phục bằng text xong')
+    const plog5 = fs.readFileSync(path.join(VERIFY, 'prompt-log.jsonl'), 'utf8')
+    check('Thay trang phục: mô tả Việt dịch sang evening gown', plog5.includes('evening gown'))
+    await clickText('Thay trang phục')
+    await new Promise((r) => setTimeout(r, 600))
+    await screenshot('19-outfit-change.png')
+    const outfitText2 = await bodyText()
+    check('Thay trang phục: panel có ảnh trang phục + ví dụ', outfitText2.includes('Ảnh trang phục') && outfitText2.includes('áo dài trắng thêu hoa sen'))
+
     // 5b. Run hàng đợi xong thì dòng "Đang sửa" phải biến mất (v0.3.5:
     // trước đây finishJob không phát finished nên run treo mãi)
     await waitFor(async () => {

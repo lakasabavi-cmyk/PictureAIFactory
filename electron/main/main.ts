@@ -37,6 +37,7 @@ import {
   readLogTail,
   clearLog,
 } from './logger'
+import { translatePromptToEn } from './translate'
 import {
   getStatus,
   getQueue,
@@ -783,12 +784,19 @@ ipcMain.handle(
         workflow: workflowFile(settings),
       })
     }
+    // Prompt tạo ảnh chứa tiếng Việt -> Agent dịch sang tiếng Anh
+    // giàu chi tiết trước khi gửi H3 (chốt 02/12/2026).
+    const promptTr = await translatePromptToEn(req.prompt, { kind: 'prompt' })
+    if (promptTr.translated) {
+      log('info', 'Prompt tạo ảnh tiếng Việt đã dịch sang tiếng Anh bằng Agent')
+    }
+    const promptEn = promptTr.text
     const finalPrompt =
       realismEffective > 0 &&
       /realism/i.test(realismLoraName) &&
-      !/^\s*Facial Realism:/i.test(req.prompt)
-        ? `Facial Realism: ${req.prompt}`
-        : req.prompt
+      !/^\s*Facial Realism:/i.test(promptEn)
+        ? `Facial Realism: ${promptEn}`
+        : promptEn
 
     // Ảnh tham chiếu (tính năng 9 + quy tắc bypass 19:18): ảnh xếp vào
     // slot theo thứ tự từ Picture 1 trở lên (danh sách đã dồn, không lỗ
